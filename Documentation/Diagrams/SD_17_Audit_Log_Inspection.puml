@@ -1,0 +1,14 @@
+@startuml
+title SD-17: Audit Log Query & Security Anomaly Detection
+autonumber
+participant "SysAdmin / Auditor"
+participant "AuditLogInspectorView"
+participant "AuditLogQueryService"
+participant "AuditLog DB Entity"
+participant "SecurityAlerter"
+"SysAdmin / Auditor" -> "AuditLogInspectorView": 1. GET /audit-logs?action=LOGIN_FAILED
+"SysAdmin / Auditor" -> "AuditLogInspectorView": 2. build_filtered_query(params)
+"SysAdmin / Auditor" -> "AuditLogInspectorView": 3. SELECT * FROM audit_log LIMIT 50
+"SysAdmin / Auditor" -> "AuditLogInspectorView": 4. check_bruteforce_threshold(ip)
+"SysAdmin / Auditor" -> "AuditLogInspectorView": 5. render_audit_table_with_export()
+@enduml

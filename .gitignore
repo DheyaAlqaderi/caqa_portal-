@@ -23,3 +23,6 @@ backups/
 Thumbs.db
 .idea/
 .vscode/
+
+# Office lock files
+~$*

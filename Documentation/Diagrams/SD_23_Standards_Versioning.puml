@@ -1,0 +1,14 @@
+@startuml
+title SD-23: Reference Standards & Indicators Management
+autonumber
+participant "Standards Officer"
+participant "StandardsAdminView"
+participant "StandardVersion DB"
+participant "StandardCategory DB"
+participant "StandardIndicator DB"
+"Standards Officer" -> "StandardsAdminView": 1. create_version(code, title, year)
+"Standards Officer" -> "StandardsAdminView": 2. insert_standard_version(is_active=False)
+"Standards Officer" -> "StandardsAdminView": 3. bulk_create_categories_and_weights()
+"Standards Officer" -> "StandardsAdminView": 4. define_indicators_and_rubrics()
+"Standards Officer" -> "StandardsAdminView": 5. activate_version_for_new_applications()
+@enduml

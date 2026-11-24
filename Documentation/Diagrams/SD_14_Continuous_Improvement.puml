@@ -1,0 +1,14 @@
+@startuml
+title SD-14: Continuous Improvement Plan (CIP) Lifecycle
+autonumber
+participant "Inst Officer"
+participant "CIP_Workspace"
+participant "ContinuousImprovementPlan DB"
+participant "SurveillanceAuditor"
+participant "WorkflowEngine"
+"Inst Officer" -> "CIP_Workspace": 1. submit_cip_plan(milestones, deadlines)
+"Inst Officer" -> "CIP_Workspace": 2. persist_cip_actions_and_targets()
+"Inst Officer" -> "CIP_Workspace": 3. review_cip_adequacy(feedback)
+"Inst Officer" -> "CIP_Workspace": 4. update_stage(CIP_APPROVED)
+"Inst Officer" -> "CIP_Workspace": 5. plan_monitored_actively()
+@enduml

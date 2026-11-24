@@ -1,0 +1,14 @@
+@startuml
+title SD-09: Grievance and Institutional Appeal Filing
+autonumber
+participant "Inst Quality Head"
+participant "GrievanceManager"
+participant "GrievanceAppeal DB"
+participant "AppealsCommittee"
+participant "WorkflowEngine"
+"Inst Quality Head" -> "GrievanceManager": 1. submit_appeal(claim, rebuttal_docs)
+"Inst Quality Head" -> "GrievanceManager": 2. save_grievance_appeal_record()
+"Inst Quality Head" -> "GrievanceManager": 3. review_appeal_merits(findings)
+"Inst Quality Head" -> "GrievanceManager": 4. update_status(APPEAL_ADJUDICATED)
+"Inst Quality Head" -> "GrievanceManager": 5. render_appeal_decision_ruling()
+@enduml

@@ -3,10 +3,66 @@
 {% block title %}برامج التدريب والتأهيل وضمان الجودة{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <div>
         <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-chalkboard-user text-primary me-2"></i> برامج التدريب وورش عمل ضمان الجودة</h3>
         <p class="text-muted mb-0">الدورات التخصصية وورش تأهيل المقيمين الوطنيين ومسؤولي الجودة بالجامعات</p>
+    </div>
+    {% if is_dg_quality %}
+    <button class="btn btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#createProgramModal">
+        <i class="fa-solid fa-plus-circle me-1"></i> إضافة برنامج تدريبي جديد
+    </button>
+    {% endif %}
+</div>
+
+<!-- Interactive Educational Guide for Training & Qualifications -->
+<div class="card card-custom mb-4 border-0 shadow-sm overflow-hidden" style="border-right: 5px solid #6366f1 !important; background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%);">
+    <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom border-light">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill text-white px-2 py-1" style="background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); font-size: 0.76rem;">
+                    <i class="fa-solid fa-graduation-cap me-1"></i> دليل مسار التأهيل والتدريب
+                </span>
+                <span class="badge rounded-pill bg-light text-dark border px-2 py-1" style="font-size: 0.74rem;">
+                    <i class="fa-solid fa-compass text-primary me-1"></i> الإدارة العامة للجودة والتدريب والمتابعة
+                </span>
+            </div>
+            <button class="btn btn-sm btn-light border py-0 px-2 text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#trainingGuideCollapse" aria-expanded="true" title="طي / توسيع الدليل التوجيهي">
+                <i class="fa-solid fa-chevron-up toggle-guidance-icon" style="font-size: 0.75rem;"></i>
+            </button>
+        </div>
+        <div class="collapse show" id="trainingGuideCollapse">
+            <div class="row align-items-center g-2 pt-1">
+                <div class="col-lg-9">
+                    <div class="fw-bold text-dark lh-sm mb-2" style="font-size: 0.88rem;">
+                        <i class="fa-solid fa-chalkboard-user text-primary me-1"></i> 
+                        مسارات التدريب الوطني: ورش بناء القدرات المؤسسية للجامعات وبرامج التأهيل التخصصية للمقيمين الخارجيين
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="badge bg-white text-dark border py-1 px-2 shadow-sm" style="font-size: 0.76rem;">
+                            <i class="fa-solid fa-1 text-primary me-1"></i> <strong>الإعداد:</strong> تضع الإدارة العامة للجودة الحقائب وجداول الورش
+                        </span>
+                        <span class="badge bg-white text-dark border py-1 px-2 shadow-sm" style="font-size: 0.76rem;">
+                            <i class="fa-solid fa-2 text-info me-1"></i> <strong>المستهدفون:</strong> ترشيح منسقي الجامعات أو تسجيل الخبراء المقيمين
+                        </span>
+                        <span class="badge bg-white text-dark border py-1 px-2 shadow-sm" style="font-size: 0.76rem;">
+                            <i class="fa-solid fa-3 text-warning me-1"></i> <strong>التقييم:</strong> اختبارات محاكاة واجتياز معايير الجودة الوطنية
+                        </span>
+                        <span class="badge bg-white text-dark border py-1 px-2 shadow-sm" style="font-size: 0.76rem;">
+                            <i class="fa-solid fa-4 text-success me-1"></i> <strong>الاعتماد:</strong> مصادقة المجلس ومنح الشهادة / الترقية لمقيم معتمد
+                        </span>
+                    </div>
+                </div>
+                <div class="col-lg-3 text-lg-end">
+                    <div class="p-2 bg-white rounded border shadow-sm text-center">
+                        <small class="text-muted d-block fw-bold" style="font-size: 0.72rem;">حالة التسجيل والتأهيل:</small>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 mt-1">
+                            <i class="fa-solid fa-unlock-keyhole me-1"></i> التسجيل مفتوح إلكترونياً
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -16,7 +72,12 @@
         <div class="card card-custom p-4 h-100 d-flex flex-column justify-content-between">
             <div>
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="badge bg-primary">{{ prog.get_track_display|default:'عام للمؤسسات والبرامج' }}</span>
+                    <div>
+                        <span class="badge bg-primary">{{ prog.get_track_display|default:'عام للمؤسسات والبرامج' }}</span>
+                        {% if is_dg_quality %}
+                        <span class="badge bg-info text-dark ms-1"><i class="fa-solid fa-users me-1"></i> {{ prog.participants.count }} مسجلين</span>
+                        {% endif %}
+                    </div>
                     <small class="text-muted"><i class="fa-solid fa-calendar me-1"></i> {{ prog.start_date }} إلى {{ prog.end_date }}</small>
                 </div>
                 <h5 class="fw-bold text-dark mb-2">{{ prog.title }}</h5>
@@ -25,6 +86,30 @@
                     <div><i class="fa-solid fa-location-dot text-danger me-1"></i> <strong>المقر / القاعة:</strong> {{ prog.location_or_online }}</div>
                     <div><i class="fa-solid fa-users text-primary me-1"></i> <strong>المستهدفون:</strong> {{ prog.target_audience }}</div>
                 </div>
+
+                {% if is_dg_quality and prog.participants.all %}
+                <div class="accordion accordion-flush mb-3" id="accParticipants{{ prog.pk }}">
+                    <div class="accordion-item bg-transparent">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed py-2 px-2 small bg-light rounded border text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#colParticipants{{ prog.pk }}">
+                                <i class="fa-solid fa-clipboard-user me-1 text-primary"></i> استعراض قائمة المسجلين ({{ prog.participants.count }})
+                            </button>
+                        </h2>
+                        <div id="colParticipants{{ prog.pk }}" class="accordion-collapse collapse" data-bs-parent="#accParticipants{{ prog.pk }}">
+                            <div class="accordion-body p-2 bg-white border rounded mt-1 small">
+                                <ul class="list-unstyled mb-0">
+                                    {% for pt in prog.participants.all %}
+                                    <li class="py-1 border-bottom d-flex justify-content-between align-items-center">
+                                        <span><i class="fa-solid fa-user-check text-success me-1"></i> {{ pt.user.get_full_name|default:pt.user.username }}</span>
+                                        <span class="badge bg-light text-dark border">{{ pt.user.get_role_display|default:pt.user.role }}</span>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
 
             <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-auto">
@@ -58,4 +143,76 @@
     </div>
     {% endfor %}
 </div>
+
+{% if is_dg_quality %}
+<!-- Modal: Create Training Program -->
+<div class="modal fade" id="createProgramModal" tabindex="-1" aria-labelledby="createProgramModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="createProgramModalLabel">
+                    <i class="fa-solid fa-chalkboard-user me-2"></i> إنشاء برنامج تدريبي / ورشة عمل جديدة
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="{% url 'operations:training_create' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">عنوان البرنامج التدريبي أو ورشة العمل <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" placeholder="مثال: ورشة تأهيل المقيمين الوطنيين للاعتماد المؤسسي" required>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">المسار الأكاديمي المستهدف</label>
+                            <select name="track" class="form-select">
+                                <option value="">عام (المؤسسات والبرامج)</option>
+                                <option value="INSTITUTIONAL">الاعتماد المؤسسي</option>
+                                <option value="PROGRAMMATIC">الاعتماد البرامجي</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">المدرب / الخبير المحاضر <span class="text-danger">*</span></label>
+                            <input type="text" name="trainer_name" class="form-control" placeholder="أ.د. الخبير المدرب" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">تاريخ بدء التدريب <span class="text-danger">*</span></label>
+                            <input type="date" name="start_date" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">تاريخ ختام التدريب <span class="text-danger">*</span></label>
+                            <input type="date" name="end_date" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">مكان الانعقاد أو رابط الحضور الافتراضي</label>
+                        <input type="text" name="location_or_online" class="form-control" placeholder="مثال: مقر مجلس الاعتماد الأكاديمي - القاعة الكبرى / Zoom">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">الفئة المستهدفة وشروط القبول</label>
+                        <input type="text" name="target_audience" class="form-control" placeholder="مثال: عمداء كليات الطب، منسقو الجودة، المرشحون للمحكمين الخارجيين">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">رابط الحقيبة التدريبية والمواد العلمية (URL)</label>
+                        <input type="url" name="materials_url" class="form-control" placeholder="https://drive.google.com/... أو رابط مباشر للملف">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary fw-bold">
+                        <i class="fa-solid fa-check-circle me-1"></i> حفظ ونشر البرنامج التدريبي
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}

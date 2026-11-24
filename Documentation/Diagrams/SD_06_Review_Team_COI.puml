@@ -1,0 +1,14 @@
+@startuml
+title SD-06: Review Team Formation & COI Check
+autonumber
+participant "Secretariat Officer"
+participant "TeamFormationService"
+participant "ReviewTeam DB"
+participant "COI_Declaration DB"
+participant "Reviewer User"
+"Secretariat Officer" -> "TeamFormationService": 1. assign_review_team(lead, members)
+"Secretariat Officer" -> "TeamFormationService": 2. save_team_composition()
+"Secretariat Officer" -> "TeamFormationService": 3. dispatch_coi_invitation()
+"Secretariat Officer" -> "TeamFormationService": 4. sign_and_submit_coi(no_conflict)
+"Secretariat Officer" -> "TeamFormationService": 5. team_confirmed_ready()
+@enduml

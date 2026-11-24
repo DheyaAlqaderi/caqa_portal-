@@ -1,0 +1,11 @@
+@startuml
+title AD-02: Secretariat Desk Review & Rectification Loop
+start
+:Receive Application;
+:Examine SSR & Documents;
+:Decision: Meets Standards?;
+:Pass Desk Review;
+:Issue Deficiency Notice;
+:Institution Rectification;
+stop
+@enduml

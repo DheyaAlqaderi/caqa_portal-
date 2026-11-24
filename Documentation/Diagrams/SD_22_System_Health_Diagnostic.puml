@@ -1,0 +1,14 @@
+@startuml
+title SD-22: System Health Diagnostics & Status Probe
+autonumber
+participant "SysAdmin"
+participant "HealthCheckerView"
+participant "DatabaseProbe"
+participant "StorageMediaProbe"
+participant "EmailSocketProbe"
+"SysAdmin" -> "HealthCheckerView": 1. GET /sysadmin/system-health/
+"SysAdmin" -> "HealthCheckerView": 2. ping_database_connection()
+"SysAdmin" -> "HealthCheckerView": 3. probe_media_read_write_perms()
+"SysAdmin" -> "HealthCheckerView": 4. test_smtp_socket_connectivity()
+"SysAdmin" -> "HealthCheckerView": 5. render_operational_health_badges()
+@enduml

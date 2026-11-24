@@ -1,0 +1,14 @@
+@startuml
+title SD-21: Multi-Channel Notification Dispatch
+autonumber
+participant "System Event"
+participant "NotificationRouter"
+participant "EmailGateway (SMTP)"
+participant "SMS_Gateway (HTTP)"
+participant "Notification DB Entity"
+"System Event" -> "NotificationRouter": 1. trigger_notification(recipient, event)
+"System Event" -> "NotificationRouter": 2. create_in_app_notification()
+"System Event" -> "NotificationRouter": 3. send_smtp_email(to, subject, body)
+"System Event" -> "NotificationRouter": 4. send_sms_alert(phone, text)
+"System Event" -> "NotificationRouter": 5. dispatch_completed_and_logged()
+@enduml

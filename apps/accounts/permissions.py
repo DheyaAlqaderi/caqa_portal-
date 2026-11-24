@@ -324,6 +324,152 @@ PERMISSION_CATALOG = [
         'module': DynamicPermission.Module.SYSTEM,
         'is_governance_locked': True,  # Strictly limited to ADMIN
     },
+
+    # --------------------------------------------------------------------------
+    # Dynamic UI & Interface Visibility Control
+    # --------------------------------------------------------------------------
+    # 1. لوحة التحكم (Dashboard)
+    {
+        'codename': 'can_view_dashboard_kpis',
+        'name': 'لوحة القيادة الموحدة لمؤشرات الاعتماد (المسار المؤسسي والبرامجي)',
+        'description': 'استعراض بطاقات المؤشرات الرئيسية KPI (الاعتماد المؤسسي، البرامجي، اعتماد كامل 5 سنوات، المتابعة السنوية) في لوحة التحكم.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_dashboard_workflow_stages',
+        'name': 'مخطط توزيع الطلبات على مراحل دورة العمل الإجرائية الـ 7',
+        'description': 'استعراض شريط توزيع ومتابعة الطلبات على المراحل الإجرائية السبع لدورة الاعتماد الوطنية في لوحة التحكم.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_dashboard_recent_applications',
+        'name': 'جدول أحدث طلبات الاعتماد المسجلة في النظام',
+        'description': 'استعراض ومتابعة جدول أحدث طلبات الاعتماد وتفاصيل مراحلها وإجراءاتها في لوحة التحكم.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+
+    # 2. مسارات الاعتماد الأكاديمي (Accreditation Tracks)
+    {
+        'codename': 'can_view_institutional_track',
+        'name': 'مسار طلبات الاعتماد المؤسسي للجامعات والكليات',
+        'description': 'الوصول لواجهة وقائمة طلبات الاعتماد المؤسسي ومتابعة الخطوات الإجرائية للحصول على الاعتماد الأكاديمي.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_programmatic_track',
+        'name': 'مسار طلبات الاعتماد البرامجي التخصصي',
+        'description': 'الوصول لواجهة وقائمة طلبات الاعتماد البرامجي التخصصي ومتابعة الخطوات الإجرائية للحصول على الاعتماد الأكاديمي.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_public_registry',
+        'name': 'السجل الوطني للاعتماد الأكاديمي',
+        'description': 'الوصول واستعراض السجل الوطني المعتمد للمؤسسات والبرامج الأكاديمية والقرارات الصادرة.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_institutions_guide',
+        'name': 'دليل الجامعات والمؤسسات التعليمية',
+        'description': 'استعراض الدليل الشامل للجامعات والمؤسسات التعليمية المسجلة وتفاصيل كلياتها وبرامجها.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_surveillance_dashboard',
+        'name': 'المتابعة والرقابة الدورية السنوية',
+        'description': 'الوصول للوحة المتابعة السنوية وتقارير التحسين المستمر والزيارات الاستطلاعية الدورية.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+
+    # 3. التقييم والطعون (Evaluation & Appeals)
+    {
+        'codename': 'can_view_comparison_reviews',
+        'name': 'مراجعة الطلبات وتقارير المقارنة الفنية',
+        'description': 'الوصول لملفات مراجعة الطلبات، دراسات الفحص المكتبي، وتقارير المقارنة التحليلية للمجلس واللجان.',
+        'module': DynamicPermission.Module.SECRETARIAT,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_grievances_committee',
+        'name': 'لجنة التظلمات والطعون المستقلة',
+        'description': 'الوصول لملفات وجلسات وفحص طعون وتظلمات المؤسسات التعليمية على قرارات الاعتماد.',
+        'module': DynamicPermission.Module.GRIEVANCES,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_field_surveillance_audits',
+        'name': 'الرقابة الميدانية والتفتيش الدوري',
+        'description': 'متابعة الرقابة الميدانية والزيارات التفتيشية الدورية على المؤسسات المعتمدة.',
+        'module': DynamicPermission.Module.SECRETARIAT,
+        'is_governance_locked': False,
+    },
+
+    # 4. الحوكمة والقرارات السيادية (Governance & Decrees)
+    {
+        'codename': 'can_view_pm_office',
+        'name': 'ديوان دولة رئيس الوزراء واعتماد الترشيحات',
+        'description': 'الوصول لديوان دولة رئيس الوزراء ومذكرات اعتماد ترشيحات قيادة وأعضاء مجلس الإدارة.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_cabinet_nominations',
+        'name': 'مذكرات الترشيح لمجلس الوزراء',
+        'description': 'استعراض وإدارة مذكرات وقوائم الترشيح المرفوعة لمجلس الوزراء.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_council_policies',
+        'name': 'اللوائح والسياسات العامة للمجلس',
+        'description': 'استعراض واعتماد اللوائح التنفيذية والأدلة المعيارية والسياسات العامة لمجلس الاعتماد.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_council_meetings',
+        'name': 'جلسات وقرارات المجلس والشهادات',
+        'description': 'الوصول لسجل جلسات مجلس الإدارة، محاضر الاجتماعات، قرارات الاعتماد، وسجل الشهادات الصادرة.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': False,
+    },
+
+    # 5. المطالبات والخدمات المالية والمعايير (Finance & Services)
+    {
+        'codename': 'can_view_standards_guide',
+        'name': 'المعايير الوطنية للاعتماد الأكاديمي',
+        'description': 'الاطلاع على دليل المعايير الوطنية الأكاديمية والمؤشرات المعتمدة للاعتماد المؤسسي والبرامجي.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_manage_standards_dashboard',
+        'name': 'إدارة وتعديل المعايير الوطنية',
+        'description': 'إدارة وتعديل محاور ومعايير ومؤشرات الجودة الوطنية والدرجات والأوزان النسبية في النظام.',
+        'module': DynamicPermission.Module.SYSTEM,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_training_programs',
+        'name': 'برامج التدريب والتأهيل الأكاديمي',
+        'description': 'استعراض وإدارة ورش العمل والبرامج التدريبية الموجهة للمؤسسات والمحكمين الخارجيين.',
+        'module': DynamicPermission.Module.SECRETARIAT,
+        'is_governance_locked': False,
+    },
+    {
+        'codename': 'can_view_quality_support_tickets',
+        'name': 'بلاغات الجودة والتحقق والدعم الفني',
+        'description': 'الوصول لنظام الدعم الفني وتذاكر الاستفسار وبلاغات الجودة والتحقق المقدمة من المؤسسات.',
+        'module': DynamicPermission.Module.SYSTEM,
+        'is_governance_locked': False,
+    },
 ]
 
 # ------------------------------------------------------------------------------
@@ -342,6 +488,26 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_manage_files_storage',
         'can_monitor_workflows',
         'can_manage_backups',
+        # Dynamic UI Controls
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_pm_office',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     # 1. Central Administration (Council Board & Sovereign Leadership)
     User.Roles.PRIME_MINISTER: [
@@ -349,6 +515,18 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_board_materials',
         'can_view_national_strategic_dashboard',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_pm_office',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
     ],
     User.Roles.MINISTER: [
         'can_view_application',
@@ -357,6 +535,17 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_nominate_board_members',
         'can_ratify_council_policies',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
     ],
     User.Roles.COUNCIL_CHAIRMAN: [
         'can_view_application',
@@ -368,6 +557,24 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_decide_grievance',
         'can_view_all_registry_reports',
         'can_view_national_strategic_dashboard',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.COUNCIL_VICE_CHAIRMAN: [
         'can_view_application',
@@ -377,6 +584,24 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_sign_council_decrees',
         'can_decide_grievance',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.BOARD_MEMBER: [
         'can_view_application',
@@ -387,6 +612,22 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_finalize_collective_decision',
         'can_review_grievance_committee',
         'can_decide_grievance',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
     ],
 
     # 2. General Secretariat & Specialized Directorates
@@ -405,6 +646,24 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_record_meeting_minutes',
         'can_manage_certificates',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.COUNCIL_SECRETARY: [
         'can_view_application',
@@ -419,12 +678,44 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_board_materials',
         'can_record_meeting_minutes',
         'can_manage_certificates',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.DG_ACCREDITATION: [
         'can_view_application',
         'can_conduct_desk_review',
         'can_request_corrections',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.DG_EVALUATION: [
         'can_view_application',
@@ -432,23 +723,69 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_schedule_site_visit',
         'can_generate_comparison',
         'can_view_board_materials',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_field_surveillance_audits',
+        'can_view_standards_guide',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.DG_QUALITY: [
         'can_view_application',
         'can_manage_evaluator_registry',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.DG_FINANCE_ADMIN: [
         'can_view_application',
         'can_view_finance',
         'can_verify_payment',
         'can_issue_financial_clearance',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.LEGAL_DIRECTOR: [
         'can_view_application',
         'can_review_grievance_legal_terms',
         'can_review_grievance_committee',
         'can_view_board_materials',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_grievances_committee',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.IT_DIRECTOR: [
         'can_view_application',
@@ -460,6 +797,26 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_monitor_notifications',
         'can_manage_files_storage',
         'can_monitor_workflows',
+        # Dynamic UI Controls
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_surveillance_dashboard',
+        'can_view_comparison_reviews',
+        'can_view_grievances_committee',
+        'can_view_field_surveillance_audits',
+        'can_view_pm_office',
+        'can_view_cabinet_nominations',
+        'can_view_council_policies',
+        'can_view_council_meetings',
+        'can_view_standards_guide',
+        'can_manage_standards_dashboard',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
 
     # 3. External Stakeholders, Autonomous Bodies & Oversight
@@ -469,6 +826,14 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_submit_evaluation',
         'can_draft_external_report',
         'can_finalize_external_report',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.INSTITUTION_OFFICER: [
         'can_view_application',
@@ -477,6 +842,17 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_finance',
         'can_respond_to_external_report',
         'can_submit_grievance',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_grievances_committee',
+        'can_view_standards_guide',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.UNIVERSITY_PRESIDENT: [
         'can_view_application',
@@ -484,18 +860,43 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_finance',
         'can_submit_grievance',
         'can_respond_to_external_report',
+        'can_view_dashboard_kpis',
+        'can_view_dashboard_workflow_stages',
+        'can_view_dashboard_recent_applications',
+        'can_view_institutional_track',
+        'can_view_programmatic_track',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_grievances_committee',
+        'can_view_standards_guide',
+        'can_view_training_programs',
+        'can_view_quality_support_tickets',
     ],
     User.Roles.GRIEVANCE_COMMITTEE_MEMBER: [
         'can_view_application',
         'can_review_grievance_committee',
         'can_view_board_materials',
+        'can_view_dashboard_kpis',
+        'can_view_grievances_committee',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
     ],
     User.Roles.SURVEILLANCE_AUDITOR: [
         'can_view_application',
         'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_surveillance_dashboard',
+        'can_view_field_surveillance_audits',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
     ],
     User.Roles.PUBLIC_VERIFIER: [
         'can_view_all_registry_reports',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
     ],
 }
 
@@ -768,6 +1169,23 @@ def seed_default_permissions(stdout=None, dry_run=False):
                 'is_governance_locked': perm_data['is_governance_locked'],
             }
         )
+        if not created:
+            # Sync name, description, module, and lock in case they were updated
+            updated_fields = []
+            if perm.name != perm_data['name']:
+                perm.name = perm_data['name']
+                updated_fields.append('name')
+            if perm.description != perm_data['description']:
+                perm.description = perm_data['description']
+                updated_fields.append('description')
+            if perm.module != perm_data['module']:
+                perm.module = perm_data['module']
+                updated_fields.append('module')
+            if perm.is_governance_locked != perm_data['is_governance_locked']:
+                perm.is_governance_locked = perm_data['is_governance_locked']
+                updated_fields.append('is_governance_locked')
+            if updated_fields:
+                perm.save(update_fields=updated_fields)
         if created:
             created_perms_count += 1
             record_permission_audit(
@@ -898,18 +1316,43 @@ def has_permission(user, permission_codename: str, resource=None, request=None, 
     # Level 1: Non-Overridable Governance Gates
     # --------------------------------------------------------------------------
     # Check Governance Locks: Neither role assignments nor user overrides can grant locked permissions
+    # unless explicitly managed and granted to ADMIN by the System Administrator
     if permission_codename in GOVERNANCE_LOCKED_PERMISSIONS:
         allowed_roles = GOVERNANCE_LOCKED_PERMISSIONS[permission_codename]
         if user.role not in allowed_roles:
-            record_permission_audit(
-                actor=user,
-                action_type=PermissionAuditRecord.ActionType.SECURITY_GATE_BLOCKED,
-                target_user=user,
-                permission_codename=permission_codename,
-                reason=f"Security Gate Blocked: {user.role} attempted to exercise {permission_codename} (restricted to {allowed_roles})",
-                request=request
-            )
-            return _deny(f"Governance Restriction: {permission_codename} is reserved strictly for {allowed_roles}.")
+            if user.role == User.Roles.ADMIN or user.is_superuser:
+                # Unhindered Administrator Control: If granted in matrix or override, allow through; if ungranted, block
+                has_role_grant = RolePermissionAssignment.objects.filter(
+                    role=user.role,
+                    permission__codename=permission_codename,
+                    is_granted=True
+                ).exists()
+                has_override_grant = UserPermissionOverride.objects.filter(
+                    user=user,
+                    permission__codename=permission_codename,
+                    override_type=UserPermissionOverride.OverrideType.GRANT,
+                    is_active=True
+                ).exists()
+                if not (has_role_grant or has_override_grant):
+                    record_permission_audit(
+                        actor=user,
+                        action_type=PermissionAuditRecord.ActionType.SECURITY_GATE_BLOCKED,
+                        target_user=user,
+                        permission_codename=permission_codename,
+                        reason=f"Security Gate Blocked: {user.role} attempted to exercise ungranted governance-locked permission {permission_codename}",
+                        request=request
+                    )
+                    return _deny(f"Governance Restriction: {permission_codename} is not granted to {user.role}.")
+            else:
+                record_permission_audit(
+                    actor=user,
+                    action_type=PermissionAuditRecord.ActionType.SECURITY_GATE_BLOCKED,
+                    target_user=user,
+                    permission_codename=permission_codename,
+                    reason=f"Security Gate Blocked: {user.role} attempted to exercise {permission_codename} (restricted to {allowed_roles})",
+                    request=request
+                )
+                return _deny(f"Governance Restriction: {permission_codename} is reserved strictly for {allowed_roles}.")
 
     # Anti-Self-Escalation Check:
     # If the action is managing permissions or users, user cannot modify their own permissions or role

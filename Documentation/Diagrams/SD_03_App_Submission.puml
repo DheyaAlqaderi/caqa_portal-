@@ -1,0 +1,14 @@
+@startuml
+title SD-03: Accreditation Application Submission
+autonumber
+participant "Inst Officer"
+participant "ApplicationWizard"
+participant "WorkflowEngine"
+participant "AccreditationApp DB"
+participant "FeeBillingModule"
+"Inst Officer" -> "ApplicationWizard": 1. POST create_application(track, program)
+"Inst Officer" -> "ApplicationWizard": 2. init_stage(ELIGIBILITY_CHECK)
+"Inst Officer" -> "ApplicationWizard": 3. insert_application(status=DRAFT)
+"Inst Officer" -> "ApplicationWizard": 4. generate_initial_invoice()
+"Inst Officer" -> "ApplicationWizard": 5. return app_token & SSR checklist
+@enduml

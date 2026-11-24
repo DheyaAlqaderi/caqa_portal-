@@ -20,7 +20,9 @@ urlpatterns = [
     path('sysadmin/files-storage/', sysadmin_views.sysadmin_files_storage_view, name='sysadmin_files_storage'),
     path('sysadmin/workflow-monitor/', sysadmin_views.sysadmin_workflow_monitor_view, name='sysadmin_workflow_monitor'),
     path('sysadmin/security-center/', sysadmin_views.sysadmin_security_center_view, name='sysadmin_security_center'),
+    path('sysadmin/audit-logs/', sysadmin_views.sysadmin_audit_logs_view, name='sysadmin_audit_logs'),
     path('sysadmin/backups/', sysadmin_views.sysadmin_backups_view, name='sysadmin_backups'),
+    path('sysadmin/health/', sysadmin_views.sysadmin_system_health_view, name='sysadmin_system_health'),
 
     # Admin & Council Board Member User Role Management
     path('admin/users/', views.admin_users_dashboard, name='admin_users_dashboard'),
@@ -37,6 +39,8 @@ urlpatterns = [
     # Notifications
     path('notifications/', views.notifications_list, name='notifications_list'),
     path('notifications/<int:pk>/read/', views.notification_mark_read, name='notification_mark_read'),
+    path('notifications/<int:pk>/delete/', views.notification_delete, name='notification_delete'),
+    path('notifications/clear-all/', views.notifications_clear_all, name='notifications_clear_all'),
 
     # Phase 2: Centralized Dynamic Permission Management & Governance
     path('permissions/matrix/', views.permission_matrix_view, name='permission_matrix'),
@@ -57,4 +61,6 @@ urlpatterns = [
     path('library/<int:doc_id>/send/', views.library_send_view, name='library_send'),
     path('library/<int:doc_id>/delete/', views.library_delete_view, name='library_delete'),
     path('library/<int:doc_id>/download/', views.library_download_view, name='library_download'),
+    # Institutional Vault (مستودع التقارير واللوائح والسياسات والترشيحات والشهادات)
+    path('institutional-documents/', views.institutional_documents_hub, name='institutional_documents_hub'),
 ]

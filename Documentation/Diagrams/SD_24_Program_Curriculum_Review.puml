@@ -1,0 +1,14 @@
+@startuml
+title SD-24: Academic Program Curricular Review Lifecycle
+autonumber
+participant "Curriculum Auditor"
+participant "ProgramAuditService"
+participant "AcademicProgram DB"
+participant "Department DB"
+participant "AccreditationApp DB"
+"Curriculum Auditor" -> "ProgramAuditService": 1. audit_curriculum(program_id, plan_docs)
+"Curriculum Auditor" -> "ProgramAuditService": 2. verify_credit_hours_and_nars_matrix()
+"Curriculum Auditor" -> "ProgramAuditService": 3. check_department_faculty_ratios()
+"Curriculum Auditor" -> "ProgramAuditService": 4. link_curriculum_compliance_to_app()
+"Curriculum Auditor" -> "ProgramAuditService": 5. curriculum_compliance_approved()
+@enduml

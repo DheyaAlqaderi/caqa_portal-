@@ -228,7 +228,7 @@
             </div>
 
             <h6 class="fw-bold text-danger mb-2"><i class="fa-solid fa-shield-virus me-1"></i> تنبيهات الحوكمة والأمان المحظورة ({{ activity.recent_security_alerts|length }}):</h6>
-            <ul class="list-group list-group-flush border rounded small">
+            <ul class="list-group list-group-flush border rounded small mb-3">
                 {% for sec in activity.recent_security_alerts %}
                 <li class="list-group-item py-1 d-flex justify-content-between align-items-center">
                     <span><strong class="text-danger">[حظر أمني]</strong> {{ sec.actor.username|default:"مجهول" }} — <code>{{ sec.permission_codename }}</code></span>
@@ -236,6 +236,18 @@
                 </li>
                 {% empty %}
                 <li class="list-group-item py-2 text-success"><i class="fa-solid fa-check-circle me-1"></i> لا توجد خروقات أمنية.</li>
+                {% endfor %}
+            </ul>
+
+            <h6 class="fw-bold text-warning mb-2"><i class="fa-solid fa-triangle-exclamation me-1"></i> أحدث أخطاء وإخفاقات العمليات ({{ activity.recent_system_errors|length }}):</h6>
+            <ul class="list-group list-group-flush border rounded small">
+                {% for err in activity.recent_system_errors %}
+                <li class="list-group-item py-1 d-flex justify-content-between align-items-center">
+                    <span><strong class="text-warning">[{{ err.action }}]</strong> {{ err.details|truncatechars:45 }}</span>
+                    <span class="text-muted font-monospace">{{ err.created_at|date:"Y-m-d H:i" }}</span>
+                </li>
+                {% empty %}
+                <li class="list-group-item py-2 text-success"><i class="fa-solid fa-check-circle me-1"></i> لا توجد أخطاء نظام حديثة مسجلة.</li>
                 {% endfor %}
             </ul>
         </div>

@@ -1,0 +1,14 @@
+@startuml
+title SD-19: Fee Assessment & Invoice Generation
+autonumber
+participant "Finance Officer"
+participant "OperationsBillingView"
+participant "BillingCalculator"
+participant "Invoice DB Entity"
+participant "Inst Officer"
+"Finance Officer" -> "OperationsBillingView": 1. generate_invoice(app_id, fee_schedule)
+"Finance Officer" -> "OperationsBillingView": 2. compute_total_fees_and_taxes()
+"Finance Officer" -> "OperationsBillingView": 3. save_invoice(status=PENDING)
+"Finance Officer" -> "OperationsBillingView": 4. dispatch_billing_notice()
+"Finance Officer" -> "OperationsBillingView": 5. invoice_issued_successfully()
+@enduml

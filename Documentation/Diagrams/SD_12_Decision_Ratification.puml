@@ -1,0 +1,14 @@
+@startuml
+title SD-12: Accreditation Decision & Decree Ratification
+autonumber
+participant "Council President"
+participant "DecisionController"
+participant "AccreditationDecision DB"
+participant "WorkflowEngine"
+participant "Public Registry"
+"Council President" -> "DecisionController": 1. ratify_decision(decision_type, validity)
+"Council President" -> "DecisionController": 2. save_official_accreditation_decision()
+"Council President" -> "DecisionController": 3. advance_stage(DECISION_ISSUED)
+"Council President" -> "DecisionController": 4. publish_to_national_registry()
+"Council President" -> "DecisionController": 5. decree_promulgated_successfully()
+@enduml

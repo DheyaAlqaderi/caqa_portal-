@@ -1,0 +1,14 @@
+@startuml
+title Sub-Use Case: Continuous Improvement (CIP) & Surveillance
+left to right direction
+actor "Institution Officer"
+actor "Surveillance Auditor"
+usecase "Draft Continuous Improvement Plan"
+usecase "Submit Periodic Milestone Evidence"
+usecase "File Annual Quality Monitoring Report"
+usecase "Conduct Periodic Surveillance Audit"
+usecase "Recommend Status Renewal/Revocation"
+usecase "Track Deficiency Remediation KPIs"
+usecase "Verify Laboratory & Staffing Norms"
+usecase "Trigger Council Re-Review Hearing"
+@enduml

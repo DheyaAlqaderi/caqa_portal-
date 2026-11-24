@@ -1,0 +1,14 @@
+@startuml
+title Sub-Use Case: Council Governance, Balloting & Certification
+left to right direction
+actor "Council Board Member"
+actor "Council Secretary"
+usecase "Review Comparative Summary Report"
+usecase "Cast Electronic Ballot (Vote)"
+usecase "Ratify Accreditation Decision"
+usecase "Generate Ministerial Decree"
+usecase "Issue Digital Certificate with QR"
+usecase "Calculate Quorum & Majority"
+usecase "Enforce Conditionality / Probation"
+usecase "Sign & Embed Public Verification URL"
+@enduml

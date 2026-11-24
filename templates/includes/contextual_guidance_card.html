@@ -1,97 +1,117 @@
 {% if guidance %}
-<div class="card card-custom mb-4 border-0 shadow-sm overflow-hidden" style="border-right: 6px solid {% if guidance.urgency_level == 'ACTION_REQUIRED' %}#0b6848{% elif guidance.urgency_level == 'WAITING' %}#c49a45{% elif guidance.urgency_level == 'COMPLETED' %}#198754{% else %}#0d6efd{% endif %} !important;">
-    <div class="card-body p-4" style="background: linear-gradient(135deg, #ffffff 0%, #f8fbf9 100%);">
-        
-        <!-- Header Bar -->
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
+<!-- Interactive Compact Contextual Guidance Card -->
+<div class="card card-custom mb-3 border-0 shadow-sm overflow-hidden guidance-interactive-card" 
+     style="border-right: 5px solid {% if guidance.urgency_level == 'ACTION_REQUIRED' %}#0b6848{% elif guidance.urgency_level == 'WAITING' %}#d97706{% elif guidance.urgency_level == 'COMPLETED' %}#2563eb{% else %}#0ea5e9{% endif %} !important; background: linear-gradient(135deg, #ffffff 0%, #f9fbf9 100%); transition: all 0.25s ease;">
+    <div class="card-body p-3">
+        <!-- Compact Header Bar with Interactive Badges & Collapse Toggle -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom border-light">
             <div class="d-flex align-items-center flex-wrap gap-2">
-                <span class="badge bg-dark bg-opacity-75 text-white px-3 py-2 fs-6">
-                    <i class="fa-solid fa-user-shield text-warning me-1"></i> صفتك الحالية: <strong>{{ guidance.role_title }}</strong>
+                <span class="badge rounded-pill text-white px-2 py-1" style="background: #1e293b; font-size: 0.76rem;">
+                    <i class="fa-solid fa-user-shield text-warning me-1"></i> {{ guidance.role_title }}
                 </span>
-                <span class="badge bg-secondary bg-opacity-10 text-secondary border px-3 py-2">
-                    <i class="fa-solid fa-layer-group me-1"></i> المرحلة {{ guidance.stage_number }} من 7: {{ guidance.current_stage_title }}
+                <span class="badge rounded-pill bg-light text-dark border px-2 py-1" style="font-size: 0.74rem;">
+                    <i class="fa-solid fa-layer-group text-primary me-1"></i> المرحلة {{ guidance.stage_number }}: {{ guidance.current_stage_title }}
                 </span>
             </div>
 
-            <div>
+            <div class="d-flex align-items-center gap-2">
                 {% if guidance.urgency_level == 'ACTION_REQUIRED' %}
-                <span class="badge bg-success fs-6 px-3 py-2 shadow-sm animate-pulse">
-                    <i class="fa-solid fa-circle-exclamation me-1"></i> مطلوب منك إجراء فوري الآن
+                <span class="badge rounded-pill text-white px-3 py-1 shadow-sm" style="background: linear-gradient(135deg, #0b6848 0%, #16a34a 100%); font-size: 0.76rem;">
+                    <i class="fa-solid fa-bolt-lightning me-1"></i> مطلوب إجراء فوري الآن
                 </span>
                 {% elif guidance.urgency_level == 'WAITING' %}
-                <span class="badge bg-warning text-dark fs-6 px-3 py-2 shadow-sm">
-                    <i class="fa-solid fa-hourglass-half me-1"></i> بانتظار استكمال الإجراء من الإدارة المعنية
+                <span class="badge rounded-pill text-dark px-3 py-1 shadow-sm" style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border: 1px solid #f59e0b; font-size: 0.76rem;">
+                    <i class="fa-solid fa-hourglass-half text-warning me-1"></i> بانتظار استكمال الإجراء
                 </span>
                 {% elif guidance.urgency_level == 'COMPLETED' %}
-                <span class="badge bg-primary fs-6 px-3 py-2 shadow-sm">
-                    <i class="fa-solid fa-circle-check me-1"></i> الإجراء مكتمل وموثق رسمياً
+                <span class="badge rounded-pill text-white px-3 py-1 shadow-sm" style="background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%); font-size: 0.76rem;">
+                    <i class="fa-solid fa-circle-check me-1"></i> مكتمل وموثق رسمياً
                 </span>
                 {% else %}
-                <span class="badge bg-info text-dark fs-6 px-3 py-2 shadow-sm">
-                    <i class="fa-solid fa-circle-info me-1"></i> للمتابعة والاطلاع الإداري
+                <span class="badge rounded-pill text-dark px-3 py-1 shadow-sm" style="background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); font-size: 0.76rem;">
+                    <i class="fa-solid fa-circle-info text-info me-1"></i> للمتابعة والاطلاع
                 </span>
                 {% endif %}
+
+                <!-- Collapse Toggle for Compactness -->
+                <button class="btn btn-sm btn-light border py-0 px-2 text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#guidanceDetailsCollapse" aria-expanded="true" title="طي / توسيع الرسالة التوجيهية">
+                    <i class="fa-solid fa-chevron-up toggle-guidance-icon" style="font-size: 0.75rem;"></i>
+                </button>
             </div>
         </div>
 
-        <!-- Headline & Tasks Grid -->
-        <div class="row align-items-center">
-            <div class="col-lg-8">
-                <h5 class="fw-bold text-dark mb-3">
-                    {% if guidance.urgency_level == 'ACTION_REQUIRED' %}
-                    <i class="fa-solid fa-bullseye text-success me-2"></i>
-                    {% else %}
-                    <i class="fa-solid fa-circle-info text-primary me-2"></i>
-                    {% endif %}
-                    {{ guidance.headline }}
-                </h5>
-
-                <!-- Step-by-Step Action Tasks -->
-                <div class="tasks-checklist mb-3">
-                    <div class="small fw-bold text-muted mb-2">
-                        <i class="fa-solid fa-list-ol me-1"></i> الخطوات الإجرائية المطلوبة في هذه المرحلة:
+        <!-- Collapsible Guidance Content -->
+        <div class="collapse show" id="guidanceDetailsCollapse">
+            <div class="row align-items-center g-2 pt-1">
+                <div class="col-lg-8">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-{% if guidance.urgency_level == 'ACTION_REQUIRED' %}success{% else %}primary{% endif %} bg-opacity-10 text-{% if guidance.urgency_level == 'ACTION_REQUIRED' %}success{% else %}primary{% endif %} p-2 rounded-circle">
+                            <i class="fa-solid {% if guidance.urgency_level == 'ACTION_REQUIRED' %}fa-bullseye{% else %}fa-compass{% endif %}" style="font-size: 0.95rem;"></i>
+                        </span>
+                        <div class="fw-bold text-dark lh-sm" style="font-size: 0.9rem;">
+                            {{ guidance.headline }}
+                        </div>
                     </div>
-                    <ul class="list-unstyled mb-0 pe-2">
-                        {% for task in guidance.tasks %}
-                        <li class="d-flex align-items-start mb-2 small">
-                            {% if task.done %}
-                            <i class="fa-solid fa-circle-check text-success fs-6 me-2 mt-1"></i>
-                            <span class="text-muted text-decoration-line-through">{{ task.text }}</span>
-                            {% else %}
-                            <i class="fa-regular fa-circle-dot text-primary fs-6 me-2 mt-1"></i>
-                            <span class="fw-bold text-dark">{{ task.text }}</span>
-                            {% endif %}
-                        </li>
-                        {% endfor %}
-                    </ul>
+
+                    <!-- Step-by-Step Action Tasks in Compact Inline/Flex Grid -->
+                    <div class="tasks-checklist p-2 rounded border bg-white bg-opacity-80 mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-1" style="font-size: 0.75rem;">
+                            <span class="text-muted fw-bold"><i class="fa-solid fa-list-check me-1 text-primary"></i> الخطوات المطلوبة لهذه المرحلة:</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for task in guidance.tasks %}
+                            <div class="d-flex align-items-center py-1 px-2 rounded small {% if task.done %}bg-light text-muted border-0{% else %}bg-success bg-opacity-10 text-dark border border-success border-opacity-25 fw-semibold{% endif %}" style="font-size: 0.78rem;">
+                                {% if task.done %}
+                                <i class="fa-solid fa-check text-success me-1"></i>
+                                <span class="text-decoration-line-through">{{ task.text }}</span>
+                                {% else %}
+                                <i class="fa-solid fa-play text-primary me-1" style="font-size: 0.65rem;"></i>
+                                <span>{{ task.text }}</span>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Compact Improvement Tip -->
+                    {% if guidance.improvement_tip %}
+                    <div class="py-1 px-2 rounded mb-1 text-dark d-flex align-items-center gap-2" style="background: linear-gradient(90deg, rgba(254,243,199,0.7) 0%, rgba(255,255,255,0.7) 100%); border-right: 3px solid #f59e0b; font-size: 0.77rem;">
+                        <i class="fa-solid fa-lightbulb text-warning"></i>
+                        <span><strong>توجيه الجودة والتحسين:</strong> {{ guidance.improvement_tip }}</span>
+                    </div>
+                    {% endif %}
+
+                    <div class="text-muted font-monospace" style="font-size: 0.68rem;">
+                        <i class="fa-solid fa-scale-balanced me-1"></i> المرجع القانوني: {{ guidance.legal_reference }}
+                    </div>
                 </div>
 
-                <!-- Continuous Improvement & Standards Tip -->
-                {% if guidance.improvement_tip %}
-                <div class="p-3 bg-warning bg-opacity-10 border border-warning border-opacity-25 rounded-3 mb-2 small text-dark">
-                    <i class="fa-solid fa-lightbulb text-warning me-2 fs-6"></i>
-                    <strong>موجه خطة التحسين وضمان الجودة المستمر:</strong> {{ guidance.improvement_tip }}
+                <!-- Call to Action Button Column -->
+                <div class="col-lg-4 text-lg-end">
+                    {% if guidance.primary_btn %}
+                    <div class="p-2 bg-white rounded border shadow-sm text-center">
+                        <div class="text-muted mb-1 fw-bold" style="font-size: 0.73rem;">الإجراء الموصى به:</div>
+                        <a href="{{ guidance.primary_btn.url }}" class="btn {{ guidance.primary_btn.class }} btn-sm w-100 fw-bold shadow-sm py-2">
+                            <i class="{{ guidance.primary_btn.icon }} me-1"></i> {{ guidance.primary_btn.label }}
+                        </a>
+                    </div>
+                    {% endif %}
                 </div>
-                {% endif %}
-
-                <div class="text-muted font-monospace" style="font-size: 0.72rem;">
-                    <i class="fa-solid fa-scale-balanced me-1"></i> المرجع القانوني: {{ guidance.legal_reference }}
-                </div>
-            </div>
-
-            <!-- Call to Action Button Column -->
-            <div class="col-lg-4 text-lg-end mt-4 mt-lg-0">
-                {% if guidance.primary_btn %}
-                <div class="p-3 bg-white rounded-3 border shadow-sm text-center">
-                    <div class="small text-muted mb-2 fw-bold">الإجراء الموصى به لخطوتك القادمة:</div>
-                    <a href="{{ guidance.primary_btn.url }}" class="btn {{ guidance.primary_btn.class }} btn-lg w-100 fw-bold shadow-sm py-2">
-                        <i class="{{ guidance.primary_btn.icon }} me-2"></i> {{ guidance.primary_btn.label }}
-                    </a>
-                </div>
-                {% endif %}
             </div>
         </div>
-
     </div>
 </div>
+
+<style>
+.guidance-interactive-card:hover {
+    box-shadow: 0 6px 18px rgba(11, 104, 72, 0.1) !important;
+    transform: translateY(-1px);
+}
+[data-bs-toggle="collapse"][aria-expanded="false"] .toggle-guidance-icon {
+    transform: rotate(180deg);
+}
+.toggle-guidance-icon {
+    transition: transform 0.2s ease;
+}
+</style>
 {% endif %}

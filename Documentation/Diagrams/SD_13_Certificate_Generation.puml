@@ -1,0 +1,14 @@
+@startuml
+title SD-13: Digital Certificate Generation & QR Verification
+autonumber
+participant "Secretariat Officer"
+participant "CertificateService"
+participant "QRGeneratorEngine"
+participant "AccreditationCertificate DB"
+participant "Public Verifier"
+"Secretariat Officer" -> "CertificateService": 1. issue_certificate(decision_id)
+"Secretariat Officer" -> "CertificateService": 2. generate_qr_payload(verify_url, hash)
+"Secretariat Officer" -> "CertificateService": 3. save_certificate_record(serial_no)
+"Secretariat Officer" -> "CertificateService": 4. public_scan_qr_code(serial)
+"Secretariat Officer" -> "CertificateService": 5. render_public_verification_badge()
+@enduml

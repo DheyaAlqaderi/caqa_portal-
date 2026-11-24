@@ -513,3 +513,86 @@ class SurveillanceWorkflowAndAuthorizationTests(TestCase):
         self.client.login(username="rev_assigned", password="password123")
         res_assigned = self.client.get(download_url)
         self.assertEqual(res_assigned.status_code, 200)
+
+    # =========================================================================
+    # 9. Quality Scenario End-to-End: Upgrades & Visit Conclusion
+    # =========================================================================
+    def test_annual_report_council_upgrade_full_decision(self):
+        """
+        Scenario Operation 34: Council Board evaluates Annual Report and upgrades
+        Conditional Accreditation to Full Accreditation (5 years).
+        """
+        report = AnnualMonitoringReport.objects.create(
+            decision=self.decision_b,
+            year_number=1,
+            reporting_period="2025/2026",
+            progress_summary="استيفاء كامل الملاحظات والاشتراطات",
+            quality_improvements_achieved="تطوير المناهج وتأهيل المعامل والمكتبات",
+            submitted_by=self.officer_b,
+            review_status=AnnualMonitoringReport.ReviewStatus.REFERRED_TO_COUNCIL
+        )
+        self.client.login(username="board_user", password="password123")
+        url = reverse('surveillance:report_council_decision', args=[report.pk])
+        res = self.client.post(url, {
+            'council_action': 'upgrade_full',
+            'council_feedback_comments': 'تم استيفاء الشروط وترقية الاعتماد إلى اعتماد كامل لمدة 5 سنوات.'
+        })
+        self.assertEqual(res.status_code, 302)
+        report.refresh_from_db()
+        self.decision_b.refresh_from_db()
+        self.app_b.refresh_from_db()
+
+        self.assertEqual(report.review_status, AnnualMonitoringReport.ReviewStatus.SATISFACTORY)
+        self.assertEqual(self.decision_b.decision_type, AccreditationDecision.DecisionType.FULL_ACCREDITATION)
+        self.assertEqual(self.decision_b.validity_years, 5)
+        self.assertEqual(self.app_b.status, ApplicationStatus.FULL_ACCREDITATION)
+
+        # Audit log and notification verified
+        self.assertTrue(AuditLog.objects.filter(action='ANNUAL_REPORT_COUNCIL_DECIDED', target_id=str(report.pk)).exists())
+        self.assertTrue(Notification.objects.filter(recipient__institution=self.inst_b, title__contains="ترقية الاعتماد").exists())
+
+    def test_surveillance_visit_council_conclude_and_upgrade(self):
+        """
+        Scenario Operation 36: Council Board concludes surveillance visit findings,
+        marks visit COMPLETED, and upgrades conditional accreditation.
+        """
+        visit = SurveillanceVisit.objects.create(
+            decision=self.decision_b,
+            visit_type=SurveillanceVisit.VisitReason.CONDITIONAL_FOLLOWUP,
+            visit_date=timezone.now().date(),
+            status=SurveillanceVisit.VisitStatus.REPORT_SUBMITTED,
+            field_audit_report="تم التحقق الميداني من المعامل والمختبرات وتجهيزها بالكامل.",
+            recommendations_to_council="التوصية باستيفاء الشروط والترقية للاعتماد الكامل.",
+            compliance_result=SurveillanceVisit.ComplianceStatus.CONDITIONAL_COMPLIED
+        )
+        visit.auditors.add(self.reviewer_assigned)
+
+        # Non-board user cannot conclude visit
+        self.client.login(username="officer_a", password="password123")
+        conclude_url = reverse('surveillance:visit_conclude', args=[visit.pk])
+        res_denied = self.client.post(conclude_url, {
+            'compliance_result': SurveillanceVisit.ComplianceStatus.CONDITIONAL_COMPLIED,
+            'secretariat_review_notes': 'ملاحظات المجلس'
+        })
+        self.assertEqual(res_denied.status_code, 302)
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, SurveillanceVisit.VisitStatus.REPORT_SUBMITTED)
+
+        # Board member concludes visit
+        self.client.login(username="board_user", password="password123")
+        res_board = self.client.post(conclude_url, {
+            'compliance_result': SurveillanceVisit.ComplianceStatus.CONDITIONAL_COMPLIED,
+            'secretariat_review_notes': 'اعتماد تقرير الزيارة وترقية الاعتماد رسمياً'
+        })
+        self.assertEqual(res_board.status_code, 302)
+        visit.refresh_from_db()
+        self.decision_b.refresh_from_db()
+        self.app_b.refresh_from_db()
+
+        self.assertEqual(visit.status, SurveillanceVisit.VisitStatus.COMPLETED)
+        self.assertEqual(self.decision_b.decision_type, AccreditationDecision.DecisionType.FULL_ACCREDITATION)
+        self.assertEqual(self.decision_b.validity_years, 5)
+        self.assertEqual(self.app_b.status, ApplicationStatus.FULL_ACCREDITATION)
+
+        # Audit log verified
+        self.assertTrue(AuditLog.objects.filter(action='SURVEILLANCE_VISIT_CONCLUDED', target_id=str(visit.pk)).exists())

@@ -319,6 +319,22 @@ def issue_decision_for_application(request, app_pk):
 
                 cert_url = f"/decisions/certificate/{cert.pk}/"
 
+                # Auto-initialize Continuous Improvement Plan (Operation 24 in Quality Scenario)
+                try:
+                    from apps.surveillance.models import ContinuousImprovementPlan
+                    cip, cip_created = ContinuousImprovementPlan.objects.get_or_create(
+                        decision=decision,
+                        defaults={
+                            'plan_title': f"خطة التحسين المستمر لـ {application.program.name if application.program else application.institution.name}",
+                            'implementation_timeframe': f"{decision.validity_years} سنوات",
+                            'corrective_actions_matrix': decision.corrective_requirements or "تنفيذ التوصيات الواردة في التقرير الفني النهائي واستيفاء متطلبات الجودة.",
+                            'status': ContinuousImprovementPlan.PlanStatus.DRAFT,
+                        }
+                    )
+                except Exception as cip_err:
+                    import logging
+                    logging.getLogger(__name__).warning("Failed to auto-initiate ContinuousImprovementPlan: %s", cip_err)
+
                 # 1. Notify University President directly
                 presidents = User.objects.filter(role=User.Roles.UNIVERSITY_PRESIDENT, institution=application.institution, is_active=True)
                 if not presidents.exists():

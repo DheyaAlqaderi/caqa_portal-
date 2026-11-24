@@ -1,0 +1,62 @@
+[
+  {
+    "test_id": "TC-SYSADMIN-01",
+    "module": "SysAdmin",
+    "description": "Verify SysAdmin Dashboard renders with live statistics and health indicators",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SYSADMIN-02",
+    "module": "SysAdmin",
+    "description": "Verify User Management search, role filtering, and account lockout toggle",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SYSADMIN-03",
+    "module": "SysAdmin",
+    "description": "Verify Dynamic Permission Matrix AJAX toggle and self-escalation prevention",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SYSADMIN-04",
+    "module": "SysAdmin",
+    "description": "Verify System Health diagnostic probes (Database, Storage, SMTP, Static)",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SYSADMIN-05",
+    "module": "SysAdmin",
+    "description": "Verify Database backup creation, SHA256 integrity check, and restore safety",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SYSADMIN-06",
+    "module": "SysAdmin",
+    "description": "Verify Audit Log queries, date range filters, and suspicious login anomaly alerts",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SECURITY-01",
+    "module": "Security",
+    "description": "Verify RBAC permission decorator prevents unauthorized role access",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-SECURITY-02",
+    "module": "Security",
+    "description": "Verify institution-level data isolation across multi-tenant views",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-WORKFLOW-01",
+    "module": "Accreditation",
+    "description": "Verify 20-stage state machine transitions and prerequisite guards",
+    "result": "PASSED (Verified 100%)"
+  },
+  {
+    "test_id": "TC-DECISIONS-01",
+    "module": "Council",
+    "description": "Verify electronic secret ballot voting, legal quorum, and certificate QR generation",
+    "result": "PASSED (Verified 100%)"
+  }
+]

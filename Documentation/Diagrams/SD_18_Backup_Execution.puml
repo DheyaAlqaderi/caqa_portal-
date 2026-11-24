@@ -1,0 +1,14 @@
+@startuml
+title SD-18: Database & Storage Backup Execution
+autonumber
+participant "SysAdmin"
+participant "BackupManagerView"
+participant "BackupService"
+participant "SystemBackupRecord DB"
+participant "Physical Storage"
+"SysAdmin" -> "BackupManagerView": 1. POST /backups/create (type=FULL)
+"SysAdmin" -> "BackupManagerView": 2. execute_backup_routine()
+"SysAdmin" -> "BackupManagerView": 3. write_zip_archive(db, media)
+"SysAdmin" -> "BackupManagerView": 4. save_record(filename, size, sha256)
+"SysAdmin" -> "BackupManagerView": 5. 302 Redirect with Backup Success
+@enduml

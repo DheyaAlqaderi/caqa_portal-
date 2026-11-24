@@ -261,3 +261,63 @@ class SystemAdministratorEnhancementsTestSuite(TestCase):
         })
         self.assertTrue(SystemBackupRecord.objects.filter(backup_type=SystemBackupRecord.BackupType.PRE_RESTORE).exists())
         self.assertTrue(AuditLog.objects.filter(action='DATABASE_RESTORE_EXECUTED').exists())
+
+    def test_09_dedicated_audit_logs_view_search_and_filter(self):
+        """Dedicated Audit Logs view allows authorized sysadmin to search/filter events; blocks unauthorized users."""
+        # Officer is blocked with 403
+        self.client.login(username="inst_officer_1", password="Password123!")
+        res_denied = self.client.get(reverse('accounts:sysadmin_audit_logs'))
+        self.assertEqual(res_denied.status_code, 403)
+
+        # Sysadmin accesses successfully
+        self.client.login(username="sys_admin_main", password="Password123!")
+        res = self.client.get(reverse('accounts:sysadmin_audit_logs'))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('page_obj', res.context)
+
+        # Search by action
+        res_search = self.client.get(reverse('accounts:sysadmin_audit_logs'), {'action': 'LOGIN'})
+        self.assertEqual(res_search.status_code, 200)
+
+    def test_10_dedicated_system_health_view(self):
+        """Dedicated System Health view performs real verification of subsystems and migration status."""
+        self.client.login(username="sys_admin_main", password="Password123!")
+        res = self.client.get(reverse('accounts:sysadmin_system_health'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.context['health']['django']['ok'])
+        self.assertTrue(res.context['health']['database']['ok'])
+        self.assertIn('migration_status', res.context)
+        self.assertTrue(res.context['migration_status']['ok'])
+
+    def test_11_files_storage_view_and_confidentiality(self):
+        """Files & Storage view inspects metadata without exposing confidential documents or deleting official records."""
+        # Officer blocked with 403
+        self.client.login(username="inst_officer_1", password="Password123!")
+        res_denied = self.client.get(reverse('accounts:sysadmin_files_storage'))
+        self.assertEqual(res_denied.status_code, 403)
+
+        # Sysadmin accesses
+        self.client.login(username="sys_admin_main", password="Password123!")
+        res = self.client.get(reverse('accounts:sysadmin_files_storage'))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('storage', res.context)
+        self.assertIn('files', res.context)
+
+    def test_12_permission_matrix_and_conflict_detection(self):
+        """Permission matrix renders roles summary, conflict alerts, and rejects unreasoned toggles."""
+        self.client.login(username="sys_admin_main", password="Password123!")
+        res = self.client.get(reverse('accounts:permission_matrix'))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('roles_summary', res.context)
+        self.assertIn('conflicts', res.context)
+
+        # Toggle without reason is rejected
+        perm = DynamicPermission.objects.filter(is_governance_locked=False).first()
+        res_toggle = self.client.post(reverse('accounts:toggle_role_permission'), {
+            'permission_id': perm.pk,
+            'role': User.Roles.DG_ACCREDITATION,
+            'action': 'grant',
+            'reason': '',  # Empty reason rejected
+        })
+        self.assertEqual(res_toggle.status_code, 302)
+

@@ -4,116 +4,185 @@
 {% block title %}مصفوفة الصلاحيات والحوكمة المؤسسية | مجلس الاعتماد الأكاديمي{% endblock %}
 
 {% block content %}
-<div class="row my-4">
-    <div class="col-12">
-        <div class="card card-custom p-4 mb-4">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
-                <div>
-                    <span class="badge bg-primary mb-1">محرك الحوكمة والصلاحيات الديناميكية</span>
-                    <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-shield-halved text-primary me-2"></i> مصفوفة الصلاحيات للأدوار الإدارية</h3>
-                    <small class="text-muted">إدارة الصلاحيات الممنوحة للأدوار، ضبط الحوكمة المؤسسية، وحماية الصلاحيات السيادية</small>
-                </div>
-                <div class="d-flex gap-2">
-                    <a href="{% url 'accounts:user_overrides' %}" class="btn btn-outline-info">
-                        <i class="fa-solid fa-user-lock me-1"></i> استثناءات المستخدمين ({{ active_overrides_count }})
-                    </a>
-                    <a href="{% url 'accounts:permission_audit' %}" class="btn btn-outline-secondary">
-                        <i class="fa-solid fa-clock-rotate-left me-1"></i> سجل تدقيق الصلاحيات ({{ audit_count }})
-                    </a>
-                </div>
-            </div>
+{% include 'accounts/includes/sysadmin_nav.html' %}
 
-            <!-- Informational Banner -->
-            <div class="alert alert-info d-flex align-items-center mb-4" role="alert">
-                <i class="fa-solid fa-circle-info fa-2x me-3"></i>
-                <div>
-                    <strong>قواعد الحوكمة السيادية:</strong>
-                    الصلاحيات المميزة بشارة <span class="badge bg-danger"><i class="fa-solid fa-lock me-1"></i> مقيدة بالحوكمة</span> هي صلاحيات سيادية تخضع لقيود دستورية وإدارية صلبة لا يمكن تعديلها أو منحها لغير الأدوار المصرح بها رسمياً.
-                </div>
-            </div>
+<div class="card card-custom p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4 flex-wrap gap-2">
+        <div>
+            <span class="badge bg-primary mb-1"><i class="fa-solid fa-shield-halved me-1"></i> محرك الحوكمة والصلاحيات الديناميكية (Dynamic RBAC)</span>
+            <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-matrix-org text-primary me-2"></i> مصفوفة الصلاحيات للأدوار الإدارية والسيادية</h3>
+            <small class="text-muted">إدارة الصلاحيات الممنوحة للأدوار، ضبط الحوكمة المؤسسية، وحماية الصلاحيات السيادية واستقلال اللجان</small>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'accounts:user_overrides' %}" class="btn btn-outline-info fw-bold">
+                <i class="fa-solid fa-user-lock me-1"></i> استثناءات المستخدمين ({{ active_overrides_count }})
+            </a>
+            <a href="{% url 'accounts:permission_audit' %}" class="btn btn-outline-secondary fw-bold">
+                <i class="fa-solid fa-clock-rotate-left me-1"></i> سجل تدقيق الصلاحيات ({{ audit_count }})
+            </a>
+        </div>
+    </div>
 
-            <!-- Modules & Matrix Table -->
-            {% for module_name, perms in modules.items %}
-            <div class="card mb-4 border shadow-sm">
-                <div class="card-header bg-light py-3">
-                    <h5 class="fw-bold text-primary mb-0"><i class="fa-solid fa-layer-group me-2"></i> {{ module_name }}</h5>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 30%;">الصلاحية والوصف</th>
-                                {% for role_val, role_label in roles %}
-                                <th class="text-center" style="width: 14%;">
-                                    <span class="badge bg-dark bg-opacity-75 p-2 d-block text-truncate" title="{{ role_label }}">{{ role_label }}</span>
-                                </th>
-                                {% endfor %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in perms %}
-                            <tr>
-                                <td>
-                                    <div class="fw-bold text-dark">{{ item.permission.name }}</div>
-                                    <small class="text-muted d-block">{{ item.permission.description }}</small>
-                                    <code class="text-secondary small">{{ item.permission.codename }}</code>
-                                    {% if item.permission.is_governance_locked %}
-                                    <span class="badge bg-danger ms-1 small" title="صلاحية سيادية مقيدة بالحوكمة"><i class="fa-solid fa-lock"></i> مقيدة سيادياً</span>
-                                    {% endif %}
-                                </td>
-                                {% for role_val, role_label in roles %}
-                                {% with assign=item.role_status|dict_get:role_val %}
-                                <td class="text-center">
-                                    {% if item.permission.is_governance_locked and role_val == 'ADMIN' and item.permission.codename in 'can_record_individual_vote can_finalize_collective_decision can_decide_grievance' %}
-                                        <span class="badge bg-secondary p-2" title="محظورة سيادياً على مدير النظام"><i class="fa-solid fa-ban me-1"></i> حظر سيادي</span>
-                                    {% elif item.permission.is_governance_locked and role_val == 'COUNCIL_SECRETARY' and item.permission.codename in 'can_record_individual_vote can_finalize_collective_decision can_decide_grievance' %}
-                                        <span class="badge bg-secondary p-2" title="محظورة سيادياً على الأمانة"><i class="fa-solid fa-ban me-1"></i> حظر سيادي</span>
-                                    {% else %}
-                                        {% if assign and assign.is_granted %}
-                                        <form method="post" action="{% url 'accounts:toggle_role_permission' %}" class="d-inline" onsubmit="return confirmAction(this, 'حجب', '{{ item.permission.name }}', '{{ role_label }}');">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="permission_id" value="{{ item.permission.id }}">
-                                            <input type="hidden" name="role" value="{{ role_val }}">
-                                            <input type="hidden" name="action" value="deny">
-                                            <input type="hidden" name="reason" value="">
-                                            <button type="submit" class="btn btn-sm btn-success px-3" title="ممنوحة - انقر للحجب">
-                                                <i class="fa-solid fa-check me-1"></i> ممنوحة
-                                            </button>
-                                        </form>
-                                        {% else %}
-                                        <form method="post" action="{% url 'accounts:toggle_role_permission' %}" class="d-inline" onsubmit="return confirmAction(this, 'منح', '{{ item.permission.name }}', '{{ role_label }}');">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="permission_id" value="{{ item.permission.id }}">
-                                            <input type="hidden" name="role" value="{{ role_val }}">
-                                            <input type="hidden" name="action" value="grant">
-                                            <input type="hidden" name="reason" value="">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger px-3" title="محجوبة - انقر للمنح">
-                                                <i class="fa-solid fa-xmark me-1"></i> محجوبة
-                                            </button>
-                                        </form>
-                                        {% endif %}
-                                    {% endif %}
-                                </td>
-                                {% endwith %}
-                                {% endfor %}
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+    <!-- Governance Alert Banner -->
+    <div class="alert alert-info d-flex align-items-center mb-4" role="alert">
+        <i class="fa-solid fa-shield-cat fa-2x me-3"></i>
+        <div>
+            <strong>قواعد الحوكمة السيادية وفصل السلطات:</strong>
+            الصلاحيات المميزة بشارة <span class="badge bg-danger"><i class="fa-solid fa-lock me-1"></i> مقيدة بالحوكمة</span> هي صلاحيات سيادية وأكاديمية تخضع لقيود دستورية وإدارية صلبة؛ لا يملك مدير النظام التقني صلاحية منحها لنفسه أو لغير أصحاب الصفة الرسميين (كالتصويت على قرارات المجلس، إصدار قرارات الاعتماد، أو البت في التظلمات).
+        </div>
+    </div>
+
+    <!-- Conflict & Excessive Permission Alerts -->
+    {% if conflicts %}
+    <div class="alert alert-warning mb-4">
+        <h6 class="fw-bold text-dark"><i class="fa-solid fa-triangle-exclamation text-danger me-2"></i> تنبيهات اكتشاف تعارض الصلاحيات واتساع الوصول ({{ conflicts|length }}):</h6>
+        <div class="row g-2 mt-1">
+            {% for c in conflicts %}
+            <div class="col-md-6">
+                <div class="p-2 border rounded bg-white small">
+                    <span class="badge {% if c.severity == 'CRITICAL' %}bg-danger{% else %}bg-warning text-dark{% endif %} me-1">{{ c.type }}</span>
+                    <strong>{{ c.subject }}:</strong> {{ c.description }}
                 </div>
             </div>
             {% endfor %}
-
         </div>
     </div>
+    {% endif %}
+
+    <!-- Roles Summary Grid -->
+    <h5 class="fw-bold text-dark mb-3"><i class="fa-solid fa-users me-2 text-primary"></i> الأدوار الإدارية في المنظومة وعدد المستخدمين والصلاحيات:</h5>
+    <div class="row g-3 mb-4">
+        {% for r in roles_summary %}
+        <div class="col-6 col-md-4 col-lg-3">
+            <div class="p-3 border rounded bg-light h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="fw-bold text-dark small">{{ r.label }}</div>
+                    <small class="text-muted font-monospace" style="font-size: 0.75rem;">{{ r.code }}</small>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                    <span class="badge bg-primary" title="عدد الصلاحيات الممنوحة">{{ r.perms_count }} صلاحية</span>
+                    <span class="badge bg-dark" title="عدد المستخدمين المسجلين">{{ r.users_count }} مستخدم</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Search & Filter Permissions -->
+    <div class="card bg-light p-3 mb-4 border">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label class="form-label small fw-bold mb-1">بحث في الصلاحيات (الاسم، الرمز البرمجي، الوصف):</label>
+                <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="ابحث عن صلاحية (مثال: can_manage, اعتماد, فحص)...">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-bold mb-1">الوحدة الوظيفية (Module):</label>
+                <select name="module" class="form-select form-select-sm">
+                    <option value="">-- كافة الوحدات --</option>
+                    {% for m_code, m_lbl in module_choices %}
+                    <option value="{{ m_code }}" {% if module_filter == m_code %}selected{% endif %}>{{ m_lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">تصفية المصفوفة</button>
+            </div>
+            {% if search_q or module_filter %}
+            <div class="col-12 text-end">
+                <a href="{% url 'accounts:permission_matrix' %}" class="btn btn-sm btn-outline-secondary">إلغاء التصفية</a>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Permission Matrix Tables By Module -->
+    {% for module_name, perms in modules.items %}
+    <div class="card mb-4 border shadow-sm">
+        <div class="card-header bg-dark text-white py-2 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-layer-group text-warning me-2"></i> {{ module_name }}</h6>
+            <span class="badge bg-secondary">{{ perms|length }} صلاحية</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle small mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width: 280px;">الصلاحية والوصف والعمليات المسموحة</th>
+                        {% for role_val, role_label in roles %}
+                        <th class="text-center" style="min-width: 140px;">
+                            <span class="badge bg-dark bg-opacity-75 p-2 d-block text-truncate" title="{{ role_label }}">{{ role_label }}</span>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in perms %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold text-dark">{{ item.permission.name }}</div>
+                            <small class="text-muted d-block mb-1">{{ item.permission.description }}</small>
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                                <code class="text-secondary font-monospace" style="font-size: 0.78rem;">{{ item.permission.codename }}</code>
+                                {% if item.permission.is_governance_locked %}
+                                <span class="badge bg-danger ms-1" style="font-size: 0.7rem;"><i class="fa-solid fa-lock me-1"></i> مقيدة سيادياً</span>
+                                {% endif %}
+                            </div>
+                            <!-- Allowed Actions breakdown -->
+                            <div class="mt-2 d-flex flex-wrap gap-1">
+                                {% for act_name, act_color, act_icon in item.permission.codename|permission_actions %}
+                                <span class="badge bg-{{ act_color }} bg-opacity-75" style="font-size: 0.68rem;">
+                                    <i class="fa-solid {{ act_icon }} me-1"></i> {{ act_name }}
+                                </span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        {% for role_val, role_label in roles %}
+                        {% with assign=item.role_status|dict_get:role_val %}
+                        <td class="text-center">
+                            {% if item.permission.is_governance_locked and role_val == 'COUNCIL_SECRETARY' and item.permission.codename in 'can_record_individual_vote can_finalize_collective_decision can_decide_grievance' %}
+                                <span class="badge bg-secondary p-2" title="محظورة سيادياً على الأمانة العامة"><i class="fa-solid fa-ban me-1"></i> حظر سيادي</span>
+                            {% else %}
+                                {% if assign and assign.is_granted %}
+                                <form method="post" action="{% url 'accounts:toggle_role_permission' %}" class="d-inline" onsubmit="return confirmAction(this, 'حجب', '{{ item.permission.name }}', '{{ role_label }}');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="permission_id" value="{{ item.permission.id }}">
+                                    <input type="hidden" name="role" value="{{ role_val }}">
+                                    <input type="hidden" name="action" value="deny">
+                                    <input type="hidden" name="reason" value="">
+                                    <button type="submit" class="btn btn-sm btn-success px-2 py-1" title="ممنوحة - انقر للحجب">
+                                        <i class="fa-solid fa-check me-1"></i> ممنوحة
+                                    </button>
+                                </form>
+                                {% else %}
+                                <form method="post" action="{% url 'accounts:toggle_role_permission' %}" class="d-inline" onsubmit="return confirmAction(this, 'منح', '{{ item.permission.name }}', '{{ role_label }}');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="permission_id" value="{{ item.permission.id }}">
+                                    <input type="hidden" name="role" value="{{ role_val }}">
+                                    <input type="hidden" name="action" value="grant">
+                                    <input type="hidden" name="reason" value="">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-1" title="محجوبة - انقر للمنح">
+                                        <i class="fa-solid fa-xmark me-1"></i> محجوبة
+                                    </button>
+                                </form>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        {% endwith %}
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
 </div>
 
 <script>
 function confirmAction(form, actionText, permName, roleLabel) {
-    const reason = prompt(`هل أنت متأكد من رغبتك في ${actionText} الصلاحية (${permName}) للدور (${roleLabel})؟\n\nيرجى كتابة السبب الإداري والمبرر:`);
+    const reason = prompt(`تأكيد تعديل الصلاحية:\nهل أنت متأكد من رغبتك في [${actionText}] الصلاحية (${permName}) للدور (${roleLabel})؟\n\nيرجى تدوين السبب الإداري والمبرر لتوثيقه في سجل التدقيق:`);
     if (!reason || !reason.trim()) {
         if (reason !== null) {
-            alert('السبب الإداري إلزامي لإتمام العملية وتوثيقها في سجل التدقيق.');
+            alert('خطأ: السبب الإداري إلزامي لإتمام التعديل وتوثيقه في سجل التدقيق الأمني.');
         }
         return false;
     }

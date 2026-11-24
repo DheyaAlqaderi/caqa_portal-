@@ -1,0 +1,32 @@
+<!-- Delete Document Modal -->
+<div class="modal fade" id="deleteDocModal{{ doc.pk }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-trash-can me-2"></i> تأكيد حذف المستند / التقرير
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 text-start">
+                <p class="mb-2">هل أنت متأكد من رغبتك في حذف أو إزالة هذه الوثيقة من المستودع المؤسسي؟</p>
+                <div class="alert alert-light border fw-bold text-dark mb-0">
+                    <i class="fa-solid fa-file-circle-xmark text-danger me-2"></i> {{ doc.title }}
+                </div>
+                <small class="text-muted d-block mt-2">
+                    ملاحظة: إذا كنت مالك الوثيقة فسيتم أرشفتها، وإذا كانت واردة إليك فستتم إزالتها من صندوقك المستلم.
+                </small>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">تراجع</button>
+                <form method="post" action="{% url 'accounts:library_delete' doc.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="btn btn-danger fw-bold px-4">
+                        <i class="fa-solid fa-trash me-1"></i> تأكيد الحذف
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

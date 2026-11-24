@@ -1,0 +1,14 @@
+@startuml
+title SD-11: Council Deliberation & Electronic Voting
+autonumber
+participant "Council Member"
+participant "CouncilVotingRoom"
+participant "BallotEngine"
+participant "CouncilBallot DB"
+participant "CouncilMeeting DB"
+"Council Member" -> "CouncilVotingRoom": 1. cast_ballot(app_id, VOTE_ACCREDIT)
+"Council Member" -> "CouncilVotingRoom": 2. verify_member_quorum_eligibility()
+"Council Member" -> "CouncilVotingRoom": 3. record_encrypted_ballot()
+"Council Member" -> "CouncilVotingRoom": 4. tally_votes_if_all_cast()
+"Council Member" -> "CouncilVotingRoom": 5. ballot_receipt_acknowledged()
+@enduml

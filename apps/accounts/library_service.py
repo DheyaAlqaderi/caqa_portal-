@@ -158,8 +158,8 @@ def sync_system_assets_to_library(user=None):
             doc.system_source_url = f"/decisions/certificate/{cert.pk}/"
             doc.save(update_fields=['system_source_url'])
 
-        # Auto-share to university officers of this institution
-        officers = User.objects.filter(institution=inst, role=User.Roles.INSTITUTION_OFFICER, is_active=True)
+        # Auto-share to university officers and president of this institution
+        officers = User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True)
         for off in officers:
             DocumentShare.objects.get_or_create(
                 document=doc,
@@ -197,8 +197,8 @@ def sync_system_assets_to_library(user=None):
             doc.system_source_url = f"/accreditation/{app.pk}/"
             doc.save(update_fields=['system_source_url'])
 
-        # Share to university officers
-        officers = User.objects.filter(institution=inst, role=User.Roles.INSTITUTION_OFFICER, is_active=True)
+        # Share to university officers and president
+        officers = User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True)
         for off in officers:
             DocumentShare.objects.get_or_create(
                 document=doc,
@@ -834,6 +834,121 @@ def sync_system_assets_to_library(user=None):
                     recipient=rec,
                     defaults={'notes': f"نسخة رسمية من محضر الجلسة ({mins.meeting.meeting_number}) متضمناً الحضور والمداخلات والتحفظات والقرارات"}
                 )
+
+    # 13. Sync Invoices & Payment Drafts (إشعارات ومسودات السداد المالي)
+    try:
+        from apps.operations.models import Invoice
+        for inv in Invoice.objects.select_related('application__institution', 'application__applicant_user', 'institution').all():
+            app = inv.application
+            inst = inv.institution or (app.institution if app else None)
+            if not inst:
+                continue
+            owner = (app.applicant_user if app else None) or User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True).first() or chairman
+            title = f"إشعار ومسودة السداد المالي ({inv.invoice_number}) - {inst.name}"
+            inv_url = f"/operations/invoices/{inv.pk}/"
+            doc, created = UserDocument.objects.get_or_create(
+                title=title,
+                defaults={
+                    'owner': owner,
+                    'application': app,
+                    'doc_type': UserDocument.DocumentType.REPORT,
+                    'description': f"مسودة وإشعار المطالبة المالية والسداد للطلب ({app.application_number if app else ''}) - المبلغ: {inv.total_amount} {inv.currency} - الحالة: {inv.get_status_display()}",
+                    'system_source_url': inv_url,
+                    'file': inv.payment_receipt if inv.payment_receipt else None,
+                }
+            )
+            if not created and doc.system_source_url != inv_url:
+                doc.system_source_url = inv_url
+                doc.save(update_fields=['system_source_url'])
+
+            officers = User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True)
+            for off in officers:
+                DocumentShare.objects.get_or_create(
+                    document=doc,
+                    sender=owner,
+                    recipient=off,
+                    defaults={'notes': f"إشعار ومسودة السداد المالي للطلب ({app.application_number if app else ''})"}
+                )
+    except Exception:
+        pass
+
+    # 14. Sync Continuous Improvement Plans (خطط التحسين المستمر المنشأة للمؤسسة)
+    try:
+        from apps.surveillance.models import ContinuousImprovementPlan
+        for cip in ContinuousImprovementPlan.objects.select_related('decision__application__institution', 'decision__application__program').all():
+            dec = cip.decision
+            app = dec.application
+            inst = app.institution
+            owner = cip.submitted_by or User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True).first() or chairman
+            title = f"خطة التحسين المستمر وضمان الجودة - {inst.name} [{app.application_number}]"
+            cip_url = f"/surveillance/manage/{dec.pk}/"
+            doc, created = UserDocument.objects.get_or_create(
+                title=title,
+                defaults={
+                    'owner': owner,
+                    'application': app,
+                    'doc_type': UserDocument.DocumentType.REPORT,
+                    'description': f"خطة معالجة الملاحظات والتوصيات وضمان الجودة لمؤسسة ({inst.name}) بموجب قرار الاعتماد رقم ({dec.decree_number}) - الحالة: ({cip.get_status_display()})",
+                    'system_source_url': cip_url,
+                }
+            )
+            if not created and doc.system_source_url != cip_url:
+                doc.system_source_url = cip_url
+                doc.save(update_fields=['system_source_url'])
+
+            officers = User.objects.filter(institution=inst, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT], is_active=True)
+            for off in officers:
+                DocumentShare.objects.get_or_create(
+                    document=doc,
+                    sender=owner,
+                    recipient=off,
+                    defaults={'notes': f"خطة التحسين المستمر والرقابة الدورية لمؤسستكم بموجب قرار الاعتماد {dec.decree_number}"}
+                )
+    except Exception:
+        pass
+
+    # 15. Sync Regulations, Quality Policies, and Ministerial Nominations (اللوائح والسياسات والترشيحات)
+    try:
+        policy_items = [
+            {
+                'title': "اللائحة التنظيمية العامة لمجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي",
+                'desc': "الوثيقة القانونية واللائحية الحاكمة لإجراءات ومعايير الاعتماد المؤسسي والبرامجي وشروط الجودة الأكاديمية الوطنية.",
+                'url': "/standards/",
+                'doc_type': UserDocument.DocumentType.OFFICIAL_LETTER,
+            },
+            {
+                'title': "السياسات الوطنية العامة لمعايير الجودة والاعتماد وضماناتها الأكاديمية",
+                'desc': "السياسات والأدلة والمعايير الوطنية المعتمدة الصادرة عن مجلس الإدارة لتقويم البرامج والمؤسسات الجامعية.",
+                'url': "/standards/",
+                'doc_type': UserDocument.DocumentType.OFFICIAL_LETTER,
+            },
+            {
+                'title': "مذكرة الترشيح الوزارية وتوجيهات معالي الوزير للجامعات والكليات",
+                'desc': "التعاميم ومذكرات الترشيح والتوجيهات الرسمية الصادرة من ديوان الوزارة ومجلس الوزراء للجامعات بشأن الاعتماد والجودة.",
+                'url': "/decisions/minister/",
+                'doc_type': UserDocument.DocumentType.OFFICIAL_LETTER,
+            },
+        ]
+        all_univ_reps = User.objects.filter(role__in=[User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER], is_active=True)
+        for p_item in policy_items:
+            p_doc, _ = UserDocument.objects.get_or_create(
+                title=p_item['title'],
+                defaults={
+                    'owner': chairman or sec_gen,
+                    'doc_type': p_item['doc_type'],
+                    'description': p_item['desc'],
+                    'system_source_url': p_item['url'],
+                }
+            )
+            for rep in all_univ_reps:
+                DocumentShare.objects.get_or_create(
+                    document=p_doc,
+                    sender=chairman or sec_gen,
+                    recipient=rep,
+                    defaults={'notes': "وثيقة تنظيمية وتوجيهية رسمية معتمدة من مجلس الاعتماد الأكاديمي والوزارة."}
+                )
+    except Exception:
+        pass
 
 
 

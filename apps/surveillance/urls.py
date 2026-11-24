@@ -27,6 +27,7 @@ urlpatterns = [
     path('reviewer/assignments/', views.reviewer_assignments_dashboard, name='reviewer_assignments'),
     path('reviewer/visit/<int:visit_pk>/', views.reviewer_visit_detail, name='reviewer_visit_detail'),
     path('reviewer/visit/<int:visit_pk>/coi/', views.reviewer_visit_coi, name='reviewer_visit_coi'),
+    path('visit/<int:visit_pk>/conclude/', views.visit_conclude, name='visit_conclude'),
     
     # Secure Document Access
     path('download/evidence/<int:evidence_pk>/', views.download_plan_evidence, name='download_evidence'),

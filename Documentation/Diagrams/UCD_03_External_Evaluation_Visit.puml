@@ -1,0 +1,14 @@
+@startuml
+title Sub-Use Case: External Evaluation & Field Site Visit
+left to right direction
+actor "External Reviewer"
+actor "Review Team Leader"
+usecase "Sign Conflict of Interest (COI)"
+usecase "Score Standards & Indicators"
+usecase "Execute Site Visit Agenda"
+usecase "Conduct Stakeholder Interviews"
+usecase "Synthesize Final Evaluation Report"
+usecase "Verify Quantitative Scoring Rules"
+usecase "Audit Physical & Lab Facilities"
+usecase "Transmit Report to Secretariat"
+@enduml

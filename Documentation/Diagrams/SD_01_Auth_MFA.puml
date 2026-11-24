@@ -1,0 +1,17 @@
+@startuml
+title SD-01: Authentication & MFA Login Flow
+autonumber
+participant "User / Client"
+participant "LoginView"
+participant "Django Auth Engine"
+participant "MFA Service"
+participant "AuditLog Service"
+participant "User DB Entity"
+"User / Client" -> "LoginView": 1. POST /login (username, password)
+"User / Client" -> "LoginView": 2. authenticate(credentials)
+"User / Client" -> "LoginView": 3. SELECT user WHERE is_active=True
+"User / Client" -> "LoginView": 4. User Model Record
+"User / Client" -> "LoginView": 5. verify_mfa_token() / send_otp()
+"User / Client" -> "LoginView": 6. log_event(LOGIN_SUCCESS)
+"User / Client" -> "LoginView": 7. 302 Redirect to Role Dashboard
+@enduml

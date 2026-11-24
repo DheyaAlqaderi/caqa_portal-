@@ -1,0 +1,14 @@
+@startuml
+title SD-15: Annual Surveillance Audit & Quality Reporting
+autonumber
+participant "Surveillance Officer"
+participant "SurveillanceController"
+participant "AnnualMonitoringReport DB"
+participant "SurveillanceVisit DB"
+participant "Council Secretariat"
+"Surveillance Officer" -> "SurveillanceController": 1. conduct_annual_audit(year, metrics)
+"Surveillance Officer" -> "SurveillanceController": 2. save_annual_monitoring_findings()
+"Surveillance Officer" -> "SurveillanceController": 3. schedule_surveillance_visit()
+"Surveillance Officer" -> "SurveillanceController": 4. certify_continued_accreditation()
+"Surveillance Officer" -> "SurveillanceController": 5. surveillance_audit_complete()
+@enduml

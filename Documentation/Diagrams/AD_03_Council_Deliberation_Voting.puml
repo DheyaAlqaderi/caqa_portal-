@@ -1,0 +1,11 @@
+@startuml
+title AD-03: Council Board Deliberation & Voting Flow
+start
+:Secretariat Packet;
+:Council Session Convenes;
+:Electronic Secret Ballot;
+:Automated Vote Tally;
+:Draft Official Decree;
+:Issue Digital Certificate;
+stop
+@enduml

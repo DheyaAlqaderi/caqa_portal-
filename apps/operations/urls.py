@@ -5,6 +5,7 @@ app_name = 'operations'
 
 urlpatterns = [
     path('training/', views.training_list, name='training_list'),
+    path('training/create/', views.training_create, name='training_create'),
     path('training/<int:pk>/register/', views.training_register, name='training_register'),
     path('support/', views.support_tickets, name='support_tickets'),
     path('invoices/', views.invoices_list, name='invoices_list'),

@@ -17,14 +17,58 @@ from .services import (
 
 @login_required
 def training_list(request):
-    programs = TrainingProgram.objects.filter(is_active=True).order_by('-start_date')
+    programs = TrainingProgram.objects.filter(is_active=True).prefetch_related('participants__user').order_by('-start_date')
     user_registrations = set(
         TrainingParticipant.objects.filter(user=request.user).values_list('program_id', flat=True)
     )
+    is_dg_quality = request.user.role in [User.Roles.DG_QUALITY, User.Roles.ADMIN] or request.user.is_superuser
     return render(request, 'operations/training_list.html', {
         'programs': programs,
         'user_registrations': user_registrations,
+        'is_dg_quality': is_dg_quality,
     })
+
+@login_required
+def training_create(request):
+    if not (request.user.role in [User.Roles.DG_QUALITY, User.Roles.ADMIN] or request.user.is_superuser):
+        messages.error(request, "غير مصرح لك: إنشاء البرامج التدريبية اختصاص أصيل للإدارة العامة لضمان الجودة والتدريب.")
+        return redirect('operations:training_list')
+
+    if request.method == 'POST':
+        title = request.POST.get('title', '').strip()
+        track = request.POST.get('track', '').strip() or None
+        trainer = request.POST.get('trainer_name', '').strip()
+        start_date = request.POST.get('start_date')
+        end_date = request.POST.get('end_date')
+        location = request.POST.get('location_or_online', '').strip() or 'مقر المجلس - قاعة التدريب'
+        audience = request.POST.get('target_audience', '').strip()
+        materials_url = request.POST.get('materials_url', '').strip()
+
+        if not title or not trainer or not start_date or not end_date:
+            messages.error(request, "يرجى تعبئة كافة الحقول الإلزامية للبرنامج التدريبي.")
+            return redirect('operations:training_list')
+
+        prog = TrainingProgram.objects.create(
+            title=title,
+            track=track,
+            trainer_name=trainer,
+            start_date=start_date,
+            end_date=end_date,
+            location_or_online=location,
+            target_audience=audience,
+            materials_url=materials_url,
+            is_active=True
+        )
+        record_audit_log(
+            user=request.user,
+            action='TRAINING_PROGRAM_CREATED',
+            target_model='TrainingProgram',
+            target_id=prog.pk,
+            details=f"إنشاء برنامج تدريبي جديد: ({title}) بواسطة الإدارة العامة للجودة",
+            request=request
+        )
+        messages.success(request, f"تم إنشاء ونشر البرنامج التدريبي بنجاح: ({title}).")
+    return redirect('operations:training_list')
 
 @login_required
 def training_register(request, pk):

@@ -795,6 +795,28 @@ def report_council_decision(request, report_pk):
             report.save()
             messages.info(request, "قرر المجلس تكليف فريق متابعة ميداني استطلاعي للتحقق.")
 
+        elif action == 'upgrade_full':
+            report.review_status = AnnualMonitoringReport.ReviewStatus.SATISFACTORY
+            report.save()
+
+            decision.decision_type = AccreditationDecision.DecisionType.FULL_ACCREDITATION
+            decision.validity_years = 5
+            decision.save(update_fields=['decision_type', 'validity_years'])
+
+            if decision.application:
+                from apps.accreditation.models import ApplicationStatus
+                decision.application.status = ApplicationStatus.FULL_ACCREDITATION
+                decision.application.save(update_fields=['status'])
+
+            notify_institution(
+                institution=institution,
+                title="ترقية الاعتماد إلى اعتماد كامل رسمياً",
+                message=f"تهانينا! قرر مجلس الإدارة استيفاء الشروط وترقية الاعتماد إلى اعتماد كامل (5 سنوات) بناءً على نتائج التقرير السنوي رقم ({report.year_number}).",
+                url=f"/surveillance/manage/{decision.pk}/",
+                extra_recipients=report.submitted_by
+            )
+            messages.success(request, "تم اعتماد التقرير السنوي وترقية الاعتماد رسمياً إلى اعتماد كامل (5 سنوات).")
+
         record_audit_log(
             user=request.user,
             action='ANNUAL_REPORT_COUNCIL_DECIDED',
@@ -1018,6 +1040,98 @@ def reviewer_visit_detail(request, visit_pk):
         'is_assigned': is_assigned,
     }
     return render(request, 'surveillance/reviewer_visit_detail.html', context)
+
+
+@login_required
+def visit_conclude(request, visit_pk):
+    """
+    Council Board or Admin formally concludes the Surveillance Visit findings,
+    approves/adopts the compliance result (Maintained, Upgraded to Full, Warning, Revocation),
+    and sets the visit status to COMPLETED (Operation 36 in the Quality Scenario).
+    """
+    visit = get_object_or_404(
+        SurveillanceVisit.objects.select_related(
+            'decision__application__institution',
+            'decision__application__program'
+        ),
+        pk=visit_pk
+    )
+    decision = visit.decision
+
+    if not (request.user.is_board or request.user.role == User.Roles.ADMIN or request.user.is_superuser):
+        messages.error(request, "غير مصرح لك: اعتماد نتائج وتقرير الزيارات الرقابية اختصاص أصيل لمجلس الإدارة.")
+        return redirect('surveillance:manage', decision_pk=decision.pk)
+
+    if request.method == 'POST':
+        council_compliance_result = request.POST.get('compliance_result', visit.compliance_result)
+        secretariat_notes = request.POST.get('secretariat_review_notes', '').strip()
+
+        visit.compliance_result = council_compliance_result
+        if secretariat_notes:
+            visit.secretariat_review_notes = secretariat_notes
+        visit.status = SurveillanceVisit.VisitStatus.COMPLETED
+        visit.save()
+
+        institution = decision.application.institution if decision.application else None
+
+        if council_compliance_result == SurveillanceVisit.ComplianceStatus.CONDITIONAL_COMPLIED:
+            decision.decision_type = AccreditationDecision.DecisionType.FULL_ACCREDITATION
+            decision.validity_years = 5
+            decision.save(update_fields=['decision_type', 'validity_years'])
+            if decision.application:
+                from apps.accreditation.models import ApplicationStatus
+                decision.application.status = ApplicationStatus.FULL_ACCREDITATION
+                decision.application.save(update_fields=['status'])
+
+            if institution:
+                notify_institution(
+                    institution=institution,
+                    title="ترقية الاعتماد المشروط إلى اعتماد كامل",
+                    message=f"اعتمد مجلس الإدارة نتائج الزيارة الاستطلاعية رقم ({visit.pk})، وتقرر رسمياً ترقية الاعتماد إلى اعتماد كامل (5 سنوات).",
+                    url=f"/surveillance/manage/{decision.pk}/"
+                )
+            messages.success(request, "تم اعتماد نتائج الزيارة الاستطلاعية بنجاح وترقية حالة الاعتماد إلى اعتماد كامل.")
+
+        elif council_compliance_result == SurveillanceVisit.ComplianceStatus.WARNING_ISSUED:
+            if institution:
+                notify_institution(
+                    institution=institution,
+                    title="إنذار رسمي من مجلس الاعتماد الأكاديمي",
+                    message=f"بناءً على نتائج الزيارة الاستطلاعية، قرر المجلس توجيه إنذار رسمي لتصحيح القصور في مدة أقصاها 90 يوماً: {secretariat_notes[:120]}...",
+                    url=f"/surveillance/manage/{decision.pk}/"
+                )
+            messages.warning(request, "تم اعتماد تقرير الزيارة وتوجيه إنذار رسمي للمؤسسة بتصحيح القصور.")
+
+        elif council_compliance_result == SurveillanceVisit.ComplianceStatus.REVOCATION_RECOMMENDED:
+            if institution:
+                notify_institution(
+                    institution=institution,
+                    title="إحالة ملف وثيقة الاعتماد للنظر في السحب أو التعليق",
+                    message="بناءً على نتائج المعاينة الميدانية والقصور الفادح، أحال المجلس الوثيقة لجلسة طارئة للنظر في سحب أو تعليق الاعتماد.",
+                    url=f"/surveillance/manage/{decision.pk}/"
+                )
+            messages.error(request, "تم تسجيل توصية سحب/تعليق وثيقة الاعتماد وإحالتها للمجلس.")
+
+        else:  # MAINTAINED
+            if institution:
+                notify_institution(
+                    institution=institution,
+                    title="اعتماد نتائج الزيارة وتأكيد استمرار الاعتماد",
+                    message="اعتمد مجلس الإدارة نتائج الزيارة الاستطلاعية والتأكيد على استمرار سريان وثيقة الاعتماد بكفاءة.",
+                    url=f"/surveillance/manage/{decision.pk}/"
+                )
+            messages.success(request, "تم اعتماد تقرير الزيارة الاستطلاعية بنجاح وتأكيد استمرار سريان الاعتماد.")
+
+        record_audit_log(
+            user=request.user,
+            action='SURVEILLANCE_VISIT_CONCLUDED',
+            target_model='SurveillanceVisit',
+            target_id=visit.pk,
+            details=f"اعتماد نتائج الزيارة الاستطلاعية رقم ({visit.pk}) - القرار: ({visit.get_compliance_result_display()})",
+            request=request
+        )
+
+    return redirect('surveillance:manage', decision_pk=decision.pk)
 
 
 # =============================================================================

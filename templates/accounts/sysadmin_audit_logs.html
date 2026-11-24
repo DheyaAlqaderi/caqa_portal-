@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+
+{% block title %}سجلات التدقيق الأمني والإداري | مجلس الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+{% include 'accounts/includes/sysadmin_nav.html' %}
+
+<div class="card card-custom p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4 flex-wrap gap-2">
+        <div>
+            <span class="badge bg-secondary mb-1"><i class="fa-solid fa-file-shield me-1"></i> الرقابة والامتثال والنزاهة المؤسسية</span>
+            <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-list-check text-primary me-2"></i> سجلات التدقيق الأمني والعمليات الإدارية (Audit Logs)</h3>
+            <small class="text-muted">سجل تاريخي تدقيقي غير قابل للتعديل أو الحذف، يوثق كافة العمليات الإدارية وتعديلات الحسابات والإعدادات والنسخ الاحتياطي</small>
+        </div>
+        <div>
+            <a href="{% url 'accounts:permission_audit' %}" class="btn btn-outline-info fw-bold">
+                <i class="fa-solid fa-clock-rotate-left me-1"></i> تدقيق الصلاحيات والاستثناءات
+            </a>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="card bg-light p-3 mb-4 border">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-bold mb-1">بحث شامل:</label>
+                <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="ابحث في التفاصيل، الكيان، المعرف...">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">المستخدم المنفذ:</label>
+                <input type="text" name="actor" value="{{ filters.actor }}" class="form-control form-control-sm" placeholder="@username">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">نوع العملية:</label>
+                <select name="action" class="form-select form-select-sm">
+                    <option value="">-- كافة العمليات --</option>
+                    {% for act in distinct_actions %}
+                    <option value="{{ act }}" {% if filters.action == act %}selected{% endif %}>{{ act }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">الكيان المتأثر:</label>
+                <select name="target_model" class="form-select form-select-sm">
+                    <option value="">-- كافة الكيانات --</option>
+                    {% for m in distinct_models %}
+                    <option value="{{ m }}" {% if filters.target_model == m %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">من تاريخ:</label>
+                <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">تصفية</button>
+            </div>
+            {% if filters.q or filters.actor or filters.action or filters.target_model or filters.date_from %}
+            <div class="col-12 text-end">
+                <a href="{% url 'accounts:sysadmin_audit_logs' %}" class="btn btn-sm btn-outline-secondary">إلغاء التصفية</a>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Logs Table -->
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle small mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th style="width: 14%;">التاريخ والوقت</th>
+                    <th style="width: 14%;">المنفذ (Actor)</th>
+                    <th style="width: 18%;">نوع العملية (Action)</th>
+                    <th style="width: 14%;">الكيان المستهدف</th>
+                    <th style="width: 30%;">تفاصيل العملية</th>
+                    <th style="width: 10%;">عنوان IP</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in page_obj %}
+                <tr>
+                    <td class="font-monospace">
+                        <span class="fw-bold">{{ log.created_at|date:"Y-m-d" }}</span>
+                        <br><small class="text-muted">{{ log.created_at|date:"H:i:s" }}</small>
+                    </td>
+                    <td>
+                        {% if log.user %}
+                        <div class="fw-bold text-dark">@{{ log.user.username }}</div>
+                        <small class="text-muted">{{ log.user.get_role_display }}</small>
+                        {% else %}
+                        <span class="badge bg-secondary">النظام آلياً</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if 'BLOCKED' in log.action or 'LOCKED' in log.action or 'REJECT' in log.action %}
+                        <span class="badge bg-danger p-2"><i class="fa-solid fa-shield-virus me-1"></i> {{ log.action }}</span>
+                        {% elif 'SUCCESS' in log.action or 'ACTIVATED' in log.action or 'APPROVED' in log.action or 'CREATED' in log.action %}
+                        <span class="badge bg-success p-2"><i class="fa-solid fa-circle-check me-1"></i> {{ log.action }}</span>
+                        {% elif 'RESET' in log.action or 'MODIFIED' in log.action or 'UPDATED' in log.action %}
+                        <span class="badge bg-warning text-dark p-2"><i class="fa-solid fa-pen-to-square me-1"></i> {{ log.action }}</span>
+                        {% elif 'RESTORE' in log.action or 'BACKUP' in log.action %}
+                        <span class="badge bg-info text-dark p-2"><i class="fa-solid fa-database me-1"></i> {{ log.action }}</span>
+                        {% else %}
+                        <code class="fw-bold text-dark">{{ log.action }}</code>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if log.target_model %}
+                        <span class="badge bg-light text-dark border font-monospace">{{ log.target_model }}</span>
+                        {% if log.target_id %}<span class="text-muted font-monospace">#{{ log.target_id }}</span>{% endif %}
+                        {% else %}
+                        <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="text-break">{{ log.details }}</div>
+                    </td>
+                    <td class="font-monospace text-muted">
+                        {{ log.ip_address|default:"127.0.0.1" }}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">لا توجد سجلات تدقيق مطابقة لمعايير البحث.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-4">
+        <ul class="pagination pagination-sm justify-content-center">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q }}&actor={{ filters.actor }}&action={{ filters.action }}&target_model={{ filters.target_model }}&date_from={{ filters.date_from }}">&laquo; السابق</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">صفحة {{ page_obj.number }} من {{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q }}&actor={{ filters.actor }}&action={{ filters.action }}&target_model={{ filters.target_model }}&date_from={{ filters.date_from }}">التالي &raquo;</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

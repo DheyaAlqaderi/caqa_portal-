@@ -1,0 +1,14 @@
+@startuml
+title SD-16: Dynamic Role & Permission Assignment
+autonumber
+participant "SysAdmin"
+participant "PermissionMatrixView"
+participant "DynamicPermissionEngine"
+participant "RolePermissionAssignment DB"
+participant "PermissionAuditRecord DB"
+"SysAdmin" -> "PermissionMatrixView": 1. POST update_matrix(role, perm_id, grant)
+"SysAdmin" -> "PermissionMatrixView": 2. validate_no_self_escalation()
+"SysAdmin" -> "PermissionMatrixView": 3. update_or_create(role, perm)
+"SysAdmin" -> "PermissionMatrixView": 4. create_audit_record(admin, change)
+"SysAdmin" -> "PermissionMatrixView": 5. 200 JSON success & clear_cache()
+@enduml

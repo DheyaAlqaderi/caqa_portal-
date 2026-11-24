@@ -1,0 +1,11 @@
+@startuml
+title AD-04: Continuous Improvement (CIP) & Surveillance Loop
+start
+:Accreditation Granted;
+:Submit CIP Plan;
+:Annual Monitoring Audit;
+:Compliance Met?;
+:Maintain Accreditation;
+:Probation / Revocation;
+stop
+@enduml

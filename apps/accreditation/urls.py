@@ -44,4 +44,5 @@ urlpatterns = [
     path('grievances/<int:pk>/review/', views.grievance_review, name='grievance_review'),
     path('<int:pk>/timeline/', views.application_timeline, name='application_timeline'),
     path('evidence/download/<int:pk>/', views.evidence_download, name='evidence_download'),
+    path('evidence/<int:pk>/delete/', views.evidence_delete, name='evidence_delete'),
 ]

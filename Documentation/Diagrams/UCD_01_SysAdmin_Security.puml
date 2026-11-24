@@ -1,0 +1,14 @@
+@startuml
+title Sub-Use Case: System Administration & Security Governance
+left to right direction
+actor "System Administrator"
+usecase "Manage Dynamic Permissions & Roles"
+usecase "Inspect Audit Logs & Security Trails"
+usecase "Execute Database & Storage Backups"
+usecase "Diagnose Health & Services Status"
+usecase "Manage Global System Configurations"
+usecase "Lock/Unlock Suspicious Accounts"
+usecase "Verify Backup Integrity (SHA256)"
+usecase "Configure SMTP & SMS Providers"
+usecase "Reference Data & Standard Versions"
+@enduml

@@ -1,0 +1,15 @@
+@startuml
+title SD-02: Institutional & Program Profile Registration
+autonumber
+participant "Inst Admin"
+participant "InstitutionController"
+participant "DataValidator"
+participant "Institution / Program DB"
+participant "NotificationService"
+"Inst Admin" -> "InstitutionController": 1. submit_institution_profile(data)
+"Inst Admin" -> "InstitutionController": 2. validate_decree_and_tax_id()
+"Inst Admin" -> "InstitutionController": 3. save_institution_and_hierarchy()
+"Inst Admin" -> "InstitutionController": 4. Inst_ID Generated & Confirmed
+"Inst Admin" -> "InstitutionController": 5. notify_secretariat_new_inst()
+"Inst Admin" -> "InstitutionController": 6. render_profile_summary()
+@enduml

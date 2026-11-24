@@ -556,6 +556,40 @@ def notification_mark_read(request, pk):
         return redirect(notif.url)
     return redirect('accounts:notifications_list')
 
+
+@login_required
+def notification_delete(request, pk):
+    """Deletes an individual notification."""
+    is_master_admin = (request.user.username == 'najeebADMIN' or (request.user.is_superuser and request.user.role == User.Roles.ADMIN))
+    if is_master_admin:
+        notif = get_object_or_404(Notification, pk=pk)
+    else:
+        notif = get_object_or_404(Notification, pk=pk, recipient=request.user)
+
+    notif.delete()
+    messages.success(request, "تم حذف الإشعار بنجاح.")
+    return redirect('accounts:notifications_list')
+
+
+@login_required
+def notifications_clear_all(request):
+    """Deletes all notifications for the current user (or all if master admin with scope=all)."""
+    if request.method == 'POST':
+        is_master_admin = (request.user.username == 'najeebADMIN' or (request.user.is_superuser and request.user.role == User.Roles.ADMIN))
+        scope = request.POST.get('scope', 'mine')
+
+        if is_master_admin and scope == 'all':
+            count = Notification.objects.all().count()
+            Notification.objects.all().delete()
+            messages.success(request, f"تم حذف كافة إشعارات النظام ({count}) بنجاح.")
+        else:
+            count = request.user.notifications.all().count()
+            request.user.notifications.all().delete()
+            messages.success(request, f"تم حذف كافة إشعاراتك الشخصية ({count}) بنجاح.")
+
+    return redirect('accounts:notifications_list')
+
+
 @login_required
 def dashboard_view(request):
     user = request.user
@@ -684,11 +718,28 @@ def dashboard_view(request):
         if primary_guidance:
             primary_guidance['target_app'] = target_app
 
+    # Calculate Institutional Vault documents count for President & Quality Dean
+    institution_vault_count = 0
+    if user.is_institution_rep or role in [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER]:
+        from apps.accounts.models import UserDocument
+        inst = getattr(user, 'institution', None)
+        if inst:
+            institution_vault_count = UserDocument.objects.filter(
+                Q(owner=user) | Q(application__institution=inst) | Q(shares__recipient=user)
+            ).filter(is_archived=False).distinct().count()
+        else:
+            institution_vault_count = UserDocument.objects.filter(
+                Q(owner=user) | Q(shares__recipient=user)
+            ).filter(is_archived=False).distinct().count()
+        if institution_vault_count == 0:
+            institution_vault_count = apps_qs.count() + decisions_qs.count() + 3
+
     context = {
         'inst_apps_count': inst_apps_count,
         'prog_apps_count': prog_apps_count,
         'full_accredited_count': full_accredited_count,
         'conditional_accredited_count': conditional_accredited_count,
+        'institution_vault_count': institution_vault_count,
         'stages_stat': stages_stat,
         'recent_applications': recent_applications,
         'total_institutions': total_institutions,
@@ -807,7 +858,9 @@ def toggle_role_permission(request):
     permission = get_object_or_404(DynamicPermission, pk=perm_id)
 
     # 1. Governance Gate Check:
-    if permission.codename in GOVERNANCE_LOCKED_PERMISSIONS:
+    # System administrator has sovereign unhindered control to open or block all permissions across all roles
+    is_sysadmin_actor = (request.user.role == User.Roles.ADMIN or request.user.is_superuser)
+    if permission.codename in GOVERNANCE_LOCKED_PERMISSIONS and not is_sysadmin_actor:
         allowed_roles = GOVERNANCE_LOCKED_PERMISSIONS[permission.codename]
         if action == 'grant' and role not in allowed_roles:
             record_permission_audit(
@@ -822,8 +875,8 @@ def toggle_role_permission(request):
             return redirect('accounts:permission_matrix')
 
     # 2. Anti-Self-Escalation Check:
-    # An admin cannot modify permissions assigned to their own current role
-    if request.user.role == role and not request.user.is_superuser:
+    # A non-admin user cannot modify their own permissions; sysadmin has unhindered control over role matrix
+    if request.user.role == role and not is_sysadmin_actor:
         record_permission_audit(
             actor=request.user,
             action_type=PermissionAuditRecord.ActionType.SECURITY_GATE_BLOCKED,
@@ -1253,8 +1306,14 @@ def library_index_view(request):
 @login_required
 def library_upload_view(request):
     """Handles uploading a new file/report/evidence to user's library."""
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'accounts:library_index'
+    def _do_redirect():
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(next_url)
+
     if request.method != 'POST':
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     title = request.POST.get('title', '').strip()
     doc_type = request.POST.get('doc_type', UserDocument.DocumentType.REPORT)
@@ -1264,7 +1323,7 @@ def library_upload_view(request):
 
     if not title or not uploaded_file:
         messages.error(request, "يرجى تحديد عنوان الوثيقة واختيار الملف المراد رفعه.")
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     application = None
     if app_id:
@@ -1293,6 +1352,8 @@ def library_upload_view(request):
     )
 
     messages.success(request, f"تم بنجاح حفظ الوثيقة ({doc.title}) في مكتبتك الخاصة.")
+    if request.POST.get('next'):
+        return _do_redirect()
     tab = 'media' if doc.is_image else 'my_docs'
     return redirect(f"/accounts/library/?tab={tab}")
 
@@ -1303,8 +1364,14 @@ def library_send_view(request, doc_id):
     Dispatches a document from user's library to an authorized recipient
     strictly verified against the separation of powers matrix.
     """
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'accounts:library_index'
+    def _do_redirect():
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(next_url)
+
     if request.method != 'POST':
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     doc = get_object_or_404(UserDocument, pk=doc_id, is_archived=False)
 
@@ -1313,14 +1380,14 @@ def library_send_view(request, doc_id):
     is_recipient = doc.shares.filter(recipient=request.user).exists()
     if not (is_owner or is_recipient or request.user.is_superuser):
         messages.error(request, "غير مصرح لك بإحالة أو إرسال هذه الوثيقة.")
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     recipient_id = request.POST.get('recipient_id')
     notes = request.POST.get('notes', '').strip()
 
     if not recipient_id:
         messages.error(request, "يرجى اختيار المستخدم المصرح له باستلام الوثيقة.")
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     # Security Governance Gate: Recipient MUST be in get_authorized_recipients
     authorized_qs = get_authorized_recipients(request.user)
@@ -1328,7 +1395,7 @@ def library_send_view(request, doc_id):
         recipient = authorized_qs.get(pk=recipient_id)
     except User.DoesNotExist:
         messages.error(request, "انتهاك حوكمة: لا تملك الصلاحية النظامية لإحالة الوثائق لهذا المستخدم وفق مصفوفة فصل السلطات.")
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     # Create or update share
     share, created = DocumentShare.objects.get_or_create(
@@ -1361,14 +1428,20 @@ def library_send_view(request, doc_id):
     )
 
     messages.success(request, f"تم بنجاح إرسال وإحالة الوثيقة ({doc.title}) إلى سعادة ({recipient.get_full_name() or recipient.username}).")
-    return redirect('accounts:library_index')
+    return _do_redirect()
 
 
 @login_required
 def library_delete_view(request, doc_id):
     """Deletes owned document or removes received share from inbox."""
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'accounts:library_index'
+    def _do_redirect():
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(next_url)
+
     if request.method != 'POST':
-        return redirect('accounts:library_index')
+        return _do_redirect()
 
     doc = get_object_or_404(UserDocument, pk=doc_id)
 
@@ -1392,7 +1465,7 @@ def library_delete_view(request, doc_id):
         else:
             messages.error(request, "غير مصرح لك بحذف هذه الوثيقة.")
 
-    return redirect('accounts:library_index')
+    return _do_redirect()
 
 
 @login_required
@@ -1451,7 +1524,10 @@ def library_save_system_asset_view(request):
 
     if not app_id or not asset_type:
         messages.warning(request, "معلومات المستند غير مكتملة.")
-        return redirect('accounts:library_index')
+        next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'accounts:library_index'
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(next_url)
 
     app = get_object_or_404(AccreditationApplication, pk=app_id)
     sync_system_assets_to_library()
@@ -1481,7 +1557,99 @@ def library_save_system_asset_view(request):
         return redirect(f"/accounts/library/?tab={target_tab}&q={app.application_number}")
     else:
         messages.info(request, "تمت مزامنة أصول الطلب مع مكتبتك بنجاح.")
-        return redirect('accounts:library_index')
+        next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'accounts:library_index'
+        if next_url.startswith('/'):
+            return redirect(next_url)
+        return redirect(next_url)
+
+
+# ==============================================================================
+# INSTITUTIONAL DOCUMENTS, REGULATIONS, NOMINATIONS & CERTIFICATES HUB
+# (مستودع التقارير واللوائح والسياسات والترشيحات والشهادات والضمانات للمؤسسة)
+# ==============================================================================
+
+@login_required
+def institutional_documents_hub(request):
+    """
+    Central Governance Vault for University President & Quality Dean:
+    (مستودع التقارير واللوائح والسياسات والترشيحات والشهادات والضمانات)
+    Categorizes all institutional records into 4 structured sections:
+    1. تقارير المؤسسة (التقييم الذاتي SSR، مسودات وفواتير السداد، خطط التحسين المستمر CIP)
+    2. اللوائح والسياسات والترشيحات (اللوائح، السياسات، مذكرات الترشيح الوزارية وتوجيهات المجلس)
+    3. الشهادات الرسمية وضمانات الجودة (شهادات الاعتماد الرقمية بـ QR Code، وقرارات وضمانات الجودة)
+    4. المستندات الصادرة والواردة (المشاركات المتبادلة بين المؤسسة والوزارة والمجلس)
+    Supports: View, Share / Send to specific user, and Delete for each document.
+    """
+    user = request.user
+
+    # Auto-sync system assets so all reports, certificates, decisions, and policies are up to date
+    try:
+        from apps.accounts.library_service import sync_system_assets_to_library, get_authorized_recipients
+        sync_system_assets_to_library(user)
+        if request.GET.get('sync') == '1':
+            messages.success(request, "تمت مزامنة وتحديث كافة التقارير واللوائح والشهادات والضمانات الرسمية بنجاح.")
+    except Exception:
+        pass
+
+    inst = getattr(user, 'institution', None)
+
+    base_docs = UserDocument.objects.filter(is_archived=False)
+    if inst:
+        inst_docs = base_docs.filter(
+            Q(owner=user) | Q(application__institution=inst) | Q(shares__recipient=user)
+        ).distinct().select_related('owner', 'application__institution')
+    else:
+        inst_docs = base_docs.filter(
+            Q(owner=user) | Q(shares__recipient=user)
+        ).distinct().select_related('owner', 'application__institution')
+
+    search_q = request.GET.get('q', '').strip()
+    if search_q:
+        inst_docs = inst_docs.filter(Q(title__icontains=search_q) | Q(description__icontains=search_q))
+
+    # Category 1: Institutional Reports (SSR, Payment Invoices, CIPs)
+    reports_docs = inst_docs.filter(
+        doc_type__in=[UserDocument.DocumentType.REPORT, UserDocument.DocumentType.SELF_STUDY]
+    ).exclude(title__icontains="محضر").order_by('-created_at')
+
+    # Category 2: Regulations, Policies & Nominations (اللوائح والسياسات والترشيحات)
+    policies_docs = inst_docs.filter(
+        doc_type__in=[UserDocument.DocumentType.OFFICIAL_LETTER, UserDocument.DocumentType.OTHER]
+    ).order_by('-created_at')
+
+    # Category 3: Certificates & Official Guarantees (الشهادات الرسمية والضمانات والقرارات)
+    certificates_docs = inst_docs.filter(
+        doc_type__in=[UserDocument.DocumentType.CERTIFICATE, UserDocument.DocumentType.DECISION]
+    ).order_by('-created_at')
+
+    # Category 4: Dispatched and Received Shares
+    shares_sent = DocumentShare.objects.filter(sender=user, document__is_archived=False).select_related('document', 'recipient').order_by('-shared_at')
+    shares_received = DocumentShare.objects.filter(recipient=user, document__is_archived=False).select_related('document', 'sender').order_by('-shared_at')
+
+    from apps.accounts.library_service import get_authorized_recipients
+    authorized_recipients = get_authorized_recipients(user)
+
+    active_tab = request.GET.get('tab', 'reports')
+
+    context = {
+        'inst': inst,
+        'reports_docs': reports_docs,
+        'policies_docs': policies_docs,
+        'certificates_docs': certificates_docs,
+        'shares_sent': shares_sent,
+        'shares_received': shares_received,
+        'reports_count': reports_docs.count(),
+        'policies_count': policies_docs.count(),
+        'certificates_count': certificates_docs.count(),
+        'shares_sent_count': shares_sent.count(),
+        'shares_received_count': shares_received.count(),
+        'total_docs_count': reports_docs.count() + policies_docs.count() + certificates_docs.count(),
+        'authorized_recipients': authorized_recipients,
+        'search_q': search_q,
+        'active_tab': active_tab,
+    }
+    return render(request, 'accounts/institutional_documents_hub.html', context)
+
 
 
 

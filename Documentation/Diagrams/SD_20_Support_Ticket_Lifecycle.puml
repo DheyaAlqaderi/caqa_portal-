@@ -1,0 +1,14 @@
+@startuml
+title SD-20: Support Ticket Submission & Resolution
+autonumber
+participant "Any User"
+participant "SupportDeskView"
+participant "SupportTicket DB"
+participant "SupportSpecialist"
+participant "NotificationService"
+"Any User" -> "SupportDeskView": 1. POST /support/new (subject, desc)
+"Any User" -> "SupportDeskView": 2. save_support_ticket(priority=NORMAL)
+"Any User" -> "SupportDeskView": 3. assign_to_specialist(tech_id)
+"Any User" -> "SupportDeskView": 4. notify_ticket_resolved(solution)
+"Any User" -> "SupportDeskView": 5. ticket_closed_with_feedback()
+@enduml

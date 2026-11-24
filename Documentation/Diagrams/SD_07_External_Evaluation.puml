@@ -1,0 +1,14 @@
+@startuml
+title SD-07: External Reviewer Evaluation & Scoring
+autonumber
+participant "External Reviewer"
+participant "EvaluationPortal"
+participant "ScoringCalculator"
+participant "ExternalReviewReport DB"
+participant "Team Lead User"
+"External Reviewer" -> "EvaluationPortal": 1. submit_indicator_score(score, finding)
+"External Reviewer" -> "EvaluationPortal": 2. compute_weighted_standard_score()
+"External Reviewer" -> "EvaluationPortal": 3. record_indicator_evaluation()
+"External Reviewer" -> "EvaluationPortal": 4. notify_lead_member_score_ready()
+"External Reviewer" -> "EvaluationPortal": 5. display_rubric_completion_gauge()
+@enduml

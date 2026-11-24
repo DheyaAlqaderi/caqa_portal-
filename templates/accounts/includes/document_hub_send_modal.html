@@ -1,0 +1,48 @@
+<!-- Send / Dispatch Document Modal -->
+<div class="modal fade" id="sendDocModal{{ doc.pk }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-paper-plane me-2"></i> مشاركة وإحالة المستند إلى مستخدم مصرح له
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'accounts:library_send' doc.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="modal-body p-4 text-start">
+                    <div class="alert alert-light border small text-muted mb-3">
+                        <i class="fa-solid fa-shield-halved text-success me-1"></i>
+                        تتم الإحالة والمشاركة حصراً وفق مصفوفة فصل السلطات والصلاحيات المعتمدة بين المؤسسة والوزارة والمجلس.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted small mb-1">الوثيقة المختارة للإحالة:</label>
+                        <div class="fw-bold text-dark fs-6">{{ doc.title }}</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">المستلم المصرّح له نظامياً: <span class="text-danger">*</span></label>
+                        <select name="recipient_id" class="form-select" required>
+                            <option value="">-- اختر المسؤول المستهدف --</option>
+                            {% for r_user in authorized_recipients %}
+                            <option value="{{ r_user.pk }}">
+                                {{ r_user.get_full_name|default:r_user.username }} ({{ r_user.get_role_display }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ملاحظات أو توجيهات الإحالة:</label>
+                        <textarea name="notes" class="form-control" rows="3" placeholder="أدخل توضيحاً أو سياق الإحالة إلى المستلم..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i> تأكيد الإرسال والمشاركة
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,13 @@
+@startuml
+title AD-01: End-to-End 20-Stage Accreditation Workflow
+start
+:Stage 1-3: Initiation;
+:Stage 4-6: SSR & Evidence;
+:Stage 7-9: Desk Review;
+:Stage 10-12: Peer Review;
+:Stage 13-15: Reporting;
+:Stage 16-18: Council Deliberation;
+:Stage 19: Decree & Certificate;
+:Stage 20: Surveillance Loop;
+stop
+@enduml

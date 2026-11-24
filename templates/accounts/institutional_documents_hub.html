@@ -1,0 +1,655 @@
+{% extends 'base.html' %}
+
+{% block title %}تقارير ولوائح وسياسات وترشيحات وشهادات وضمانات المؤسسة | بوابة المجلس{% endblock %}
+
+{% block content %}
+<div class="row align-items-center mb-4">
+    <div class="col-lg-7">
+        <div class="d-flex align-items-center gap-3">
+            <div class="p-3 bg-warning bg-opacity-10 text-warning rounded-4 border border-warning border-opacity-25 fs-2">
+                <i class="fa-solid fa-folder-tree"></i>
+            </div>
+            <div>
+                <h3 class="fw-black text-dark mb-1">
+                    تقارير ولوائح وسياسات وترشيحات وشهادات وضمانات
+                </h3>
+                <p class="text-muted mb-0">
+                    {% if inst %}<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 me-1"><i class="fa-solid fa-building-columns me-1"></i>{{ inst.name }}</span>{% endif %}
+                    المستودع السيادي الموحد لحفظ وإرسال واستقبال كافة مخرجات وتقارير ولوائح وضمانات المؤسسة
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5 text-lg-end mt-3 mt-lg-0">
+        <a href="?tab={{ active_tab }}&sync=1" class="btn btn-outline-warning fw-bold text-dark me-2" title="مزامنة فورية وتحديث لكافة التقارير والشهادات والفواتير واللوائح">
+            <i class="fa-solid fa-arrows-rotate me-1 text-warning"></i> مزامنة المستودع
+        </a>
+        <button type="button" class="btn btn-warning text-dark fw-bold shadow-sm me-2" data-bs-toggle="modal" data-bs-target="#uploadHubDocModal">
+            <i class="fa-solid fa-cloud-arrow-up me-1"></i> رفع وثيقة / تقرير جديد
+        </button>
+        <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i> الرئيسية
+        </a>
+    </div>
+</div>
+
+<!-- Category Stats Cards -->
+<div class="row g-3 mb-4">
+    <!-- 1. Reports Card -->
+    <div class="col-sm-6 col-xl-3">
+        <a href="?tab=reports" class="text-decoration-none">
+            <div class="card card-custom p-3 border-start border-4 border-primary h-100 {% if active_tab == 'reports' %}bg-primary bg-opacity-10 shadow-sm border-2{% endif %}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small fw-bold">تقارير المؤسسة وسدادها</div>
+                        <div class="fs-2 fw-black text-dark">{{ reports_count }}</div>
+                        <small class="text-primary fw-bold"><i class="fa-solid fa-file-invoice me-1"></i> تقييم ذاتي، سداد، CIP</small>
+                    </div>
+                    <div class="fs-1 text-primary opacity-50"><i class="fa-solid fa-file-waveform"></i></div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <!-- 2. Regulations & Policies Card -->
+    <div class="col-sm-6 col-xl-3">
+        <a href="?tab=policies" class="text-decoration-none">
+            <div class="card card-custom p-3 border-start border-4 border-info h-100 {% if active_tab == 'policies' %}bg-info bg-opacity-10 shadow-sm border-2{% endif %}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small fw-bold">لوائح وسياسات وترشيحات</div>
+                        <div class="fs-2 fw-black text-dark">{{ policies_count }}</div>
+                        <small class="text-info fw-bold"><i class="fa-solid fa-scale-balanced me-1"></i> قرارات وزارية وسيادية</small>
+                    </div>
+                    <div class="fs-1 text-info opacity-50"><i class="fa-solid fa-book-bookmark"></i></div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <!-- 3. Certificates & Guarantees Card -->
+    <div class="col-sm-6 col-xl-3">
+        <a href="?tab=certificates" class="text-decoration-none">
+            <div class="card card-custom p-3 border-start border-4 border-warning h-100 {% if active_tab == 'certificates' %}bg-warning bg-opacity-10 shadow-sm border-2{% endif %}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small fw-bold">شهادات الاعتماد وضماناته</div>
+                        <div class="fs-2 fw-black text-dark">{{ certificates_count }}</div>
+                        <small class="text-warning fw-bold"><i class="fa-solid fa-award me-1"></i> شهادات QR وقرارات المجلس</small>
+                    </div>
+                    <div class="fs-1 text-warning opacity-50"><i class="fa-solid fa-certificate"></i></div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <!-- 4. Shared & Dispatched Vault -->
+    <div class="col-sm-6 col-xl-3">
+        <a href="?tab=shares" class="text-decoration-none">
+            <div class="card card-custom p-3 border-start border-4 border-success h-100 {% if active_tab == 'shares' %}bg-success bg-opacity-10 shadow-sm border-2{% endif %}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-muted small fw-bold">المستندات الصادرة والواردة</div>
+                        <div class="fs-2 fw-black text-dark">{{ shares_sent_count|add:shares_received_count }}</div>
+                        <small class="text-success fw-bold"><i class="fa-solid fa-arrow-right-arrow-left me-1"></i> إرسال واستقبال متبادل</small>
+                    </div>
+                    <div class="fs-1 text-success opacity-50"><i class="fa-solid fa-paper-plane"></i></div>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Search Bar -->
+<div class="card card-custom p-3 mb-4">
+    <form method="get" class="row g-2 align-items-center">
+        <input type="hidden" name="tab" value="{{ active_tab }}">
+        <div class="col-md-9">
+            <div class="input-group">
+                <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="بحث بعنوان التقرير، اللائحة، الشهادة، أو الرقم المرجعي...">
+            </div>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-secondary w-100 fw-bold">
+                <i class="fa-solid fa-filter me-1"></i> بحث وتصفية
+            </button>
+            {% if search_q %}
+            <a href="?tab={{ active_tab }}" class="btn btn-outline-danger" title="مسح البحث"><i class="fa-solid fa-xmark"></i></a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Hub Navigation Tabs -->
+<ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3">
+    <li class="nav-item">
+        <a class="nav-link fw-bold px-3 py-2 {% if active_tab == 'reports' %}active bg-primary{% else %}bg-light text-dark{% endif %}" href="?tab=reports{% if search_q %}&q={{ search_q }}{% endif %}">
+            <i class="fa-solid fa-file-lines me-2"></i> تقارير المؤسسة وسدادها
+            <span class="badge bg-white text-primary ms-2">{{ reports_count }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link fw-bold px-3 py-2 {% if active_tab == 'policies' %}active bg-info text-white{% else %}bg-light text-dark{% endif %}" href="?tab=policies{% if search_q %}&q={{ search_q }}{% endif %}">
+            <i class="fa-solid fa-landmark me-2"></i> اللوائح والسياسات والترشيحات
+            <span class="badge bg-white text-info ms-2">{{ policies_count }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link fw-bold px-3 py-2 {% if active_tab == 'certificates' %}active bg-warning text-dark{% else %}bg-light text-dark{% endif %}" href="?tab=certificates{% if search_q %}&q={{ search_q }}{% endif %}">
+            <i class="fa-solid fa-award me-2"></i> الشهادات الرسمية والضمانات
+            <span class="badge bg-white text-dark ms-2">{{ certificates_count }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link fw-bold px-3 py-2 {% if active_tab == 'shares' %}active bg-success{% else %}bg-light text-dark{% endif %}" href="?tab=shares{% if search_q %}&q={{ search_q }}{% endif %}">
+            <i class="fa-solid fa-paper-plane me-2"></i> المراسلات والمشاركات الصادرة والواردة
+            <span class="badge bg-white text-success ms-2">{{ shares_sent_count|add:shares_received_count }}</span>
+        </a>
+    </li>
+</ul>
+
+<!-- ========================================================================= -->
+<!-- TAB 1: REPORTS (تقارير التقييم الذاتي، مسودات السداد، خطط التحسين)           -->
+<!-- ========================================================================= -->
+{% if active_tab == 'reports' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-file-waveform text-primary me-2"></i> تقارير المؤسسة (التقييم الذاتي SSR، إشعارات وفواتير السداد، خطط التحسين المستمر CIP)</h5>
+            <small class="text-muted">الوثائق التي تنشئها المؤسسة وتعتمدها رسمياً وترفعها للمجلس</small>
+        </div>
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-2">{{ reports_count }} وثيقة معتمدة</span>
+    </div>
+
+    {% if reports_docs %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 32%;">عنوان التقرير / الوثيقة</th>
+                    <th>التصنيف المؤسسي</th>
+                    <th>طلب الاعتماد المرتبط</th>
+                    <th>المنشئ / المصدر</th>
+                    <th>تاريخ الإنشاء</th>
+                    <th class="text-center" style="width: 25%;">الإجراءات النظامية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for doc in reports_docs %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="p-2 bg-light rounded text-primary fs-5">
+                                {% if "سداد" in doc.title or "فاتورة" in doc.title or "رسوم" in doc.title %}
+                                    <i class="fa-solid fa-file-invoice-dollar text-success"></i>
+                                {% elif "تحسين" in doc.title %}
+                                    <i class="fa-solid fa-chart-line text-info"></i>
+                                {% else %}
+                                    <i class="fa-solid fa-file-shield text-primary"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">{{ doc.title }}</div>
+                                <small class="text-muted">{{ doc.description|truncatewords:9|default:"وثيقة إدارية رسمية معتمدة" }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">
+                            {{ doc.get_doc_type_display }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if doc.application %}
+                        <a href="{% url 'accreditation:application_detail' doc.application.pk %}" class="small text-decoration-none fw-bold text-primary">
+                            {{ doc.application.application_number }}
+                        </a>
+                        <small class="d-block text-muted">{{ doc.application.get_track_display }}</small>
+                        {% else %}
+                        <span class="text-muted small">عام / مؤسسي</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="small fw-bold">{{ doc.owner.get_full_name|default:doc.owner.username }}</div>
+                        <small class="text-muted">{{ doc.owner.get_role_display }}</small>
+                    </td>
+                    <td><small class="text-muted">{{ doc.created_at|date:"Y-m-d" }}</small></td>
+                    <td class="text-center">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <!-- View / Preview -->
+                            {% if doc.system_source_url %}
+                            <a href="{{ doc.system_source_url }}" target="_blank" class="btn btn-outline-primary" title="عرض التقرير التفاعلي">
+                                <i class="fa-solid fa-eye me-1"></i> عرض
+                            </a>
+                            {% elif doc.file %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-primary" title="تحميل / عرض المستند">
+                                <i class="fa-solid fa-file-arrow-down me-1"></i> عرض
+                            </a>
+                            {% else %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-primary">
+                                <i class="fa-solid fa-eye me-1"></i> عرض
+                            </a>
+                            {% endif %}
+
+                            <!-- Share / Dispatch to User -->
+                            <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#sendDocModal{{ doc.pk }}" title="إرسال ومشاركة مع مستخدم مصرح له">
+                                <i class="fa-solid fa-paper-plane me-1"></i> إرسال
+                            </button>
+
+                            <!-- Delete -->
+                            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteDocModal{{ doc.pk }}" title="حذف الوثيقة">
+                                <i class="fa-solid fa-trash-can me-1"></i> حذف
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- Send Modal -->
+                {% include "accounts/includes/document_hub_send_modal.html" with doc=doc authorized_recipients=authorized_recipients %}
+                <!-- Delete Modal -->
+                {% include "accounts/includes/document_hub_delete_modal.html" with doc=doc %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+        <i class="fa-solid fa-folder-open display-4 mb-3 text-secondary"></i>
+        <h6 class="fw-bold">لا توجد تقارير مسجلة حالياً في هذا القسم</h6>
+        <p class="small">تظهر هنا تلقائياً تقارير التقييم الذاتي (SSR)، إشعارات ومسودات السداد، وخطط التحسين المستمر CIP للمؤسسة.</p>
+        <button type="button" class="btn btn-sm btn-primary mt-2 fw-bold" data-bs-toggle="modal" data-bs-target="#uploadHubDocModal">
+            <i class="fa-solid fa-cloud-arrow-up me-1"></i> رفع تقرير جديد
+        </button>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- TAB 2: POLICIES & REGULATIONS (اللوائح والسياسات والترشيحات الرسمية)       -->
+<!-- ========================================================================= -->
+{% if active_tab == 'policies' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-landmark text-info me-2"></i> اللوائح والسياسات والترشيحات السيادية</h5>
+            <small class="text-muted">اللوائح الوطنية، السياسات التنظيمية، مذكرات الترشيح والقرارات التوجيهية الصادرة من معالي الوزير والمجلس</small>
+        </div>
+        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2">{{ policies_count }} وثيقة توجيهية</span>
+    </div>
+
+    {% if policies_docs %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 32%;">عنوان اللائحة / السياسة / الترشيح</th>
+                    <th>النوع الإداري</th>
+                    <th>الجهة المصدرة</th>
+                    <th>تاريخ الاعتماد / الإصدار</th>
+                    <th class="text-center" style="width: 25%;">الإجراءات النظامية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for doc in policies_docs %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="p-2 bg-light rounded text-info fs-5">
+                                {% if "لائحة" in doc.title or "دليل" in doc.title %}
+                                    <i class="fa-solid fa-book text-primary"></i>
+                                {% elif "ترشيح" in doc.title or "وزير" in doc.title %}
+                                    <i class="fa-solid fa-user-check text-success"></i>
+                                {% else %}
+                                    <i class="fa-solid fa-scroll text-info"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">{{ doc.title }}</div>
+                                <small class="text-muted">{{ doc.description|truncatewords:9|default:"وثيقة مرجعية صادرة من الجهة السيادية" }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">
+                            {{ doc.get_doc_type_display }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">
+                            <i class="fa-solid fa-building-shield me-1"></i> {{ doc.owner.get_full_name|default:"مجلس الاعتماد / الوزارة" }}
+                        </span>
+                    </td>
+                    <td><small class="text-muted">{{ doc.created_at|date:"Y-m-d" }}</small></td>
+                    <td class="text-center">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <!-- View / Preview -->
+                            {% if doc.system_source_url %}
+                            <a href="{{ doc.system_source_url }}" target="_blank" class="btn btn-outline-info" title="استعراض الوثيقة">
+                                <i class="fa-solid fa-eye me-1"></i> عرض
+                            </a>
+                            {% elif doc.file %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-info" title="تحميل الوثيقة">
+                                <i class="fa-solid fa-file-arrow-down me-1"></i> عرض
+                            </a>
+                            {% else %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-info">
+                                <i class="fa-solid fa-eye me-1"></i> عرض
+                            </a>
+                            {% endif %}
+
+                            <!-- Share / Dispatch to User -->
+                            <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#sendDocModal{{ doc.pk }}" title="إرسال وتوجيه إلى مستخدم">
+                                <i class="fa-solid fa-paper-plane me-1"></i> إرسال
+                            </button>
+
+                            <!-- Delete -->
+                            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteDocModal{{ doc.pk }}" title="حذف الوثيقة">
+                                <i class="fa-solid fa-trash-can me-1"></i> حذف
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- Send Modal -->
+                {% include "accounts/includes/document_hub_send_modal.html" with doc=doc authorized_recipients=authorized_recipients %}
+                <!-- Delete Modal -->
+                {% include "accounts/includes/document_hub_delete_modal.html" with doc=doc %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+        <i class="fa-solid fa-scale-balanced display-4 mb-3 text-secondary"></i>
+        <h6 class="fw-bold">لا توجد لوائح أو سياسات أو ترشيحات مسجلة حالياً</h6>
+        <p class="small">يتم إدراج ومزامنة اللوائح والسياسات وتوجيهات الوزير الصادرة للمؤسسة فور اعتمادها.</p>
+        <button type="button" class="btn btn-sm btn-info text-white mt-2 fw-bold" data-bs-toggle="modal" data-bs-target="#uploadHubDocModal">
+            <i class="fa-solid fa-cloud-arrow-up me-1"></i> إضافة لائحة أو وثيقة سياسات
+        </button>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- TAB 3: CERTIFICATES & GUARANTEES (الشهادات الرسمية وضمانات الجودة)         -->
+<!-- ========================================================================= -->
+{% if active_tab == 'certificates' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-award text-warning me-2"></i> الشهادات الرسمية وضمانات الجودة المعتمدة</h5>
+            <small class="text-muted">شهادات الاعتماد المؤسسي والبرامجي الرقمية الموثقة برمز الاستجابة السريع (QR Code) وقرارات المجلس النهائية</small>
+        </div>
+        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 px-3 py-2">{{ certificates_count }} شهادة وقرار رسمي</span>
+    </div>
+
+    {% if certificates_docs %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 32%;">عنوان الشهادة / وثيقة الضمان</th>
+                    <th>النوع الرسمي</th>
+                    <th>الطلب المرتبط</th>
+                    <th>جهة الاعتماد</th>
+                    <th>تاريخ المنح / القرار</th>
+                    <th class="text-center" style="width: 25%;">الإجراءات النظامية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for doc in certificates_docs %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="p-2 bg-light rounded text-warning fs-5">
+                                <i class="fa-solid fa-certificate text-warning"></i>
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">{{ doc.title }}</div>
+                                <small class="text-muted">{{ doc.description|truncatewords:9|default:"شهادة / ضمان جودة معتمد بـ QR Code" }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25">
+                            {{ doc.get_doc_type_display }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if doc.application %}
+                        <a href="{% url 'accreditation:application_detail' doc.application.pk %}" class="small text-decoration-none fw-bold text-primary">
+                            {{ doc.application.application_number }}
+                        </a>
+                        <small class="d-block text-muted">{{ doc.application.get_track_display }}</small>
+                        {% else %}
+                        <span class="text-muted small">شهادة عامة</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">مجلس الاعتماد الأكاديمي</span>
+                    </td>
+                    <td><small class="text-muted">{{ doc.created_at|date:"Y-m-d" }}</small></td>
+                    <td class="text-center">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <!-- View / Preview -->
+                            {% if doc.system_source_url %}
+                            <a href="{{ doc.system_source_url }}" target="_blank" class="btn btn-outline-warning text-dark" title="عرض الشهادة الموثقة بـ QR Code">
+                                <i class="fa-solid fa-qrcode me-1"></i> عرض الشهادة
+                            </a>
+                            {% elif doc.file %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-warning text-dark" title="تحميل الشهادة">
+                                <i class="fa-solid fa-download me-1"></i> عرض
+                            </a>
+                            {% else %}
+                            <a href="{% url 'accounts:library_download' doc.pk %}" target="_blank" class="btn btn-outline-warning text-dark">
+                                <i class="fa-solid fa-eye me-1"></i> عرض
+                            </a>
+                            {% endif %}
+
+                            <!-- Share / Dispatch to User -->
+                            <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#sendDocModal{{ doc.pk }}" title="إرسال الشهادة إلى مسؤول">
+                                <i class="fa-solid fa-paper-plane me-1"></i> إرسال
+                            </button>
+
+                            <!-- Delete -->
+                            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteDocModal{{ doc.pk }}" title="حذف الوثيقة">
+                                <i class="fa-solid fa-trash-can me-1"></i> حذف
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- Send Modal -->
+                {% include "accounts/includes/document_hub_send_modal.html" with doc=doc authorized_recipients=authorized_recipients %}
+                <!-- Delete Modal -->
+                {% include "accounts/includes/document_hub_delete_modal.html" with doc=doc %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+        <i class="fa-solid fa-certificate display-4 mb-3 text-secondary"></i>
+        <h6 class="fw-bold">لا توجد شهادات اعتماد أو ضمانات معتمدة مسجلة حالياً</h6>
+        <p class="small">تصدر شهادات الاعتماد الرقمية وتدرج في هذا القسم فور مصادقة مجلس الإدارة على منح الاعتماد الأكاديمي.</p>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- TAB 4: SHARED / DISPATCHED VAULT (المراسلات والمشاركات الصادرة والواردة)     -->
+<!-- ========================================================================= -->
+{% if active_tab == 'shares' %}
+<div class="row g-4">
+    <!-- Received Documents -->
+    <div class="col-lg-6">
+        <div class="card card-custom p-4 shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-success mb-0"><i class="fa-solid fa-inbox me-2"></i> المستندات الواردة ({{ shares_received_count }})</h5>
+                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">وارد للمؤسسة</span>
+            </div>
+            {% if shares_received %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>الوثيقة</th>
+                            <th>المُرسِل</th>
+                            <th>تاريخ الاستلام</th>
+                            <th class="text-center">إجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for share in shares_received %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold">{{ share.document.title }}</div>
+                                <small class="text-muted">{{ share.notes|default:"لا توجد ملاحظات" }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">{{ share.sender.get_full_name|default:share.sender.username }}</span>
+                                <small class="d-block text-muted">{{ share.sender.get_role_display }}</small>
+                            </td>
+                            <td><small class="text-muted">{{ share.shared_at|date:"Y-m-d" }}</small></td>
+                            <td class="text-center">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'accounts:library_download' share.document.pk %}" target="_blank" class="btn btn-outline-primary" title="عرض">
+                                        <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                    <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteDocModal{{ share.document.pk }}" title="إزالة من الوارد">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        <!-- Delete Modal -->
+                        {% include "accounts/includes/document_hub_delete_modal.html" with doc=share.document %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted">
+                <i class="fa-solid fa-inbox fs-2 opacity-50 mb-2 d-block"></i>
+                <small>لا توجد مستندات واردة جديدة محالة إليك حالياً.</small>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Sent Documents -->
+    <div class="col-lg-6">
+        <div class="card card-custom p-4 shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-primary mb-0"><i class="fa-solid fa-paper-plane me-2"></i> المستندات الصادرة ({{ shares_sent_count }})</h5>
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">صادر من المؤسسة</span>
+            </div>
+            {% if shares_sent %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>الوثيقة الصادرة</th>
+                            <th>المُستلِم</th>
+                            <th>تاريخ الإرسال</th>
+                            <th class="text-center">حالة القراءة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for share in shares_sent %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold">{{ share.document.title }}</div>
+                                <small class="text-muted">{{ share.notes|default:"إحالة نظامية" }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-dark border">{{ share.recipient.get_full_name|default:share.recipient.username }}</span>
+                                <small class="d-block text-muted">{{ share.recipient.get_role_display }}</small>
+                            </td>
+                            <td><small class="text-muted">{{ share.shared_at|date:"Y-m-d" }}</small></td>
+                            <td class="text-center">
+                                {% if share.is_read %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                    <i class="fa-solid fa-check-double me-1"></i> تمت المشاهدة
+                                </span>
+                                {% else %}
+                                <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25">
+                                    <i class="fa-solid fa-clock me-1"></i> بانتظار الاطلاع
+                                </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-4 text-muted">
+                <i class="fa-solid fa-paper-plane fs-2 opacity-50 mb-2 d-block"></i>
+                <small>لم تقم بإرسال أو إحالة أي وثائق حتى الآن.</small>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- Modal: Upload New Document / Report                                       -->
+<!-- ========================================================================= -->
+<div class="modal fade" id="uploadHubDocModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title fw-bold">
+                    <i class="fa-solid fa-cloud-arrow-up me-2"></i> رفع وحفظ تقرير / لائحة / شهادة / وثيقة سداد
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'accounts:library_upload' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="modal-body p-4 text-start">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold">عنوان الوثيقة أو التقرير: <span class="text-danger">*</span></label>
+                            <input type="text" name="title" class="form-control" placeholder="مثال: تقرير التقييم الذاتي 2026، إشعار سداد الرسوم، خطة التحسين المستمر CIP..." required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">تصنيف الوثيقة: <span class="text-danger">*</span></label>
+                            <select name="doc_type" class="form-select" required>
+                                <option value="REPORT">تقرير إداري / فني</option>
+                                <option value="SELF_STUDY">تقرير التقييم الذاتي (SSR)</option>
+                                <option value="OFFICIAL_LETTER">لائحة / سياسة / مذكرة ترشيح</option>
+                                <option value="CERTIFICATE">شهادة اعتماد / وثيقة ضمان</option>
+                                <option value="DECISION">قرار مجلس / توصية رسمية</option>
+                                <option value="OTHER">أخرى (إشعار سداد / سند مالي)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold">الملف المرفق: <span class="text-danger">*</span></label>
+                            <input type="file" name="file" class="form-control" required>
+                            <small class="text-muted mt-1 d-block">الملفات المدعومة: PDF, DOCX, XLSX, صور (JPG, PNG). الحد الأقصى 25 ميجابايت.</small>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold">وصف ومحتوى الوثيقة:</label>
+                            <textarea name="description" class="form-control" rows="3" placeholder="ملاحظات حول سياق هذه الوثيقة وتفاصيلها..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold px-4">
+                        <i class="fa-solid fa-save me-1"></i> حفظ وتثبيت الوثيقة
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

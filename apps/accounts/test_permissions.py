@@ -515,3 +515,83 @@ class DynamicPermissionsComprehensiveTests(TestCase):
         self.assertEqual(res['assignments_created'], 0)
         self.assertEqual(DynamicPermission.objects.count(), initial_perms)
         self.assertEqual(RolePermissionAssignment.objects.count(), initial_assignments)
+
+    # --------------------------------------------------------------------------
+    # K. Sovereign Governance Unrestricted Control for ADMIN & Dynamic UI Perms
+    # --------------------------------------------------------------------------
+    def test_admin_unrestricted_control_over_sovereign_permissions(self):
+        """
+        ADMIN can open (grant) and block (deny) sovereign permissions for ADMIN role
+        without being blocked by Level 1 sovereign governance hard lock.
+        """
+        perm = DynamicPermission.objects.get(codename='can_finalize_collective_decision')
+
+        # Initially unassigned for ADMIN in setUp
+        self.assertFalse(has_permission(self.admin_user, 'can_finalize_collective_decision'))
+
+        # ADMIN grants this sovereign permission to ADMIN role
+        assignment, _ = RolePermissionAssignment.objects.get_or_create(
+            role=User.Roles.ADMIN,
+            permission=perm,
+            defaults={'is_granted': True}
+        )
+        assignment.is_granted = True
+        assignment.save()
+
+        # Level 1 governance gate does not block ADMIN when granted
+        self.assertTrue(has_permission(self.admin_user, 'can_finalize_collective_decision'))
+
+        # When ADMIN blocks it (deny)
+        assignment.is_granted = False
+        assignment.save()
+        self.assertFalse(has_permission(self.admin_user, 'can_finalize_collective_decision'))
+
+    def test_new_ui_visibility_permissions_seeded_and_controllable(self):
+        """
+        Verifies that all 19 UI permissions exist, can be granted/denied,
+        and toggle capability reflects correctly.
+        """
+        ui_perms = [
+            'can_view_dashboard_kpis',
+            'can_view_dashboard_workflow_stages',
+            'can_view_dashboard_recent_applications',
+            'can_view_institutional_track',
+            'can_view_programmatic_track',
+            'can_view_public_registry',
+            'can_view_institutions_guide',
+            'can_view_surveillance_dashboard',
+            'can_view_comparison_reviews',
+            'can_view_grievances_committee',
+            'can_view_field_surveillance_audits',
+            'can_view_pm_office',
+            'can_view_cabinet_nominations',
+            'can_view_council_policies',
+            'can_view_council_meetings',
+            'can_view_standards_guide',
+            'can_manage_standards_dashboard',
+            'can_view_training_programs',
+            'can_view_quality_support_tickets',
+        ]
+        for codename in ui_perms:
+            self.assertTrue(
+                DynamicPermission.objects.filter(codename=codename).exists(),
+                f"Missing UI permission in database: {codename}"
+            )
+            # ADMIN has all UI permissions granted by default
+            self.assertTrue(has_permission(self.admin_user, codename))
+
+        # Test toggling one off for an institution officer
+        kpi_perm = DynamicPermission.objects.get(codename='can_view_dashboard_kpis')
+        assign = RolePermissionAssignment.objects.filter(
+            role=User.Roles.INSTITUTION_OFFICER,
+            permission=kpi_perm
+        ).first()
+        self.assertIsNotNone(assign)
+        self.assertTrue(assign.is_granted)
+        self.assertTrue(has_permission(self.inst_user_a, 'can_view_dashboard_kpis'))
+
+        # Toggle to Deny
+        assign.is_granted = False
+        assign.save()
+        self.assertFalse(has_permission(self.inst_user_a, 'can_view_dashboard_kpis'))
+

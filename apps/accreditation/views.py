@@ -611,6 +611,50 @@ def evidence_manage(request, pk):
     }
     return render(request, 'accreditation/evidence_manage.html', context)
 
+
+@login_required
+def evidence_delete(request, pk):
+    """
+    Deletes an uploaded evidence document for an application.
+    Authorized for Institution Officers of that application or Admin.
+    """
+    evidence = get_object_or_404(EvidenceDocument.objects.select_related('application__institution'), pk=pk)
+    application = evidence.application
+
+    if not _verify_tenant_access(request, application):
+        messages.error(request, "غير مصرح لك بالوصول لهذا الطلب.")
+        return redirect('core_dashboard')
+
+    is_owner_officer = (
+        request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]
+        and request.user.institution_id == application.institution_id
+    )
+    is_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
+    is_restricted = request.user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.BOARD_MEMBER, User.Roles.EXTERNAL_REVIEWER]
+
+    if is_restricted or not (is_owner_officer or is_admin):
+        return HttpResponseForbidden("غير مصرح لك بحذف شواهد هذا الطلب.")
+
+    if hasattr(application, 'self_study_report') and application.self_study_report.is_locked and not is_admin:
+        messages.error(request, "لا يمكن حذف الشواهد بعد تسليم وقفل تقرير التقييم الذاتي رسمياً.")
+        return redirect('accreditation:evidence_manage', pk=application.pk)
+
+    if request.method == 'POST':
+        title = evidence.title
+        evidence.delete()
+        record_audit_log(
+            user=request.user,
+            action='EVIDENCE_DELETED',
+            target_model='EvidenceDocument',
+            target_id=pk,
+            details=f"حذف وثيقة الشاهد ({title}) للطلب ({application.application_number})",
+            request=request
+        )
+        messages.success(request, f"تم حذف وثيقة الشاهد ({title}) بنجاح.")
+
+    return redirect('accreditation:evidence_manage', pk=application.pk)
+
+
 @login_required
 def evidence_download(request, pk):
     """Secure evidence download enforcing RBAC and COI checks."""

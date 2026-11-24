@@ -1,0 +1,14 @@
+@startuml
+title SD-04: Self-Study Report & Evidence Upload
+autonumber
+participant "Inst Officer"
+participant "SSRManagerView"
+participant "FileStorageService"
+participant "EvidenceDocument DB"
+participant "StandardsIndicator DB"
+"Inst Officer" -> "SSRManagerView": 1. upload_evidence(file, indicator_id)
+"Inst Officer" -> "SSRManagerView": 2. compute_sha256 & store_file()
+"Inst Officer" -> "SSRManagerView": 3. save_evidence_metadata(hash, size)
+"Inst Officer" -> "SSRManagerView": 4. link_evidence_to_indicator()
+"Inst Officer" -> "SSRManagerView": 5. return upload_success & progress %
+@enduml

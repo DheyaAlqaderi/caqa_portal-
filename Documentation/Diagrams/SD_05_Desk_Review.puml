@@ -1,0 +1,14 @@
+@startuml
+title SD-05: Secretariat Desk Review & Evaluation
+autonumber
+participant "Secretariat Auditor"
+participant "DeskReviewEngine"
+participant "DeskReviewEvaluation DB"
+participant "WorkflowEngine"
+participant "NotificationService"
+"Secretariat Auditor" -> "DeskReviewEngine": 1. evaluate_desk_review(scores, remarks)
+"Secretariat Auditor" -> "DeskReviewEngine": 2. save_desk_review_evaluation()
+"Secretariat Auditor" -> "DeskReviewEngine": 3. advance_stage(DESK_REVIEW_PASSED)
+"Secretariat Auditor" -> "DeskReviewEngine": 4. notify_institution_and_secretariat()
+"Secretariat Auditor" -> "DeskReviewEngine": 5. render_desk_review_summary()
+@enduml

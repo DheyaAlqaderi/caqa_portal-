@@ -1,0 +1,98 @@
+[
+  {
+    "id": "UC-01",
+    "name": "User Authentication & Dynamic Role Permissions",
+    "actor": "All Users / SysAdmin",
+    "purpose": "Authenticate users securely with MFA and enforce granular role-based permissions."
+  },
+  {
+    "id": "UC-02",
+    "name": "System Health Probes & Backup Execution",
+    "actor": "System Administrator",
+    "purpose": "Monitor database, media storage, email gateways, and execute atomic encrypted backups."
+  },
+  {
+    "id": "UC-03",
+    "name": "Higher Education Institution & Program Registry",
+    "actor": "Institution Officer",
+    "purpose": "Manage official profile, faculties, departments, and academic degree programs."
+  },
+  {
+    "id": "UC-04",
+    "name": "Accreditation Application Submission",
+    "actor": "Institution Officer",
+    "purpose": "Submit accreditation request for institutional or programmatic quality accreditation tracks."
+  },
+  {
+    "id": "UC-05",
+    "name": "Self-Study Report (SSR) & Evidence Repository",
+    "actor": "Institution Officer",
+    "purpose": "Draft self-study narrative against standards and upload verified evidence documents."
+  },
+  {
+    "id": "UC-06",
+    "name": "Technical Secretariat Desk Review Evaluation",
+    "actor": "Council Secretariat",
+    "purpose": "Audit application completeness, evaluate standards, and issue deficiency rectifications."
+  },
+  {
+    "id": "UC-07",
+    "name": "Review Team Formation & Conflict of Interest (COI)",
+    "actor": "Council Secretariat / Reviewers",
+    "purpose": "Select qualified peer reviewers and verify electronic conflict of interest declarations."
+  },
+  {
+    "id": "UC-08",
+    "name": "Field Site Visit Inspection & Facility Audits",
+    "actor": "Review Team Leader & Members",
+    "purpose": "Conduct on-site inspections of campus facilities, laboratories, and interview stakeholders."
+  },
+  {
+    "id": "UC-09",
+    "name": "External Peer Review Evaluation & Scoring",
+    "actor": "External Reviewers",
+    "purpose": "Score accreditation indicators using rubric models and compile external report."
+  },
+  {
+    "id": "UC-10",
+    "name": "Institutional Grievance and Formal Appeal",
+    "actor": "Institution Officer",
+    "purpose": "File formal challenge to preliminary findings with supporting evidentiary documents."
+  },
+  {
+    "id": "UC-11",
+    "name": "Council Board Deliberation & Secret Balloting",
+    "actor": "Council Board Members",
+    "purpose": "Deliberate synthesis reports and cast confidential electronic ballots under quorum."
+  },
+  {
+    "id": "UC-12",
+    "name": "Accreditation Decision Ratification & Decree",
+    "actor": "Council President / Minister",
+    "purpose": "Issue official accreditation resolution (Full, Conditional, Probation, Denied)."
+  },
+  {
+    "id": "UC-13",
+    "name": "Digital Accreditation Certificate with Public QR",
+    "actor": "Council Secretariat / Public",
+    "purpose": "Generate cryptographic digital certificate verifiable via public verification URL."
+  },
+  {
+    "id": "UC-14",
+    "name": "Continuous Improvement Plan (CIP) Oversight",
+    "actor": "Institution / Surveillance Auditor",
+    "purpose": "Track post-accreditation remediation milestones and institutional quality commitments."
+  },
+  {
+    "id": "UC-15",
+    "name": "Annual Surveillance Audits & Follow-up Visits",
+    "actor": "Surveillance Auditor",
+    "purpose": "Conduct periodic audits to ensure continuous compliance with accreditation standards."
+  },
+  {
+    "id": "UC-16",
+    "name": "Operational Invoicing & Financial Fee Schedules",
+    "actor": "Finance Officer",
+    "purpose": "Issue invoices according to accreditation track tariffs and track fee clearance."
+  }
+]

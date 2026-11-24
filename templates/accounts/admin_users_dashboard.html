@@ -1,292 +1,554 @@
 {% extends 'base.html' %}
 
-{% block title %}إدارة المستخدمين وطلبات الأدوار | مجلس الاعتماد الأكاديمي{% endblock %}
+{% block title %}إدارة المستخدمين والحسابات | مجلس الاعتماد الأكاديمي{% endblock %}
 
 {% block content %}
-<div class="row my-4">
-    <div class="col-12">
-        <div class="card card-custom p-4 mb-4">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
-                <div>
-                    <span class="badge bg-danger mb-1">لوحة الإدارة المركزية</span>
-                    <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-users-gear text-danger me-2"></i> إدارة المستخدمين وطلبات اعتماد الأدوار</h3>
-                    <small class="text-muted">مراجعة طلبات التسجيل الجديدة، تفعيل الحسابات، وتحديد صلاحيات المؤسسات والمحكمين</small>
-                </div>
-                <div>
-                    {% if user.is_staff or user.is_superuser %}
-                    <a href="/admin/accounts/user/" target="_blank" class="btn btn-outline-secondary">
-                        <i class="fa-solid fa-database me-1"></i> فتح سجل المستخدمين في Django Admin
-                    </a>
-                    {% endif %}
-                </div>
-            </div>
+{% include 'accounts/includes/sysadmin_nav.html' %}
 
-            <!-- Stats KPI Pills -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-4">
-                    <a href="?status=PENDING_APPROVAL" class="card text-decoration-none border p-3 bg-warning bg-opacity-10 text-dark border-warning h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="text-warning fw-bold mb-1">طلبات بانتظار الاعتماد</h6>
-                                <h3 class="fw-bold mb-0">{{ pending_count }}</h3>
-                            </div>
-                            <div class="fs-1 text-warning"><i class="fa-solid fa-clock"></i></div>
+<div class="card card-custom p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4 flex-wrap gap-2">
+        <div>
+            <span class="badge bg-danger mb-1"><i class="fa-solid fa-users-gear me-1"></i> الإدارة المركزية للمستخدمين والحسابات</span>
+            <h3 class="fw-bold text-dark mb-0"><i class="fa-solid fa-users text-danger me-2"></i> إدارة حسابات المستخدمين وصلاحيات الوصول</h3>
+            <small class="text-muted">استعراض والبحث في الحسابات، إنشاء وتعديل الحسابات، القفل الأمني، وإعادة تعيين كلمات المرور بأمان</small>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if is_sysadmin %}
+            <button type="button" class="btn btn-primary fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
+                <i class="fa-solid fa-user-plus me-1"></i> إنشاء حساب مستخدم جديد
+            </button>
+            {% endif %}
+            {% if user.is_staff or user.is_superuser %}
+            <a href="/admin/accounts/user/" target="_blank" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-database me-1"></i> سجل المستخدمين في Django Admin
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Stats KPI Pills -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="{% url 'accounts:admin_users_dashboard' %}" class="card text-decoration-none border p-3 bg-light text-dark h-100 text-center">
+                <div class="small text-muted fw-bold">إجمالي المستخدمين</div>
+                <div class="fs-4 fw-bold text-dark">{{ total_users_count }}</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="?account_state=active" class="card text-decoration-none border p-3 bg-success bg-opacity-10 text-dark border-success h-100 text-center">
+                <div class="small text-success fw-bold">حسابات نشطة</div>
+                <div class="fs-4 fw-bold text-success">{{ active_users_count }}</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="?account_state=inactive" class="card text-decoration-none border p-3 bg-secondary bg-opacity-10 text-dark border-secondary h-100 text-center">
+                <div class="small text-secondary fw-bold">حسابات معطلة</div>
+                <div class="fs-4 fw-bold text-secondary">{{ inactive_users_count }}</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="?account_state=locked" class="card text-decoration-none border p-3 bg-danger bg-opacity-10 text-dark border-danger h-100 text-center">
+                <div class="small text-danger fw-bold">حسابات مقفلة أمنياً</div>
+                <div class="fs-4 fw-bold text-danger">{{ locked_users_count }}</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="?status=PENDING_APPROVAL" class="card text-decoration-none border p-3 bg-warning bg-opacity-10 text-dark border-warning h-100 text-center">
+                <div class="small text-warning fw-bold">بانتظار الاعتماد</div>
+                <div class="fs-4 fw-bold text-warning">{{ pending_count }}</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <a href="?status=APPROVED" class="card text-decoration-none border p-3 bg-primary bg-opacity-10 text-dark border-primary h-100 text-center">
+                <div class="small text-primary fw-bold">معتمد ومفعل</div>
+                <div class="fs-4 fw-bold text-primary">{{ approved_count }}</div>
+            </a>
+        </div>
+    </div>
+
+    <!-- Search & Filters -->
+    <div class="card bg-light border p-3 mb-4">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-bold mb-1">بحث بالاسم / المستخدم / البريد / المؤسسة:</label>
+                <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="ابحث بالاسم أو البريد...">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">الدور الإداري:</label>
+                <select name="role" class="form-select form-select-sm">
+                    <option value="">-- كافة الأدوار --</option>
+                    {% for role_code, role_label in roles_choices %}
+                    <option value="{{ role_code }}" {% if role_filter == role_code %}selected{% endif %}>{{ role_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">المؤسسة التعليمية:</label>
+                <select name="institution" class="form-select form-select-sm">
+                    <option value="">-- كافة المؤسسات --</option>
+                    {% for inst in institutions %}
+                    <option value="{{ inst.id }}" {% if inst_filter == inst.id|stringformat:"s" %}selected{% endif %}>{{ inst.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">حالة الحساب الأمنية:</label>
+                <select name="account_state" class="form-select form-select-sm">
+                    <option value="">-- كافة الحالات --</option>
+                    <option value="active" {% if state_filter == 'active' %}selected{% endif %}>نشط وغير مقفل</option>
+                    <option value="inactive" {% if state_filter == 'inactive' %}selected{% endif %}>معطل</option>
+                    <option value="locked" {% if state_filter == 'locked' %}selected{% endif %}>مقفل أمنياً</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-bold mb-1">حالة الاعتماد:</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">-- كافة الحالات --</option>
+                    <option value="PENDING_APPROVAL" {% if status_filter == 'PENDING_APPROVAL' %}selected{% endif %}>بانتظار الاعتماد</option>
+                    <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>معتمد ومفعّل</option>
+                    <option value="REJECTED" {% if status_filter == 'REJECTED' %}selected{% endif %}>مرفوض</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">تصفية</button>
+            </div>
+            {% if search_q or role_filter or inst_filter or state_filter or status_filter %}
+            <div class="col-12 text-end">
+                <a href="{% url 'accounts:admin_users_dashboard' %}" class="btn btn-sm btn-outline-secondary">إلغاء الفلاتر</a>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Users Table -->
+    <div class="table-responsive">
+        <table class="table table-hover table-bordered align-middle small mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>المستخدم</th>
+                    <th>البريد والهاتف</th>
+                    <th>الدور والصلاحية</th>
+                    <th>المؤسسة المرتبطة</th>
+                    <th>الحالة الأمنية</th>
+                    <th>حالة الاعتماد</th>
+                    <th>تاريخ التسجيل</th>
+                    <th style="min-width: 220px;">الإجراءات التقنية والإدارية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users_list %}
+                <tr>
+                    <td>
+                        <div class="fw-bold text-dark">
+                            {% if u.academic_title %}<span class="text-muted small">{{ u.academic_title }}</span>{% endif %}
+                            {{ u.get_full_name|default:u.username }}
                         </div>
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a href="?status=APPROVED" class="card text-decoration-none border p-3 bg-success bg-opacity-10 text-dark border-success h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="text-success fw-bold mb-1">حسابات معتمدة ومفعلة</h6>
-                                <h3 class="fw-bold mb-0">{{ approved_count }}</h3>
-                            </div>
-                            <div class="fs-1 text-success"><i class="fa-solid fa-circle-check"></i></div>
+                        <small class="text-muted font-monospace">@{{ u.username }}</small>
+                    </td>
+                    <td>
+                        <div><i class="fa-solid fa-envelope me-1 text-muted"></i> {{ u.email }}</div>
+                        <small class="text-muted"><i class="fa-solid fa-phone me-1"></i> {{ u.phone|default:'-' }}</small>
+                    </td>
+                    <td>
+                        <span class="badge bg-secondary">{{ u.get_role_display }}</span>
+                        {% if u.role_requested and u.role_requested != u.role %}
+                        <div class="small text-warning mt-1">مطلوب: {{ u.role_requested }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.institution %}
+                        <span class="fw-bold text-primary"><i class="fa-solid fa-building-columns me-1"></i> {{ u.institution.name }}</span>
+                        {% else %}
+                        <span class="text-muted">المجلس / عام</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.is_locked %}
+                        <span class="badge bg-danger p-2"><i class="fa-solid fa-lock me-1"></i> مقفل أمنياً</span>
+                        {% if u.lock_reason %}<small class="d-block text-muted">{{ u.lock_reason|truncatechars:20 }}</small>{% endif %}
+                        {% elif u.is_active %}
+                        <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> نشط</span>
+                        {% else %}
+                        <span class="badge bg-secondary"><i class="fa-solid fa-ban me-1"></i> معطل</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.approval_status == 'APPROVED' %}
+                        <span class="badge bg-success">معتمد ومفعّل</span>
+                        {% elif u.approval_status == 'PENDING_APPROVAL' %}
+                        <span class="badge bg-warning text-dark">بانتظار الاعتماد</span>
+                        {% else %}
+                        <span class="badge bg-danger">مرفوض</span>
+                        {% endif %}
+                    </td>
+                    <td class="font-monospace text-muted">
+                        {{ u.date_joined|date:"Y-m-d" }}
+                    </td>
+                    <td>
+                        <div class="btn-group btn-group-sm flex-wrap" role="group">
+                            <!-- View Activity & Permissions -->
+                            <a href="{% url 'accounts:admin_user_activity' u.id %}" class="btn btn-outline-info" title="سجل النشاط والصلاحيات">
+                                <i class="fa-solid fa-eye"></i>
+                            </a>
+
+                            {% if is_sysadmin %}
+                            <!-- Edit User modal trigger -->
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUserModal{{ u.id }}" title="تعديل البيانات">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+
+                            <!-- Toggle Active form -->
+                            {% if u.username != 'najeebADMIN' and u.id != user.id %}
+                            <form method="POST" action="{% url 'accounts:admin_toggle_user_active' u.id %}" class="d-inline" onsubmit="return confirm('تأكيد: هل أنت متأكد من {% if u.is_active %}تعطيل{% else %}تفعيل{% endif %} حساب المستخدم (@{{ u.username }})؟');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn {% if u.is_active %}btn-outline-warning text-dark{% else %}btn-outline-success{% endif %}" title="{% if u.is_active %}تعطيل الحساب{% else %}تفعيل الحساب{% endif %}">
+                                    <i class="fa-solid {% if u.is_active %}fa-user-slash{% else %}fa-user-check{% endif %}"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+
+                            <!-- Toggle Lock modal trigger -->
+                            {% if u.username != 'najeebADMIN' and u.id != user.id %}
+                            <button type="button" class="btn {% if u.is_locked %}btn-danger text-white{% else %}btn-outline-danger{% endif %}" data-bs-toggle="modal" data-bs-target="#lockModal{{ u.id }}" title="{% if u.is_locked %}فك القفل الأمني{% else %}قفل الحساب أمنياً{% endif %}">
+                                <i class="fa-solid {% if u.is_locked %}fa-lock-open{% else %}fa-lock{% endif %}"></i>
+                            </button>
+                            {% endif %}
+
+                            <!-- Reset Password modal trigger -->
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#resetPassModal{{ u.id }}" title="إعادة تعيين كلمة المرور أمنياً">
+                                <i class="fa-solid fa-key"></i>
+                            </button>
+                            {% endif %}
+
+                            {% if can_change_role %}
+                            <!-- Change Role trigger -->
+                            <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#changeRoleModal{{ u.id }}" title="تعديل الدور">
+                                <i class="fa-solid fa-user-gear"></i>
+                            </button>
+                            {% endif %}
+
+                            {% if u.approval_status == 'PENDING_APPROVAL' %}
+                            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#approveModal{{ u.id }}" title="اعتماد">
+                                <i class="fa-solid fa-check"></i>
+                            </button>
+                            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ u.id }}" title="رفض">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                            {% endif %}
                         </div>
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a href="?status=REJECTED" class="card text-decoration-none border p-3 bg-danger bg-opacity-10 text-dark border-danger h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="text-danger fw-bold mb-1">طلبات مرفوضة</h6>
-                                <h3 class="fw-bold mb-0">{{ rejected_count }}</h3>
+
+                        <!-- Edit User Modal -->
+                        {% if is_sysadmin %}
+                        <div class="modal fade" id="editUserModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:admin_edit_user' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header bg-primary text-white">
+                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen me-2"></i> تعديل بيانات المستخدم: @{{ u.username }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            <div class="row g-2 mb-2">
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-bold">الاسم الأول:</label>
+                                                    <input type="text" name="first_name" value="{{ u.first_name }}" class="form-control form-control-sm">
+                                                </div>
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-bold">اللقب / الاسم الأخير:</label>
+                                                    <input type="text" name="last_name" value="{{ u.last_name }}" class="form-control form-control-sm">
+                                                </div>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-bold">البريد الإلكتروني: <span class="text-danger">*</span></label>
+                                                <input type="email" name="email" value="{{ u.email }}" class="form-control form-control-sm" required>
+                                            </div>
+                                            <div class="row g-2 mb-2">
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-bold">رقم الهاتف:</label>
+                                                    <input type="text" name="phone" value="{{ u.phone }}" class="form-control form-control-sm">
+                                                </div>
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-bold">اللقب العلمي:</label>
+                                                    <input type="text" name="academic_title" value="{{ u.academic_title }}" class="form-control form-control-sm">
+                                                </div>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-bold">التخصص الدقيق:</label>
+                                                <input type="text" name="specialization" value="{{ u.specialization }}" class="form-control form-control-sm">
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-bold">المؤسسة التعليمية المرتبطة:</label>
+                                                <select name="institution_id" class="form-select form-select-sm">
+                                                    <option value="">-- بدون مؤسسة / المجلس --</option>
+                                                    {% for inst in institutions %}
+                                                    <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn btn-primary btn-sm fw-bold">حفظ التعديلات</button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
-                            <div class="fs-1 text-danger"><i class="fa-solid fa-ban"></i></div>
                         </div>
-                    </a>
+
+                        <!-- Lock / Unlock Modal -->
+                        <div class="modal fade" id="lockModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:admin_toggle_user_lock' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header {% if u.is_locked %}bg-success{% else %}bg-danger{% endif %} text-white">
+                                            <h5 class="modal-title fw-bold">
+                                                <i class="fa-solid {% if u.is_locked %}fa-lock-open{% else %}fa-lock{% endif %} me-2"></i>
+                                                {% if u.is_locked %}تأكيد فك القفل الأمني عن حساب: @{{ u.username }}{% else %}تأكيد قفل الحساب أمنياً: @{{ u.username }}{% endif %}
+                                            </h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            {% if u.is_locked %}
+                                            <p>أنت على وشك فك القفل الأمني وتصفير محاولات تسجيل الدخول الفاشلة للمستخدم <strong>@{{ u.username }}</strong>.</p>
+                                            {% else %}
+                                            <div class="alert alert-warning small">
+                                                سيؤدي القفل الأمني إلى منع المستخدم من تسجيل الدخول فوراً وتسجيل الواقعة في سجل التدقيق الأمني.
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-bold">سبب القفل الأمني (إلزامي):</label>
+                                                <textarea name="lock_reason" class="form-control" rows="2" placeholder="اشتباه أمني، طلب الإدارة، مخالفة..." required></textarea>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn {% if u.is_locked %}btn-success{% else %}btn-danger{% endif %} btn-sm fw-bold">
+                                                {% if u.is_locked %}فك القفل الآن{% else %}تأكيد القفل الأمني{% endif %}
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Reset Password Modal -->
+                        <div class="modal fade" id="resetPassModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:admin_reset_user_password' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header bg-dark text-white">
+                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-key text-warning me-2"></i> إعادة تعيين كلمة المرور أمنياً: @{{ u.username }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            <div class="alert alert-info small">
+                                                سيتم تشفير كلمة المرور وتحديثها أمنياً دون تخزين أي نصوص واضحة في قاعدة البيانات أو سجلات التدقيق.
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-bold">كلمة المرور الجديدة (8 خانات على الأقل، اتركها فارغة لتوليد عشوائي آمن):</label>
+                                                <input type="text" name="new_password" class="form-control font-monospace" placeholder="اتركه فارغاً للتوليد التلقائي">
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn btn-dark btn-sm fw-bold">تأكيد إعادة التعيين</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Change Role Modal -->
+                        {% if can_change_role %}
+                        <div class="modal fade" id="changeRoleModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:change_user_role' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header bg-primary text-white">
+                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen me-2"></i> تعديل دور المستخدم: @{{ u.username }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            <div class="mb-3">
+                                                <label class="form-label text-muted small fw-bold">الدور الحالي:</label>
+                                                <div class="fw-bold text-dark fs-6">{{ u.get_role_display }}</div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">الدور الجديد المطلوب تعيينه: <span class="text-danger">*</span></label>
+                                                <select name="new_role" class="form-select" required>
+                                                    {% for r_code, r_lbl in roles_choices %}
+                                                    <option value="{{ r_code }}" {% if u.role == r_code %}selected{% endif %}>{{ r_lbl }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">المؤسسة التعليمية المرتبطة (لممثلي الجامعات):</label>
+                                                <select name="institution_id" class="form-select">
+                                                    <option value="">-- بدون مؤسسة / موظف مجلس / محكم --</option>
+                                                    {% for inst in institutions %}
+                                                    <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">سبب ومبررات تعديل الدور:</label>
+                                                <textarea name="change_reason" class="form-control" rows="2" placeholder="قرار مجلس، تكليف رسمي..."></textarea>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn btn-primary btn-sm fw-bold" onclick="return confirm('تأكيد: هل أنت متأكد من تغيير صلاحية ودور هذا المستخدم في المنظومة؟');">حفظ وتغيير الدور</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Approve Modal -->
+                        <div class="modal fade" id="approveModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:admin_approve_user' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header bg-success text-white">
+                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-check me-2"></i> تأكيد اعتماد حساب: @{{ u.username }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            <p>أنت على وشك اعتماد وتفعيل حساب <strong>{{ u.get_full_name|default:u.username }}</strong> ومنحه الصلاحيات في النظام.</p>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">الدور الممنوح للمستخدم:</label>
+                                                <select name="assigned_role" class="form-select">
+                                                    {% for r_code, r_lbl in roles_choices %}
+                                                    <option value="{{ r_code }}" {% if u.role_requested == r_code or u.role == r_code %}selected{% endif %}>{{ r_lbl }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">ربط بالمؤسسة التعليمية (لممثلي الجامعات):</label>
+                                                <select name="institution_id" class="form-select">
+                                                    <option value="">-- بدون مؤسسة / موظف مجلس --</option>
+                                                    {% for inst in institutions %}
+                                                    <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn btn-success btn-sm fw-bold">تأكيد الاعتماد والتفعيل</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Reject Modal -->
+                        <div class="modal fade" id="rejectModal{{ u.id }}" tabindex="-1">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <form method="POST" action="{% url 'accounts:admin_reject_user' u.id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-header bg-danger text-white">
+                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-ban me-2"></i> رفض طلب الحساب: @{{ u.username }}</h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body text-start">
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold text-danger">سبب الرفض الإداري (إلزامي):</label>
+                                                <textarea name="rejection_reason" class="form-control" rows="3" placeholder="اكتب سبب الرفض هنا..." required></textarea>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                                            <button type="submit" class="btn btn-danger btn-sm fw-bold">تأكيد الرفض</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-muted">لا يوجد مستخدمون مطابقون لمعايير البحث الحالية.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Create User Modal (Exclusively for Authorized Technical Administrators) -->
+{% if is_sysadmin %}
+<div class="modal fade" id="createUserModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'accounts:admin_create_user' %}">
+                {% csrf_token %}
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-plus me-2"></i> إنشاء حساب مستخدم جديد مصرح به</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-            </div>
-
-            <!-- Filters -->
-            <div class="card bg-light border p-3 mb-4">
-                <form method="GET" class="row g-2 align-items-center">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-bold mb-1">تصفية بحالة الاعتماد:</label>
-                        <select name="status" class="form-select" onchange="this.form.submit()">
-                            <option value="">-- جميع الحالات --</option>
-                            <option value="PENDING_APPROVAL" {% if status_filter == 'PENDING_APPROVAL' %}selected{% endif %}>بانتظار الاعتماد</option>
-                            <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>معتمد ومفعّل</option>
-                            <option value="REJECTED" {% if status_filter == 'REJECTED' %}selected{% endif %}>مرفوض</option>
-                        </select>
+                <div class="modal-body text-start">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">اسم المستخدم (Username): <span class="text-danger">*</span></label>
+                            <input type="text" name="username" class="form-control form-control-sm font-monospace" placeholder="user_name" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">البريد الإلكتروني: <span class="text-danger">*</span></label>
+                            <input type="email" name="email" class="form-control form-control-sm" placeholder="user@domain.com" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">الاسم الكامل بالعربية: <span class="text-danger">*</span></label>
+                            <input type="text" name="full_name" class="form-control form-control-sm" placeholder="د. الاسم الكامل" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">كلمة المرور الأولية: <span class="text-danger">*</span></label>
+                            <input type="password" name="password" class="form-control form-control-sm" placeholder="لا تقل عن 8 خانات" required minlength="8">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">الدور والصلاحية المصرح بها: <span class="text-danger">*</span></label>
+                            <select name="role" class="form-select form-select-sm" required>
+                                {% for r_code, r_lbl in roles_choices %}
+                                <option value="{{ r_code }}" {% if r_code == 'INSTITUTION_OFFICER' %}selected{% endif %}>{{ r_lbl }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">المؤسسة التعليمية التابع لها:</label>
+                            <select name="institution_id" class="form-select form-select-sm">
+                                <option value="">-- بدون مؤسسة / موظف مجلس / محكم --</option>
+                                {% for inst in institutions %}
+                                <option value="{{ inst.id }}">{{ inst.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">رقم الهاتف / الواتساب:</label>
+                            <input type="text" name="phone" class="form-control form-control-sm" placeholder="777XXXXXX">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">اللقب العلمي:</label>
+                            <input type="text" name="academic_title" class="form-control form-control-sm" placeholder="أ.د. / د. / م.">
+                        </div>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-bold mb-1">تصفية بالدور المطلوب:</label>
-                        <select name="role" class="form-select" onchange="this.form.submit()">
-                            <option value="">-- جميع الأدوار --</option>
-                            {% for role_code, role_label in roles_choices %}
-                            <option value="{{ role_code }}" {% if role_filter == role_code %}selected{% endif %}>{{ role_label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4 d-flex align-items-end">
-                        <a href="{% url 'accounts:admin_users_dashboard' %}" class="btn btn-outline-secondary w-100">إعادة تعيين الفلاتر</a>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Users Table -->
-            <div class="table-responsive">
-                <table class="table table-hover align-middle border">
-                    <thead class="table-dark">
-                        <tr>
-                            <th>المستخدم</th>
-                            <th>البريد والهاتف</th>
-                            <th>الدور المطلوب</th>
-                            <th>المؤسسة المرتبطة</th>
-                            <th>تاريخ التسجيل</th>
-                            <th>الحالة</th>
-                            <th>الإجراء الإداري</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for u in users_list %}
-                        <tr>
-                            <td>
-                                <div class="fw-bold text-dark">{{ u.get_full_name|default:u.username }}</div>
-                                <small class="text-muted">@{{ u.username }}</small>
-                            </td>
-                            <td>
-                                <div><i class="fa-solid fa-envelope me-1 text-muted"></i> {{ u.email }}</div>
-                                <small class="text-muted"><i class="fa-solid fa-phone me-1"></i> {{ u.phone|default:'-' }}</small>
-                            </td>
-                            <td>
-                                <span class="badge bg-secondary">{{ u.role_requested|default:u.get_role_display }}</span>
-                                {% if u.role_request_notes %}
-                                <div class="small text-muted mt-1" style="max-width: 200px;">{{ u.role_request_notes|truncatewords:6 }}</div>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if u.institution %}
-                                <span class="fw-bold text-primary"><i class="fa-solid fa-building-columns me-1"></i> {{ u.institution.name }}</span>
-                                {% else %}
-                                <span class="text-muted">-</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <small class="text-muted">{{ u.date_joined|date:"Y-m-d H:i" }}</small>
-                            </td>
-                            <td>
-                                {% if u.approval_status == 'APPROVED' %}
-                                <span class="badge bg-success">معتمد ومفعّل</span>
-                                {% elif u.approval_status == 'PENDING_APPROVAL' %}
-                                <span class="badge bg-warning text-dark">بانتظار الاعتماد</span>
-                                {% else %}
-                                <span class="badge bg-danger">مرفوض</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <div class="btn-group" role="group">
-                                    {% if u.approval_status == 'PENDING_APPROVAL' %}
-                                    <!-- Approve Button / Modal trigger -->
-                                    <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#approveModal{{ u.id }}">
-                                        <i class="fa-solid fa-check me-1"></i> اعتماد
-                                    </button>
-                                    <!-- Reject Button / Modal trigger -->
-                                    <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ u.id }}">
-                                        <i class="fa-solid fa-xmark me-1"></i> رفض
-                                    </button>
-                                    {% endif %}
-
-                                    {% if can_change_role %}
-                                    <!-- Change Role Button / Modal Trigger (Exclusively for Council Board Member & Admin) -->
-                                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#changeRoleModal{{ u.id }}" title="تعديل الدور والصلاحية">
-                                        <i class="fa-solid fa-user-pen me-1"></i> تعديل الدور
-                                    </button>
-                                    {% endif %}
-                                </div>
-
-                                {% if can_change_role %}
-                                <!-- Change Role Modal -->
-                                <div class="modal fade" id="changeRoleModal{{ u.id }}" tabindex="-1">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content">
-                                            <form method="POST" action="{% url 'accounts:change_user_role' u.id %}">
-                                                {% csrf_token %}
-                                                <div class="modal-header bg-primary text-white">
-                                                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-pen me-2"></i> تعديل دور المستخدم: {{ u.username }}</h5>
-                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                </div>
-                                                <div class="modal-body text-start">
-                                                    <div class="alert alert-info small">
-                                                        هذه الخاصية السيادية مخصصة حصراً لأعضاء مجلس الإدارة ومدير النظام العام.
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label text-muted small fw-bold">الدور الحالي:</label>
-                                                        <div class="fw-bold text-dark fs-6">{{ u.get_role_display }}</div>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">الدور الجديد المطلوب تعيينه: <span class="text-danger">*</span></label>
-                                                        <select name="new_role" class="form-select" required>
-                                                            {% for r_code, r_lbl in roles_choices %}
-                                                            <option value="{{ r_code }}" {% if u.role == r_code %}selected{% endif %}>{{ r_lbl }}</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">المؤسسة التعليمية المرتبطة (لممثلي الجامعات):</label>
-                                                        <select name="institution_id" class="form-select">
-                                                            <option value="">-- بدون مؤسسة / موظف مجلس / محكم --</option>
-                                                            {% for inst in institutions %}
-                                                            <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">سبب ومبررات تعديل الدور:</label>
-                                                        <textarea name="change_reason" class="form-control" rows="2" placeholder="قرار مجلس، تكليف رسمي..."></textarea>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
-                                                    <button type="submit" class="btn btn-primary fw-bold" onclick="return confirm('تأكيد: هل أنت متأكد من تغيير صلاحية ودور هذا المستخدم في المنظومة؟');">حفظ وتغيير الدور</button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-
-                                <!-- Approve Modal -->
-                                <div class="modal fade" id="approveModal{{ u.id }}" tabindex="-1">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content">
-                                            <form method="POST" action="{% url 'accounts:admin_approve_user' u.id %}">
-                                                {% csrf_token %}
-                                                <div class="modal-header bg-success text-white">
-                                                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-check me-2"></i> تأكيد اعتماد حساب: {{ u.username }}</h5>
-                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                </div>
-                                                <div class="modal-body text-start">
-                                                    <p>أنت على وشك اعتماد وتفعيل حساب <strong>{{ u.get_full_name|default:u.username }}</strong> ومنحه الصلاحيات في النظام.</p>
-                                                    
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">الدور الممنوح للمستخدم:</label>
-                                                        <select name="assigned_role" class="form-select">
-                                                            {% for r_code, r_lbl in roles_choices %}
-                                                            <option value="{{ r_code }}" {% if u.role_requested == r_code or u.role == r_code %}selected{% endif %}>{{ r_lbl }}</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">ربط بالمؤسسة التعليمية (لممثلي الجامعات):</label>
-                                                        <select name="institution_id" class="form-select">
-                                                            <option value="">-- بدون مؤسسة / موظف مجلس --</option>
-                                                            {% for inst in institutions %}
-                                                            <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
-                                                    <button type="submit" class="btn btn-success fw-bold">تأكيد الاعتماد والتفعيل</button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Reject Modal -->
-                                <div class="modal fade" id="rejectModal{{ u.id }}" tabindex="-1">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content">
-                                            <form method="POST" action="{% url 'accounts:admin_reject_user' u.id %}">
-                                                {% csrf_token %}
-                                                <div class="modal-header bg-danger text-white">
-                                                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-ban me-2"></i> رفض طلب الحساب: {{ u.username }}</h5>
-                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                </div>
-                                                <div class="modal-body text-start">
-                                                    <div class="alert alert-warning small">
-                                                        يجب توضيح سبب الرفض؛ سيتم حفظ السبب في سجل التدقيق وإرسال إشعار رسمي للمستخدم.
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold text-danger">سبب الرفض الإداري (إلزامي):</label>
-                                                        <textarea name="rejection_reason" class="form-control" rows="3" placeholder="اكتب سبب الرفض هنا..." required></textarea>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
-                                                    <button type="submit" class="btn btn-danger fw-bold">تأكيد الرفض</button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
-
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">لا يوجد مستخدمون مطابقون لمعايير البحث الحالية.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">إنشاء وتفعيل الحساب</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}

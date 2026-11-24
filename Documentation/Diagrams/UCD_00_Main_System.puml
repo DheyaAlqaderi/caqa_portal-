@@ -1,0 +1,47 @@
+@startuml
+title CAQA Portal - Main System Use Case Diagram
+left to right direction
+skinparam packageStyle rectangle
+skinparam roundcorner 10
+
+actor "System Administrator" as Admin
+actor "Council Secretary" as Sec
+actor "Council Board Member" as Board
+actor "Institution Quality Officer" as Inst
+actor "External Reviewer" as Reviewer
+actor "Finance Officer" as Fin
+
+rectangle "CAQA Accreditation & Quality Assurance System" {
+  usecase "Manage Users & Permissions" as UC_User
+  usecase "System Health & Diagnostics" as UC_Health
+  usecase "Register Institution & Programs" as UC_Inst
+  usecase "Submit Accreditation Application" as UC_App
+  usecase "Upload Self-Study & Evidences" as UC_SSR
+  usecase "Conduct Desk Review Evaluation" as UC_Desk
+  usecase "Form Review Team & Check COI" as UC_Team
+  usecase "Conduct Field Site Visit" as UC_Visit
+  usecase "Submit External Evaluation Report" as UC_ExtRep
+  usecase "File Grievance / Appeal" as UC_Appeal
+  usecase "Council Deliberation & Voting" as UC_Vote
+  usecase "Issue Accreditation Decision & Certificate" as UC_Cert
+  usecase "Continuous Improvement Plan (CIP)" as UC_CIP
+  usecase "Annual Surveillance Audits" as UC_Surv
+  usecase "Process Fees & Invoices" as UC_Fee
+}
+
+Admin --> UC_User
+Admin --> UC_Health
+Inst --> UC_Inst
+Inst --> UC_App
+Inst --> UC_SSR
+Inst --> UC_Appeal
+Inst --> UC_CIP
+Sec --> UC_Desk
+Sec --> UC_Team
+Sec --> UC_Cert
+Reviewer --> UC_Visit
+Reviewer --> UC_ExtRep
+Board --> UC_Vote
+Fin --> UC_Fee
+Sec --> UC_Surv
+@enduml

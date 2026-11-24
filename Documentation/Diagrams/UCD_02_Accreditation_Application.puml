@@ -1,0 +1,14 @@
+@startuml
+title Sub-Use Case: Accreditation Application & Desk Review
+left to right direction
+actor "Institution Officer"
+actor "Council Secretariat"
+usecase "Initiate Institutional/Program App"
+usecase "Compile Self-Study Report (SSR)"
+usecase "Upload & Tag Evidence Documents"
+usecase "Conduct Technical Desk Review"
+usecase "Issue Deficiency Notice & Rectify"
+usecase "Calculate Compliance Indices"
+usecase "Validate File Signatures & Storage"
+usecase "Advance Stage to Reviewer Team"
+@enduml

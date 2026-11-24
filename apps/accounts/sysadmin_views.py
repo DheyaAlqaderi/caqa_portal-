@@ -373,6 +373,9 @@ def sysadmin_dashboard_view(request):
             action__in=['LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT']
         ).select_related('user').order_by('-created_at')[:8],
         'recent_admin_actions': audit_qs[:12],
+        'recent_system_errors': AuditLog.objects.filter(
+            Q(action__icontains='ERROR') | Q(action__icontains='FAILED') | Q(action__icontains='REJECTED')
+        ).select_related('user').order_by('-created_at')[:8],
         'recent_security_alerts': PermissionAuditRecord.objects.filter(
             action_type=PermissionAuditRecord.ActionType.SECURITY_GATE_BLOCKED
         ).select_related('actor', 'target_user').order_by('-timestamp')[:6],
@@ -1543,3 +1546,127 @@ def sysadmin_backups_view(request):
     return render(request, 'accounts/sysadmin_backups.html', {
         'backups': backups,
     })
+
+
+# ==============================================================================
+# 12. DEDICATED AUDIT LOGS MODULE
+# ==============================================================================
+
+@login_required
+def sysadmin_audit_logs_view(request):
+    """
+    Centralized, immutable audit logs search and exploration module.
+    Displays actor, action, target object, details, IP address, and date/time.
+    Allows searching and filtering across all system activities.
+    """
+    if not require_sysadmin_access(request, 'can_view_technical_audit'):
+        return HttpResponseForbidden("غير مصرح لك باستعراض سجلات التدقيق الأمني.")
+
+    q = request.GET.get('q', '').strip()
+    actor_filter = request.GET.get('actor', '').strip()
+    action_filter = request.GET.get('action', '').strip()
+    model_filter = request.GET.get('target_model', '').strip()
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    ip_filter = request.GET.get('ip', '').strip()
+
+    qs = AuditLog.objects.select_related('user').all().order_by('-created_at')
+
+    if q:
+        qs = qs.filter(
+            Q(details__icontains=q) |
+            Q(action__icontains=q) |
+            Q(target_model__icontains=q) |
+            Q(target_id__icontains=q) |
+            Q(user__username__icontains=q)
+        )
+    if actor_filter:
+        qs = qs.filter(user__username__icontains=actor_filter)
+    if action_filter:
+        qs = qs.filter(action__icontains=action_filter)
+    if model_filter:
+        qs = qs.filter(target_model__icontains=model_filter)
+    if date_from:
+        qs = qs.filter(created_at__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(created_at__date__lte=date_to)
+    if ip_filter:
+        qs = qs.filter(ip_address__icontains=ip_filter)
+
+    paginator = Paginator(qs, 35)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    distinct_actions = AuditLog.objects.values_list('action', flat=True).distinct()[:35]
+    distinct_models = AuditLog.objects.exclude(target_model='').values_list('target_model', flat=True).distinct()[:25]
+
+    return render(request, 'accounts/sysadmin_audit_logs.html', {
+        'page_obj': page_obj,
+        'total_logs_count': qs.count(),
+        'distinct_actions': distinct_actions,
+        'distinct_models': distinct_models,
+        'filters': {
+            'q': q,
+            'actor': actor_filter,
+            'action': action_filter,
+            'target_model': model_filter,
+            'date_from': date_from,
+            'date_to': date_to,
+            'ip': ip_filter,
+        }
+    })
+
+
+# ==============================================================================
+# 13. DEDICATED SYSTEM HEALTH MODULE
+# ==============================================================================
+
+@login_required
+def sysadmin_system_health_view(request):
+    """
+    Dedicated System Health & Diagnostics Dashboard for System Administrator:
+    Real verification of Django core, database connection & latency, media storage,
+    static files, SMTP email, background tasks, notifications, backup status,
+    and migration execution status.
+    """
+    if not require_sysadmin_access(request, 'can_view_technical_audit'):
+        return HttpResponseForbidden("غير مصرح لك باستعراض صحة النظام.")
+
+    health = check_live_system_health()
+    storage = calculate_storage_metrics()
+
+    # Migration status verification
+    unapplied_count = 0
+    migration_detail = "كافة ترحيلات قاعدة البيانات مطبقة وسليمة"
+    try:
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        unapplied_count = len(plan)
+        if unapplied_count > 0:
+            migration_detail = f"يوجد ({unapplied_count}) ترحيلات غير مطبقة"
+    except Exception as e:
+        migration_detail = f"تعذر فحص الترحيلات: {e}"
+
+    migration_status = {
+        'ok': unapplied_count == 0,
+        'unapplied_count': unapplied_count,
+        'detail': migration_detail,
+    }
+
+    # Detect missing configurations
+    sys_cfg = SystemConfiguration.get_solo()
+    missing_configs = []
+    if not sys_cfg.contact_email:
+        missing_configs.append("البريد الإلكتروني الرسمي للتواصل غير محدد")
+    if sys_cfg.email_enabled and not sys_cfg.smtp_host:
+        missing_configs.append("خادم البريد SMTP غير مهيأ بالرغم من تفعيل خدمة البريد")
+    if not getattr(settings, 'SECRET_KEY', None):
+        missing_configs.append("مفتاح الأمان SECRET_KEY غير مهيأ")
+
+    return render(request, 'accounts/sysadmin_system_health.html', {
+        'health': health,
+        'storage': storage,
+        'migration_status': migration_status,
+        'missing_configs': missing_configs,
+    })
+

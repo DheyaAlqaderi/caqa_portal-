@@ -1,0 +1,14 @@
+@startuml
+title SD-08: Site Visit Scheduling & Facility Audits
+autonumber
+participant "Team Lead"
+participant "SiteVisitScheduler"
+participant "SiteVisitSchedule DB"
+participant "FacilityInspection DB"
+participant "Inst Officer"
+"Team Lead" -> "SiteVisitScheduler": 1. create_visit_itinerary(dates, slots)
+"Team Lead" -> "SiteVisitScheduler": 2. save_site_visit_schedule()
+"Team Lead" -> "SiteVisitScheduler": 3. send_itinerary_to_institution()
+"Team Lead" -> "SiteVisitScheduler": 4. log_facility_audit(lab_id, status)
+"Team Lead" -> "SiteVisitScheduler": 5. itinerary_confirmed_and_locked()
+@enduml
