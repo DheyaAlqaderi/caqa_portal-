@@ -17,6 +17,7 @@ urlpatterns = [
     path('decisions/', include('apps.decisions.urls', namespace='decisions')),
     path('surveillance/', include('apps.surveillance.urls', namespace='surveillance')),
     path('operations/', include('apps.operations.urls', namespace='operations')),
+    path('grievances/', include('apps.grievances.urls', namespace='grievances')),
     path('api/v1/', include('apps.accreditation.api_urls', namespace='api_v1')),
 ]
 

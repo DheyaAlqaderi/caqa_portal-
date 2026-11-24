@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}تشكيل لجنة التظلمات — {{ grievance.grievance_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'grievances:detail' grievance.pk %}">{{ grievance.grievance_number }}</a></li>
+      <li class="breadcrumb-item active">تشكيل اللجنة المستقلة</li>
+    </ol>
+  </nav>
+
+  {% for msg in messages %}
+  <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+    {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#0d6efd,#4dabf7);">
+          <h5 class="mb-0 fw-bold text-white"><i class="fa-solid fa-users me-2"></i>أمر تشكيل لجنة التظلمات المستقلة</h5>
+        </div>
+        <div class="card-body p-4">
+
+          <div class="alert alert-info small">
+            <i class="fa-solid fa-shield-halved me-1"></i>
+            <strong>ضمانة الاستقلال:</strong> تعرض القائمة فقط الأعضاء المؤهلين. يُستبعد تلقائياً كل من شارك في فريق التقييم الأصلي،
+            أو في زيارات الرقابة الميدانية على هذا القرار، أو من ينتمي إلى المؤسسة المتظلمة.
+          </div>
+
+          {% if grievance.status != 'FORMALLY_ACCEPTED' %}
+          <div class="alert alert-secondary mb-0">
+            لا يمكن تشكيل اللجنة في المرحلة الحالية ({{ grievance.get_status_display }}). يُشترط القبول الشكلي من الشؤون القانونية أولاً.
+          </div>
+          {% elif not eligible_members %}
+          <div class="alert alert-danger mb-0">
+            <i class="fa-solid fa-user-slash me-1"></i>
+            لا يوجد أعضاء مؤهلون حالياً (بدور «عضو لجنة تظلمات» أو «مراجع خارجي»). يرجى إضافة أعضاء من إدارة المستخدمين.
+          </div>
+          {% else %}
+          <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="table-responsive mb-4">
+              <table class="table align-middle mb-0">
+                <thead class="table-light small">
+                  <tr>
+                    <th class="text-center" style="width:90px;">رئيس اللجنة</th>
+                    <th class="text-center" style="width:90px;">عضو</th>
+                    <th>الاسم</th>
+                    <th>الدور في النظام</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for u in eligible_members %}
+                  <tr>
+                    <td class="text-center">
+                      <input class="form-check-input" type="radio" name="chairperson_id" value="{{ u.pk }}" id="chair_{{ u.pk }}" required>
+                    </td>
+                    <td class="text-center">
+                      <input class="form-check-input member-box" type="checkbox" name="member_ids" value="{{ u.pk }}" id="mem_{{ u.pk }}">
+                    </td>
+                    <td><label for="mem_{{ u.pk }}" class="fw-semibold mb-0">{{ u.get_full_name|default:u.username }}</label>
+                      <div class="small text-muted">{{ u.username }}</div></td>
+                    <td class="small">{{ u.get_role_display }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <p class="small text-muted">
+              يُضاف رئيس اللجنة عضواً تلقائياً. بعد التشكيل يجب على كل عضو توقيع إقرار عدم تعارض المصالح قبل الاطلاع على ملف القضية.
+            </p>
+            <button type="submit" class="btn btn-primary fw-bold px-4">
+              <i class="fa-solid fa-file-signature me-2"></i>إصدار أمر التشكيل وإشعار الأعضاء
+            </button>
+            <a href="{% url 'grievances:detail' grievance.pk %}" class="btn btn-outline-secondary ms-2">إلغاء</a>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      {% include "grievances/partials/grievance_summary.html" %}
+      {% if grievance.legal_review %}
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header border-0 py-3 px-3" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold"><i class="fa-solid fa-gavel me-2 text-warning"></i>نتيجة الفحص القانوني</h6>
+        </div>
+        <div class="card-body p-3 small">
+          <div class="fw-bold text-success mb-2">{{ grievance.legal_review.get_admissibility_recommendation_display }}</div>
+          <div style="white-space:pre-line;">{{ grievance.legal_review.legal_notes|default:"—" }}</div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

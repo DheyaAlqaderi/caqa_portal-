@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}تقديم عريضة تظلم — {{ decision.decree_number }}{% endblock %}
+
+{% block content %}
+<div class="container py-4" dir="rtl">
+
+  <!-- Breadcrumb -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item active">تقديم عريضة طعن جديدة</li>
+    </ol>
+  </nav>
+
+  <div class="row g-4">
+    <!-- Left: Form -->
+    <div class="col-lg-8">
+      <div class="card-custom border-0 shadow-sm rounded-3">
+        <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#0b6848,#1aaa7a);">
+          <h5 class="text-white mb-0 fw-bold">
+            <i class="fa-solid fa-file-pen me-2"></i>
+            استمارة عريضة التظلم والطعن الرسمي في قرار الاعتماد
+          </h5>
+        </div>
+        <div class="card-body p-4">
+
+          {% if messages %}
+          {% for msg in messages %}
+          <div class="alert alert-{{ msg.tags }} alert-dismissible fade show mb-3" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+          {% endfor %}
+          {% endif %}
+
+          <!-- Deadline Warning -->
+          {% if not deadline_data.within_deadline %}
+          <div class="alert alert-danger d-flex align-items-center mb-4" role="alert">
+            <i class="fa-solid fa-triangle-exclamation fs-4 me-3"></i>
+            <div>
+              <strong>تنبيه: تجاوز الميعاد القانوني!</strong><br>
+              انقضى الأجل القانوني المحدد بـ 30 يوماً منذ إعلان القرار.
+              يمكن تقديم العريضة مع العلم بأنها قد تُرفض شكلاً لفوات الميعاد.
+              <strong>الأيام المنقضية: {{ deadline_data.days_elapsed }} يوم</strong>
+            </div>
+          </div>
+          {% endif %}
+
+          <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            <!-- Ground Category -->
+            <div class="mb-4">
+              <label class="form-label fw-semibold">
+                <i class="fa-solid fa-layer-group me-1 text-warning"></i>
+                التصنيف القانوني لأوجه الطعن <span class="text-danger">*</span>
+              </label>
+              <select name="ground_category" class="form-select" required>
+                <option value="">— اختر تصنيف الطعن —</option>
+                {% for val, label in ground_choices %}
+                  <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">اختر التصنيف الأنسب لأسباب الطعن الموضوعية.</div>
+            </div>
+
+            <!-- Petition Summary -->
+            <div class="mb-4">
+              <label class="form-label fw-semibold">
+                <i class="fa-solid fa-align-right me-1 text-primary"></i>
+                ملخص أسباب ومسوغات العريضة <span class="text-danger">*</span>
+              </label>
+              <textarea name="petition_summary" rows="6" class="form-control"
+                        placeholder="أدرج هنا موجزاً وافياً لأوجه الطعن والأدلة الداعمة والإجراءات المخالفة المدّعاة..." required></textarea>
+            </div>
+
+            <!-- Documents -->
+            <div class="row g-3 mb-4">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">
+                  <i class="fa-solid fa-file-pdf me-1 text-danger"></i>
+                  وثيقة عريضة الطعن الموقعة (PDF) <span class="text-danger">*</span>
+                </label>
+                <input type="file" name="petition_document" class="form-control" accept=".pdf" required>
+                <div class="form-text">الموقعة من رئيس الجامعة أو المفوض القانوني.</div>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">
+                  <i class="fa-solid fa-receipt me-1 text-success"></i>
+                  إشعار / سند سداد الرسوم القانونية <span class="text-danger">*</span>
+                </label>
+                <input type="file" name="fee_receipt_document" class="form-control" accept=".pdf,.jpg,.png" required>
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-semibold">
+                  <i class="fa-solid fa-file-zipper me-1 text-info"></i>
+                  ملف الشواهد والمستندات الداعمة الإضافي (ZIP/PDF) — اختياري
+                </label>
+                <input type="file" name="supporting_evidence_zip" class="form-control" accept=".zip,.pdf">
+              </div>
+            </div>
+
+            <!-- Submit -->
+            <div class="d-flex gap-3 mt-4">
+              <button type="submit" class="btn btn-lg px-5 fw-bold"
+                      style="background:#0b6848;color:#fff;"
+                      onclick="return confirm('هل أنت متأكد من تقديم عريضة التظلم؟ لا يمكن التراجع بعد القيد الرسمي.')">
+                <i class="fa-solid fa-paper-plane me-2"></i>
+                قيد وتقديم العريضة رسمياً
+              </button>
+              <a href="{% url 'grievances:list' %}" class="btn btn-lg btn-outline-secondary px-4">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Decision Info + Countdown -->
+    <div class="col-lg-4">
+      <!-- Decision Card -->
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-3" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold text-dark">
+            <i class="fa-solid fa-stamp me-2 text-warning"></i>القرار المتظلم منه
+          </h6>
+        </div>
+        <div class="card-body p-3">
+          <dl class="mb-0">
+            <dt class="small text-muted">رقم القرار</dt>
+            <dd class="fw-bold">{{ decision.decree_number|default:"—" }}</dd>
+            <dt class="small text-muted">نوع القرار</dt>
+            <dd>{{ decision.get_decision_type_display|default:"—" }}</dd>
+            <dt class="small text-muted">تاريخ الإصدار</dt>
+            <dd>{{ decision.decision_date|date:"Y/m/d"|default:"—" }}</dd>
+            <dt class="small text-muted">المؤسسة / البرنامج</dt>
+            <dd>{{ decision.application.institution.name|default:"—" }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <!-- 30-Day Countdown -->
+      <div class="card-custom border-0 shadow-sm rounded-3">
+        <div class="card-header border-0 py-3 px-3"
+             style="background:{% if deadline_data.within_deadline %}#d1fae5{% else %}#fee2e2{% endif %};">
+          <h6 class="mb-0 fw-bold" style="color:{% if deadline_data.within_deadline %}#065f46{% else %}#991b1b{% endif %};">
+            <i class="fa-solid fa-hourglass-half me-2"></i>عداد الميعاد القانوني
+          </h6>
+        </div>
+        <div class="card-body p-3 text-center">
+          <div id="deadline-countdown" class="display-4 fw-bold
+               {% if deadline_data.within_deadline %}text-success{% else %}text-danger{% endif %}">
+            {{ deadline_data.days_remaining|default:"0" }}
+          </div>
+          <div class="text-muted">يوم متبقٍ من الأجل القانوني (30 يوماً)</div>
+          <div class="progress mt-3" style="height:8px;">
+            <div class="progress-bar {% if deadline_data.within_deadline %}bg-success{% else %}bg-danger{% endif %}"
+                 style="width:{{ deadline_data.days_elapsed_pct|default:100 }}%"></div>
+          </div>
+          <p class="small mt-2 text-muted mb-0">
+            انقضى {{ deadline_data.days_elapsed|default:30 }} يوم من أصل 30 يوماً
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}سجل التظلمات والطعون الرسمية{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <!-- Page Header -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h3 class="fw-bold mb-0" style="color:#0b6848;">
+        <i class="fa-solid fa-scale-unbalanced me-2 text-danger"></i>
+        سجل التظلمات والطعون الأكاديمية الرسمية
+      </h3>
+      <p class="text-muted mb-0 small">إدارة ومتابعة جميع عرائض الطعن في قرارات الاعتماد وفق اللوائح الإجرائية</p>
+    </div>
+  </div>
+
+  <!-- Stats Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#0b6848,#1aaa7a);">
+        <div class="fs-2 fw-bold text-white">{{ stats.total }}</div>
+        <div class="text-white-50 small">إجمالي التظلمات</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#0d6efd,#4dabf7);">
+        <div class="fs-2 fw-bold text-white">{{ stats.submitted }}</div>
+        <div class="text-white-50 small">مقدمة بانتظار الفحص</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#fd7e14,#ffc107);">
+        <div class="fs-2 fw-bold text-white">{{ stats.under_legal }}</div>
+        <div class="text-white-50 small">قيد الفحص القانوني</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#6610f2,#c77dff);">
+        <div class="fs-2 fw-bold text-white">{{ stats.committee }}</div>
+        <div class="text-white-50 small">لدى اللجنة المستقلة</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#ffc107,#f8961e);">
+        <div class="fs-2 fw-bold text-dark">{{ stats.referred_council }}</div>
+        <div class="text-dark-50 small">محال للمجلس</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card-custom text-center p-3 rounded-3 shadow-sm border-0" style="background:linear-gradient(135deg,#495057,#adb5bd);">
+        <div class="fs-2 fw-bold text-white">{{ stats.finalized }}</div>
+        <div class="text-white-50 small">مُغلقة نهائياً</div>
+      </div>
+    </div>
+  </div>
+
+  {% if role == 'UNIVERSITY_PRESIDENT' %}
+  <!-- Appealable Decisions (University President) -->
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-bold py-3" style="color:#0b6848;">
+      <i class="fa-solid fa-file-circle-plus me-2 text-danger"></i>
+      تقديم تظلم جديد — قرارات الاعتماد الصادرة بحق مؤسستكم
+    </div>
+    <div class="card-body p-0">
+      {% if appealable_decisions %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light small">
+            <tr>
+              <th>رقم القرار</th>
+              <th>نوع القرار</th>
+              <th>تاريخ الصدور</th>
+              <th>الميعاد القانوني (30 يوماً)</th>
+              <th class="text-center">الإجراء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in appealable_decisions %}
+            <tr>
+              <td class="fw-bold small">{{ item.decision.decree_number }}</td>
+              <td class="small">{{ item.decision.get_decision_type_display }}</td>
+              <td class="small">{{ item.decision.decision_date|date:"Y/m/d" }}</td>
+              <td class="small">
+                {% if item.deadline.within_deadline %}
+                <span class="badge bg-success">متبقٍ {{ item.deadline.days_remaining }} يوم</span>
+                {% else %}
+                <span class="badge bg-danger">انقضى الميعاد ({{ item.deadline.days_elapsed }} يوم)</span>
+                {% endif %}
+              </td>
+              <td class="text-center">
+                {% if item.already_appealed %}
+                <span class="badge bg-secondary">تم التظلم مسبقاً</span>
+                {% else %}
+                <a href="{% url 'grievances:submit' item.decision.pk %}"
+                   class="btn btn-sm {% if item.deadline.within_deadline %}btn-danger{% else %}btn-outline-danger{% endif %}">
+                  <i class="fa-solid fa-gavel me-1"></i> تقديم تظلم
+                </a>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted text-center py-4 mb-0">لا توجد قرارات اعتماد صادرة بحق مؤسستكم حتى الآن.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Filter Bar -->
+  <div class="card-custom border-0 shadow-sm rounded-3 p-3 mb-3">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4">
+        <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="بحث برقم التظلم أو اسم المؤسسة...">
+      </div>
+      <div class="col-md-4">
+        <select name="status" class="form-select">
+          <option value="">— جميع المراحل —</option>
+          {% for val, label in status_choices %}
+            <option value="{{ val }}" {% if active_status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-sm w-100" style="background:#0b6848;color:#fff;" type="submit">
+          <i class="fa-solid fa-filter me-1"></i>تصفية
+        </button>
+      </div>
+      <div class="col-md-2">
+        <a href="{% url 'grievances:list' %}" class="btn btn-sm btn-outline-secondary w-100">إعادة تعيين</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Table -->
+  <div class="card-custom border-0 shadow-sm rounded-3 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" style="font-size:0.875rem;">
+        <thead style="background:#0b6848;color:#fff;">
+          <tr>
+            <th class="py-3 px-3">الرقم المرجعي</th>
+            <th class="py-3">المؤسسة المتظلمة</th>
+            <th class="py-3">تصنيف الطعن</th>
+            <th class="py-3 text-center">المرحلة الإجرائية</th>
+            <th class="py-3 text-center">الميعاد القانوني</th>
+            <th class="py-3 text-center">تاريخ التقديم</th>
+            <th class="py-3 text-center">الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for grv in grievances %}
+          <tr class="{% if grv.is_closed %}table-secondary{% endif %}">
+            <td class="px-3 fw-bold" style="color:#0b6848;">
+              <a href="{% url 'grievances:detail' grv.pk %}" class="text-decoration-none" style="color:#0b6848;">
+                {{ grv.grievance_number }}
+              </a>
+            </td>
+            <td>{{ grv.institution.name|truncatechars:35 }}</td>
+            <td>
+              <span class="badge bg-secondary-subtle text-secondary small">{{ grv.get_ground_category_display|truncatechars:30 }}</span>
+            </td>
+            <td class="text-center">
+              {% include "grievances/partials/status_badge.html" with status=grv.status label=grv.get_status_display %}
+            </td>
+            <td class="text-center">
+              {% if grv.is_within_statutory_deadline %}
+                <span class="badge bg-success-subtle text-success"><i class="fa-solid fa-clock me-1"></i>ضمن الميعاد</span>
+              {% else %}
+                <span class="badge bg-danger-subtle text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>تجاوز الميعاد</span>
+              {% endif %}
+            </td>
+            <td class="text-center text-muted small">{{ grv.submission_date|date:"Y/m/d" }}</td>
+            <td class="text-center">
+              <div class="d-flex gap-1 justify-content-center flex-wrap">
+                <a href="{% url 'grievances:detail' grv.pk %}" class="btn btn-sm btn-outline-secondary" title="عرض التفاصيل">
+                  <i class="fa-solid fa-eye"></i>
+                </a>
+                {% if is_legal and grv.status == 'SUBMITTED' or grv.status == 'UNDER_LEGAL_REVIEW' %}
+                <a href="{% url 'grievances:legal_review' grv.pk %}" class="btn btn-sm btn-outline-warning" title="الفحص القانوني">
+                  <i class="fa-solid fa-gavel"></i>
+                </a>
+                {% endif %}
+                {% if is_chairman and grv.status == 'FORMALLY_ACCEPTED' %}
+                <a href="{% url 'grievances:form_committee' grv.pk %}" class="btn btn-sm btn-outline-primary" title="تشكيل اللجنة">
+                  <i class="fa-solid fa-users"></i>
+                </a>
+                {% endif %}
+                {% if role == 'GRIEVANCE_COMMITTEE_MEMBER' and grv.status in 'COMMITTEE_ASSIGNED,UNDER_COMMITTEE_INVESTIGATION' %}
+                <a href="{% url 'grievances:coi_declaration' grv.pk %}" class="btn btn-sm btn-outline-info" title="إقرار عدم التعارض">
+                  <i class="fa-solid fa-file-signature"></i>
+                </a>
+                {% endif %}
+                {% if is_board and grv.status == 'REFERRED_TO_COUNCIL' %}
+                <a href="{% url 'grievances:council_vote' grv.pk %}" class="btn btn-sm btn-outline-danger" title="التصويت والقرار">
+                  <i class="fa-solid fa-vote-yea"></i>
+                </a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center py-5 text-muted">
+              <i class="fa-solid fa-inbox fs-1 d-block mb-2 opacity-25"></i>
+              لا توجد تظلمات مسجلة حالياً
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

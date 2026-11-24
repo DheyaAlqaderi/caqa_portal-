@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}التفاصيل — {{ grievance.grievance_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <!-- Breadcrumb -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item active">{{ grievance.grievance_number }}</li>
+    </ol>
+  </nav>
+
+  {% if messages %}
+  {% for msg in messages %}
+  <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+    {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <div class="row g-4">
+
+    <!-- Main Info -->
+    <div class="col-lg-8">
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header py-3 px-4 d-flex align-items-center justify-content-between border-0"
+             style="background:linear-gradient(135deg,#0b6848,#1aaa7a);">
+          <h5 class="text-white fw-bold mb-0">
+            <i class="fa-solid fa-scale-unbalanced me-2"></i>
+            {{ grievance.grievance_number }}
+          </h5>
+          {% include "grievances/partials/status_badge.html" with status=grievance.status label=grievance.get_status_display %}
+        </div>
+        <div class="card-body p-4">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="small text-muted">المؤسسة المتظلمة</label>
+              <p class="fw-bold mb-1">{{ grievance.institution.name }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">مقدم العريضة</label>
+              <p class="fw-bold mb-1">{{ grievance.submitted_by.get_full_name }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">تصنيف الطعن</label>
+              <p class="mb-1">{{ grievance.get_ground_category_display }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">تاريخ التقديم</label>
+              <p class="mb-1">{{ grievance.submission_date|date:"Y/m/d H:i" }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">الميعاد القانوني</label>
+              <p class="mb-1">
+                {% if grievance.is_within_statutory_deadline %}
+                  <span class="badge bg-success">ضمن الميعاد ({{ grievance.days_elapsed_at_submission }} يوم)</span>
+                {% else %}
+                  <span class="badge bg-danger">تجاوز الميعاد ({{ grievance.days_elapsed_at_submission }} يوم)</span>
+                {% endif %}
+              </p>
+            </div>
+            <div class="col-12">
+              <label class="small text-muted">ملخص أسباب التظلم</label>
+              <p class="mb-0">{{ grievance.petition_summary }}</p>
+            </div>
+          </div>
+
+          <!-- Documents -->
+          <hr class="my-3">
+          <h6 class="fw-bold mb-3"><i class="fa-solid fa-paperclip me-2 text-muted"></i>الوثائق المرفقة</h6>
+          <div class="d-flex gap-3 flex-wrap">
+            {% if grievance.petition_document %}
+            <a href="{{ grievance.petition_document.url }}" target="_blank" class="btn btn-sm btn-outline-danger">
+              <i class="fa-solid fa-file-pdf me-1"></i>وثيقة العريضة
+            </a>
+            {% endif %}
+            {% if grievance.fee_receipt_document %}
+            <a href="{{ grievance.fee_receipt_document.url }}" target="_blank" class="btn btn-sm btn-outline-success">
+              <i class="fa-solid fa-receipt me-1"></i>سند السداد
+            </a>
+            {% endif %}
+            {% if grievance.supporting_evidence_zip %}
+            <a href="{{ grievance.supporting_evidence_zip.url }}" target="_blank" class="btn btn-sm btn-outline-info">
+              <i class="fa-solid fa-file-zipper me-1"></i>الشواهد الداعمة
+            </a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Legal Review -->
+      {% if legal_review %}
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header py-3 px-4 border-0" style="background:#fff3cd;">
+          <h6 class="mb-0 fw-bold text-warning-emphasis">
+            <i class="fa-solid fa-gavel me-2"></i>نتيجة الفحص القانوني الشكلي
+          </h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="small text-muted">التوصية</label>
+              <p class="fw-bold mb-0">
+                {% if legal_review.recommendation == 'ACCEPT_FORMALLY' %}
+                  <span class="badge bg-success">مقبول شكلاً</span>
+                {% else %}
+                  <span class="badge bg-danger">مرفوض شكلاً</span>
+                {% endif %}
+              </p>
+            </div>
+            <div class="col-md-4">
+              <label class="small text-muted">الصفة القانونية</label>
+              <p class="mb-0">{% if legal_review.standing_verified %}<span class="text-success">✓ محققة</span>{% else %}<span class="text-danger">✗ غير محققة</span>{% endif %}</p>
+            </div>
+            <div class="col-md-4">
+              <label class="small text-muted">الميعاد القانوني</label>
+              <p class="mb-0">{% if legal_review.deadline_verified %}<span class="text-success">✓ مستوفى</span>{% else %}<span class="text-danger">✗ فائت</span>{% endif %}</p>
+            </div>
+            <div class="col-12">
+              <label class="small text-muted">ملاحظات المراجع القانوني</label>
+              <p class="mb-0">{{ legal_review.legal_notes|default:"—" }}</p>
+            </div>
+            <div class="col-12">
+              <label class="small text-muted">المراجع القانوني / التاريخ</label>
+              <p class="mb-0 small text-muted">{{ legal_review.reviewed_by.get_full_name }} — {{ legal_review.reviewed_at|date:"Y/m/d H:i" }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Committee -->
+      {% if committee %}
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header py-3 px-4 border-0" style="background:#ede9fe;">
+          <h6 class="mb-0 fw-bold" style="color:#5b21b6;">
+            <i class="fa-solid fa-users me-2"></i>لجنة التظلمات المستقلة
+          </h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="mb-3">
+            <label class="small text-muted">رئيس اللجنة</label>
+            <p class="fw-bold mb-0">{{ committee.chairperson.get_full_name }}</p>
+          </div>
+          <div class="mb-3">
+            <label class="small text-muted">إقرارات عدم التعارض (COI)</label>
+            <div>
+              {% if committee.all_coi_cleared %}
+                <span class="badge bg-success"><i class="fa-solid fa-shield-halved me-1"></i>جميع الأعضاء وقّعوا</span>
+              {% else %}
+                <span class="badge bg-warning text-dark"><i class="fa-solid fa-clock me-1"></i>بانتظار توقيعات ناقصة</span>
+              {% endif %}
+            </div>
+          </div>
+          <table class="table table-sm mt-2">
+            <thead><tr><th>العضو</th><th>الدور</th><th>COI</th></tr></thead>
+            <tbody>
+              {% for m in committee_members %}
+              <tr>
+                <td>{{ m.user.get_full_name }}</td>
+                <td><span class="badge bg-secondary">{{ m.get_role_display }}</span></td>
+                <td>
+                  {% if m.coi_declared %}
+                    <span class="badge bg-success">موقّع ✓</span>
+                  {% else %}
+                    <span class="badge bg-danger">لم يوقّع</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if committee.committee_recommendation %}
+          <hr>
+          <label class="small text-muted">توصية اللجنة</label>
+          <p class="fw-bold">{{ committee.get_committee_recommendation_display }}</p>
+          <label class="small text-muted">الرأي المسبب</label>
+          <p>{{ committee.reasoned_opinion }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Votes -->
+      {% if votes %}
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header py-3 px-4 border-0" style="background:#fef9c3;">
+          <h6 class="mb-0 fw-bold text-warning-emphasis">
+            <i class="fa-solid fa-poll me-2"></i>مداولات وتصويت مجلس الإدارة
+          </h6>
+        </div>
+        <div class="card-body p-4">
+          <table class="table table-sm">
+            <thead><tr><th>عضو المجلس</th><th>القرار</th><th>المبررات</th></tr></thead>
+            <tbody>
+              {% for v in votes %}
+              <tr>
+                <td>{{ v.voter.get_full_name }}</td>
+                <td>{{ v.get_vote_choice_display }}</td>
+                <td class="small text-muted">{{ v.justification|default:"—"|truncatechars:60 }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Final Ruling -->
+      {% if grievance.is_finalized and grievance.final_decree_number %}
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header py-3 px-4 border-0" style="background:{% if grievance.status == 'FINAL_UPHELD' %}#fee2e2{% else %}#d1fae5{% endif %};">
+          <h6 class="mb-0 fw-bold">
+            <i class="fa-solid fa-landmark me-2"></i>القرار النهائي للمجلس
+          </h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="small text-muted">رقم قرار المجلس</label>
+              <p class="fw-bold">{{ grievance.final_decree_number }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">تاريخ الفصل</label>
+              <p>{{ grievance.resolved_at|date:"Y/m/d"|default:"—" }}</p>
+            </div>
+            <div class="col-12">
+              <label class="small text-muted">حيثيات ومنطوق الحكم</label>
+              <p>{{ grievance.final_resolution_notes }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Right sidebar actions -->
+    <div class="col-lg-4">
+      <!-- Action Buttons -->
+      <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-3" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold">الإجراءات المتاحة</h6>
+        </div>
+        <div class="card-body p-3 d-flex flex-column gap-2">
+          {% if is_legal and grievance.status in 'SUBMITTED,UNDER_LEGAL_REVIEW' %}
+          <a href="{% url 'grievances:legal_review' grievance.pk %}" class="btn btn-warning fw-bold">
+            <i class="fa-solid fa-gavel me-2"></i>الفحص القانوني الشكلي
+          </a>
+          {% endif %}
+          {% if is_chairman and grievance.status == 'FORMALLY_ACCEPTED' %}
+          <a href="{% url 'grievances:form_committee' grievance.pk %}" class="btn btn-primary fw-bold">
+            <i class="fa-solid fa-users me-2"></i>تشكيل لجنة التظلمات
+          </a>
+          {% endif %}
+          {% if my_membership %}
+            {% if not my_membership.coi_signed %}
+            <a href="{% url 'grievances:coi_declaration' grievance.pk %}" class="btn btn-info fw-bold text-dark">
+              <i class="fa-solid fa-file-signature me-2"></i>توقيع إقرار عدم التعارض
+            </a>
+            {% else %}
+            <a href="{% url 'grievances:workspace' grievance.pk %}" class="btn fw-bold" style="background:#6610f2;color:#fff;">
+              <i class="fa-solid fa-briefcase me-2"></i>مساحة عمل اللجنة
+            </a>
+            {% endif %}
+          {% endif %}
+          {% if is_board and grievance.status == 'REFERRED_TO_COUNCIL' %}
+          <a href="{% url 'grievances:council_vote' grievance.pk %}" class="btn btn-danger fw-bold">
+            <i class="fa-solid fa-vote-yea me-2"></i>التصويت والقرار النهائي
+          </a>
+          {% endif %}
+          <a href="{% url 'grievances:list' %}" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i>العودة للسجل
+          </a>
+        </div>
+      </div>
+
+      <!-- Decision Info Card -->
+      <div class="card-custom border-0 shadow-sm rounded-3">
+        <div class="card-header border-0 py-3 px-3" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold">القرار المتظلم منه</h6>
+        </div>
+        <div class="card-body p-3">
+          <dl class="mb-0 small">
+            <dt class="text-muted">رقم القرار</dt>
+            <dd class="fw-bold">{{ grievance.decision.decree_number|default:"—" }}</dd>
+            <dt class="text-muted">نوع القرار</dt>
+            <dd>{{ grievance.decision.get_decision_type_display|default:"—" }}</dd>
+            <dt class="text-muted">تاريخ الإصدار</dt>
+            <dd>{{ grievance.decision.decision_date|date:"Y/m/d"|default:"—" }}</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

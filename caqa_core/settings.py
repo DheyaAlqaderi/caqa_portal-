@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'apps.decisions',
     'apps.surveillance',
     'apps.operations',
+    'apps.grievances',
 ]
 
 MIDDLEWARE = [

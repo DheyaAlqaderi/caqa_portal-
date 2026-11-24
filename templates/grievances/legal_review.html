@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}الفحص القانوني الشكلي — {{ grievance.grievance_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'grievances:detail' grievance.pk %}">{{ grievance.grievance_number }}</a></li>
+      <li class="breadcrumb-item active">الفحص القانوني الشكلي</li>
+    </ol>
+  </nav>
+
+  {% for msg in messages %}
+  <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+    {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#fd7e14,#ffc107);">
+          <h5 class="mb-0 fw-bold text-dark"><i class="fa-solid fa-gavel me-2"></i>مذكرة الفحص القانوني الشكلي (القبول شكلاً)</h5>
+        </div>
+        <div class="card-body p-4">
+
+          <div class="mb-4 p-3 rounded-3" style="background:#fff8e1;">
+            <div class="small text-muted mb-1 fw-semibold">ملخص أسباب العريضة كما قدمتها المؤسسة:</div>
+            <div style="white-space:pre-line;">{{ grievance.petition_summary }}</div>
+          </div>
+
+          {% if grievance.status == 'UNDER_LEGAL_REVIEW' %}
+          <form method="post" novalidate>
+            {% csrf_token %}
+            <h6 class="fw-bold mb-3">أولاً: شروط القبول الشكلي</h6>
+            <div class="list-group mb-4">
+              <label class="list-group-item d-flex gap-3 align-items-start">
+                <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" name="standing_verified" value="1"
+                       {% if existing_review.standing_verified %}checked{% endif %}>
+                <span><strong>الصفة القانونية</strong><br>
+                  <small class="text-muted">مقدم العريضة: {{ grievance.submitted_by.get_full_name|default:grievance.submitted_by.username }} — رئيس الجامعة أو الممثل القانوني المفوض.</small></span>
+              </label>
+              <label class="list-group-item d-flex gap-3 align-items-start">
+                <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" name="deadline_verified" value="1"
+                       {% if existing_review.deadline_verified %}checked{% elif grievance.is_within_statutory_deadline and not existing_review %}checked{% endif %}>
+                <span><strong>الميعاد القانوني (30 يوماً)</strong><br>
+                  <small class="{% if grievance.is_within_statutory_deadline %}text-success{% else %}text-danger{% endif %}">
+                    قُدّم التظلم بعد {{ grievance.days_elapsed_at_submission }} يوماً من صدور القرار —
+                    {% if grievance.is_within_statutory_deadline %}ضمن المهلة{% else %}خارج المهلة{% endif %}.
+                  </small></span>
+              </label>
+              <label class="list-group-item d-flex gap-3 align-items-start">
+                <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" name="documents_complete" value="1"
+                       {% if existing_review.documents_complete %}checked{% endif %}>
+                <span><strong>اكتمال الوثائق الإلزامية</strong><br>
+                  <small class="text-muted">العريضة الموقعة وسند سداد الرسوم (الروابط في الشريط الجانبي).</small></span>
+              </label>
+            </div>
+
+            <h6 class="fw-bold mb-3">ثانياً: التوصية القانونية <span class="text-danger">*</span></h6>
+            <div class="mb-4">
+              {% for value, label in recommendation_choices %}
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="recommendation" id="rec_{{ value }}" value="{{ value }}"
+                       {% if existing_review.admissibility_recommendation == value %}checked{% endif %} required>
+                <label class="form-check-label {% if value == 'ACCEPT_FORMALLY' %}text-success{% else %}text-danger{% endif %} fw-semibold" for="rec_{{ value }}">{{ label }}</label>
+              </div>
+              {% endfor %}
+            </div>
+
+            <div class="mb-4">
+              <label class="form-label fw-bold" for="legal_notes">ثالثاً: المذكرة التفسيرية والأسانيد القانونية</label>
+              <textarea name="legal_notes" id="legal_notes" rows="6" class="form-control"
+                        placeholder="اذكر الأسانيد القانونية والمواد اللائحية التي بُنيت عليها التوصية...">{{ existing_review.legal_notes|default:"" }}</textarea>
+            </div>
+
+            <div class="alert alert-warning small">
+              <i class="fa-solid fa-circle-info me-1"></i>
+              التوصية بالقبول تحيل التظلم إلى رئيس المجلس لتشكيل اللجنة المستقلة، والتوصية بالرفض تُغلق التظلم شكلاً نهائياً.
+            </div>
+            <button type="submit" class="btn btn-warning fw-bold px-4">
+              <i class="fa-solid fa-stamp me-2"></i>اعتماد المذكرة القانونية
+            </button>
+            <a href="{% url 'grievances:detail' grievance.pk %}" class="btn btn-outline-secondary ms-2">إلغاء</a>
+          </form>
+
+          {% elif existing_review %}
+          <div class="alert alert-info mb-3"><i class="fa-solid fa-lock me-2"></i>تم إتمام الفحص القانوني لهذا التظلم.</div>
+          <dl class="row small mb-0">
+            <dt class="col-sm-4 text-muted">الفاحص</dt><dd class="col-sm-8">{{ existing_review.reviewed_by.get_full_name|default:existing_review.reviewed_by.username }}</dd>
+            <dt class="col-sm-4 text-muted">الصفة القانونية</dt><dd class="col-sm-8">{{ existing_review.standing_verified|yesno:"✓ مستوفاة,✗ غير مستوفاة" }}</dd>
+            <dt class="col-sm-4 text-muted">الميعاد</dt><dd class="col-sm-8">{{ existing_review.deadline_verified|yesno:"✓ مستوفى,✗ غير مستوفى" }}</dd>
+            <dt class="col-sm-4 text-muted">اكتمال الوثائق</dt><dd class="col-sm-8">{{ existing_review.documents_complete|yesno:"✓ مكتملة,✗ ناقصة" }}</dd>
+            <dt class="col-sm-4 text-muted">التوصية</dt><dd class="col-sm-8 fw-bold">{{ existing_review.get_admissibility_recommendation_display }}</dd>
+            <dt class="col-sm-4 text-muted">المذكرة</dt><dd class="col-sm-8" style="white-space:pre-line;">{{ existing_review.legal_notes|default:"—" }}</dd>
+          </dl>
+          {% else %}
+          <div class="alert alert-secondary mb-0">لا يمكن إجراء الفحص القانوني في المرحلة الحالية للتظلم ({{ grievance.get_status_display }}).</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      {% include "grievances/partials/grievance_summary.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}تصويت المجلس — {{ grievance.grievance_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'grievances:detail' grievance.pk %}">{{ grievance.grievance_number }}</a></li>
+      <li class="breadcrumb-item active">مداولات وتصويت المجلس</li>
+    </ol>
+  </nav>
+
+  {% for msg in messages %}
+  <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+    {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+
+      {% if committee and committee.submitted_at %}
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:#f5f0ff;">
+          <h6 class="mb-0 fw-bold"><i class="fa-solid fa-file-lines me-2" style="color:#6610f2;"></i>توصية لجنة التظلمات المستقلة</h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="fw-bold mb-2" style="color:#6610f2;">{{ committee.get_committee_recommendation_display }}</div>
+          <div class="small" style="white-space:pre-line;">{{ committee.reasoned_opinion }}</div>
+          {% if committee.committee_report_document %}
+          <a href="{{ committee.committee_report_document.url }}" target="_blank" class="btn btn-sm btn-outline-secondary mt-3">
+            <i class="fa-solid fa-file-pdf me-1"></i>وثيقة تقرير اللجنة</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Tally -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4 d-flex justify-content-between align-items-center" style="background:linear-gradient(135deg,#dc3545,#f07c87);">
+          <h5 class="mb-0 fw-bold text-white"><i class="fa-solid fa-square-poll-vertical me-2"></i>نتائج الاقتراع</h5>
+          <span class="badge bg-light text-dark">{{ total_votes }} صوت</span>
+        </div>
+        <div class="card-body p-4">
+          {% for row in tally %}
+          <div class="mb-3">
+            <div class="d-flex justify-content-between small mb-1">
+              <span class="fw-semibold">{{ row.label }}</span>
+              <span>{{ row.count }} ({{ row.pct }}%)</span>
+            </div>
+            <div class="progress" style="height:10px;">
+              <div class="progress-bar {% if row.value == 'UPHOLD_ORIGINAL' %}bg-danger{% elif row.value == 'OVERTURN_GRANT' %}bg-success{% else %}bg-info{% endif %}"
+                   style="width:{{ row.pct }}%"></div>
+            </div>
+          </div>
+          {% endfor %}
+
+          {% if votes %}
+          <hr>
+          <ul class="list-unstyled small mb-0">
+            {% for v in votes %}
+            <li class="mb-2">
+              <strong>{{ v.voter.get_full_name|default:v.voter.username }}</strong>
+              <span class="text-muted">— {{ v.get_vote_choice_display }} ({{ v.voted_at|date:"Y/m/d H:i" }})</span>
+              {% if v.justification %}<div class="text-muted ps-3" style="white-space:pre-line;">{{ v.justification }}</div>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if grievance.is_closed %}
+      <div class="alert alert-success">
+        <h6 class="fw-bold mb-2"><i class="fa-solid fa-scale-balanced me-2"></i>صدر الحكم النهائي: {{ grievance.get_status_display }}</h6>
+        <div class="small">رقم القرار: <strong>{{ grievance.final_decree_number }}</strong></div>
+        <div class="small mt-2" style="white-space:pre-line;">{{ grievance.final_resolution_notes }}</div>
+      </div>
+
+      {% elif grievance.status == 'REFERRED_TO_COUNCIL' %}
+      <!-- My vote -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold"><i class="fa-solid fa-check-to-slot me-2 text-danger"></i>صوتكم</h6>
+        </div>
+        <div class="card-body p-4">
+          {% if my_vote %}
+          <div class="alert alert-info mb-0">
+            سجّلتم صوتكم: <strong>{{ my_vote.get_vote_choice_display }}</strong> بتاريخ {{ my_vote.voted_at|date:"Y/m/d H:i" }}.
+          </div>
+          {% else %}
+          <form method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="vote">
+            {% for value, label in vote_choices %}
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="vote_choice" id="vc_{{ value }}" value="{{ value }}" required>
+              <label class="form-check-label" for="vc_{{ value }}">{{ label }}</label>
+            </div>
+            {% endfor %}
+            <div class="my-3">
+              <label class="form-label fw-semibold" for="justification">المسوغات (اختياري)</label>
+              <textarea name="justification" id="justification" rows="3" class="form-control"></textarea>
+            </div>
+            <button type="submit" class="btn btn-danger fw-bold px-4">
+              <i class="fa-solid fa-check-to-slot me-2"></i>تسجيل الصوت
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if is_chairman %}
+      <!-- Final ruling -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4" style="border:2px solid #198754 !important;">
+        <div class="card-header border-0 py-3 px-4" style="background:#d1fae5;">
+          <h6 class="mb-0 fw-bold text-success"><i class="fa-solid fa-scale-balanced me-2"></i>إصدار الحكم النهائي (رئيس المجلس)</h6>
+        </div>
+        <div class="card-body p-4">
+          {% if total_votes %}
+          <p class="small text-muted">يُحدَّد منطوق الحكم تلقائياً وفق الخيار الحاصل على أغلبية الأصوات، وتُنفَّذ آثاره (منح الاعتماد أو إعادة التقييم) فور الإصدار.</p>
+          <form method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="finalize">
+            <div class="mb-3">
+              <label class="form-label fw-semibold" for="final_decree_number">رقم قرار المجلس <span class="text-danger">*</span></label>
+              <input type="text" name="final_decree_number" id="final_decree_number" class="form-control" required
+                     placeholder="مثال: قرار مجلس الاعتماد رقم (20) لسنة 2026">
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold" for="final_resolution_notes">حيثيات ومنطوق الحكم <span class="text-danger">*</span></label>
+              <textarea name="final_resolution_notes" id="final_resolution_notes" rows="5" class="form-control" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-success fw-bold px-4"
+                    onclick="return confirm('سيصدر الحكم النهائي ويُغلق التظلم دون إمكانية التعديل. هل تريد المتابعة؟');">
+              <i class="fa-solid fa-stamp me-2"></i>إصدار الحكم النهائي
+            </button>
+          </form>
+          {% else %}
+          <div class="alert alert-secondary mb-0">لا يمكن إصدار الحكم قبل تسجيل صوت واحد على الأقل.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% else %}
+      <div class="alert alert-secondary">التصويت متاح فقط بعد إحالة التظلم إلى المجلس (الحالة الحالية: {{ grievance.get_status_display }}).</div>
+      {% endif %}
+    </div>
+
+    <div class="col-lg-4">
+      {% include "grievances/partials/grievance_summary.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

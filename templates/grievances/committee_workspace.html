@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}مساحة عمل اللجنة — {{ grievance.grievance_number }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" dir="rtl">
+
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'grievances:detail' grievance.pk %}">{{ grievance.grievance_number }}</a></li>
+      <li class="breadcrumb-item active">مساحة عمل اللجنة</li>
+    </ol>
+  </nav>
+
+  {% for msg in messages %}
+  <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+    {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+
+      <!-- Case file -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#6610f2,#c77dff);">
+          <h5 class="mb-0 fw-bold text-white"><i class="fa-solid fa-briefcase me-2"></i>ملف القضية — مساحة التحقيق السرية</h5>
+        </div>
+        <div class="card-body p-4">
+          <h6 class="fw-bold">أسباب العريضة ({{ grievance.get_ground_category_display }})</h6>
+          <div class="p-3 rounded-3 mb-4" style="background:#f5f0ff;white-space:pre-line;">{{ grievance.petition_summary }}</div>
+
+          <h6 class="fw-bold">حيثيات القرار المتظلم منه</h6>
+          <div class="p-3 rounded-3 mb-4 small" style="background:#f8f9fa;white-space:pre-line;">{{ grievance.decision.legal_justifications|default:"—" }}</div>
+
+          {% if grievance.decision.corrective_requirements %}
+          <h6 class="fw-bold">المتطلبات التصحيحية الواردة في القرار</h6>
+          <div class="p-3 rounded-3 mb-4 small" style="background:#f8f9fa;white-space:pre-line;">{{ grievance.decision.corrective_requirements }}</div>
+          {% endif %}
+
+          {% if grievance.legal_review %}
+          <h6 class="fw-bold">مذكرة الفحص القانوني</h6>
+          <div class="p-3 rounded-3 small" style="background:#fff8e1;white-space:pre-line;">{{ grievance.legal_review.legal_notes|default:grievance.legal_review.get_admissibility_recommendation_display }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Committee report -->
+      <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header border-0 py-3 px-4" style="background:#f8f9fa;">
+          <h5 class="mb-0 fw-bold"><i class="fa-solid fa-file-lines me-2 text-primary"></i>تقرير وتوصية اللجنة</h5>
+        </div>
+        <div class="card-body p-4">
+          {% if committee.submitted_at %}
+          <div class="alert alert-success"><i class="fa-solid fa-circle-check me-2"></i>
+            أُودع التقرير بتاريخ {{ committee.submitted_at|date:"Y/m/d H:i" }} وأُحيل إلى مجلس الإدارة.</div>
+          <dl class="row small mb-0">
+            <dt class="col-sm-3 text-muted">التوصية</dt><dd class="col-sm-9 fw-bold">{{ committee.get_committee_recommendation_display }}</dd>
+            <dt class="col-sm-3 text-muted">الرأي المسبب</dt><dd class="col-sm-9" style="white-space:pre-line;">{{ committee.reasoned_opinion }}</dd>
+            {% if committee.committee_report_document %}
+            <dt class="col-sm-3 text-muted">وثيقة التقرير</dt>
+            <dd class="col-sm-9"><a href="{{ committee.committee_report_document.url }}" target="_blank">تحميل التقرير</a></dd>
+            {% endif %}
+          </dl>
+          {% elif is_chairperson and grievance.status == 'UNDER_COMMITTEE_INVESTIGATION' %}
+          <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label fw-bold">التوصية النهائية للجنة <span class="text-danger">*</span></label>
+              {% for value, label in recommendation_choices %}
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="committee_recommendation" id="cr_{{ value }}" value="{{ value }}" required>
+                <label class="form-check-label" for="cr_{{ value }}">{{ label }}</label>
+              </div>
+              {% endfor %}
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold" for="reasoned_opinion">الرأي المسبب والحيثيات الفنية <span class="text-danger">*</span></label>
+              <textarea name="reasoned_opinion" id="reasoned_opinion" rows="7" class="form-control" required
+                        placeholder="بيّن الأسباب الفنية والموضوعية التي انتهت إليها اللجنة بعد فحص الشواهد..."></textarea>
+            </div>
+            <div class="mb-4">
+              <label class="form-label fw-semibold" for="committee_report_document">وثيقة التقرير الموقعة (PDF) — اختياري</label>
+              <input type="file" name="committee_report_document" id="committee_report_document" class="form-control" accept=".pdf">
+            </div>
+            <div class="alert alert-warning small">
+              <i class="fa-solid fa-circle-info me-1"></i>
+              بعد الإيداع يُحال التظلم تلقائياً إلى مجلس الإدارة للتصويت، ولا يمكن تعديل التقرير.
+            </div>
+            <button type="submit" class="btn fw-bold px-4" style="background:#6610f2;color:#fff;">
+              <i class="fa-solid fa-paper-plane me-2"></i>إيداع التقرير وإحالته للمجلس
+            </button>
+          </form>
+          {% elif is_chairperson %}
+          <div class="alert alert-secondary mb-0">
+            لا يمكن إيداع التقرير قبل اكتمال توقيع جميع الأعضاء على إقرارات النزاهة (الحالة الحالية: {{ grievance.get_status_display }}).
+          </div>
+          {% else %}
+          <div class="alert alert-light border mb-0">
+            <i class="fa-solid fa-user-tie me-1"></i>
+            يتولى رئيس اللجنة ({{ committee.chairperson.get_full_name|default:committee.chairperson.username }}) صياغة وإيداع التقرير النهائي بعد المداولة.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      {% include "grievances/partials/grievance_summary.html" %}
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header border-0 py-3 px-3" style="background:#f8f9fa;">
+          <h6 class="mb-0 fw-bold"><i class="fa-solid fa-users me-2 text-primary"></i>أعضاء اللجنة</h6>
+        </div>
+        <ul class="list-group list-group-flush small">
+          {% for m in all_members %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>{{ m.user.get_full_name|default:m.user.username }}
+              <span class="text-muted d-block">{{ m.get_role_in_committee_display }}</span></span>
+            {% if m.coi_signed %}<span class="badge bg-success">موقّع</span>{% else %}<span class="badge bg-warning text-dark">بانتظار التوقيع</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

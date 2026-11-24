@@ -1,0 +1,16 @@
+{% with status=status label=label %}
+{% if status == 'DRAFT' %}<span class="badge" style="background:#6c757d;">{{ label }}</span>
+{% elif status == 'SUBMITTED' %}<span class="badge" style="background:#0d6efd;">{{ label }}</span>
+{% elif status == 'UNDER_LEGAL_REVIEW' %}<span class="badge" style="background:#fd7e14;">{{ label }}</span>
+{% elif status == 'FORMALLY_REJECTED' %}<span class="badge" style="background:#dc3545;">{{ label }}</span>
+{% elif status == 'FORMALLY_ACCEPTED' %}<span class="badge" style="background:#198754;">{{ label }}</span>
+{% elif status == 'COMMITTEE_ASSIGNED' %}<span class="badge" style="background:#0dcaf0;color:#000;">{{ label }}</span>
+{% elif status == 'UNDER_COMMITTEE_INVESTIGATION' %}<span class="badge" style="background:#6610f2;">{{ label }}</span>
+{% elif status == 'COMMITTEE_REPORT_SUBMITTED' %}<span class="badge" style="background:#d63384;">{{ label }}</span>
+{% elif status == 'REFERRED_TO_COUNCIL' %}<span class="badge" style="background:#ffc107;color:#000;">{{ label }}</span>
+{% elif status == 'FINAL_UPHELD' %}<span class="badge" style="background:#dc3545;">{{ label }}</span>
+{% elif status == 'FINAL_OVERTURNED_GRANTED' %}<span class="badge" style="background:#198754;">{{ label }}</span>
+{% elif status == 'FINAL_OVERTURNED_REEVALUATE' %}<span class="badge" style="background:#20c997;">{{ label }}</span>
+{% else %}<span class="badge bg-secondary">{{ label }}</span>
+{% endif %}
+{% endwith %}
