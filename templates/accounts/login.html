@@ -72,14 +72,14 @@
                     </h5>
                     <small class="text-muted">اضغط على زر <strong>«تعبئة»</strong> لأي دور ليتم إدخال اسم المستخدم وكلمة المرور فوراً</small>
                 </div>
-                <span class="badge bg-success px-3 py-2 fs-6">27 حساباً مفعلاً</span>
+                <span class="badge bg-success px-3 py-2 fs-6">37 حساباً مفعلاً (شاملة كافة المستهدفين والكليات)</span>
             </div>
 
             <div class="card-body p-3">
                 <!-- شريط البحث السريع بين الحسابات -->
                 <div class="input-group mb-3">
                     <span class="input-group-text bg-light"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                    <input type="text" id="accountSearchInput" class="form-control" placeholder="ابحث بالاسم أو الدور أو الجهة (مثال: وزير، رئيس الوزراء، مالية، محكم، صنعاء، قانونية)..." onkeyup="filterDemoAccounts()">
+                    <input type="text" id="accountSearchInput" class="form-control" placeholder="ابحث بالاسم أو الدور أو الجهة (مثال: وزير، رئيس الوزراء، مالية، محكم، صنعاء، طب، صيدلة، قانونية)..." onkeyup="filterDemoAccounts()">
                     <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('accountSearchInput').value=''; filterDemoAccounts();">مسح</button>
                 </div>
 
@@ -107,7 +107,7 @@
                 <div class="alert alert-info py-2 px-3 small d-flex align-items-center justify-content-between mb-3">
                     <div>
                         <i class="fa-solid fa-key text-primary me-1"></i>
-                        كلمة المرور الموحدة لكافة الحسابات الـ 26 أدناه: <strong class="badge bg-primary fs-6">password123</strong>
+                        كلمة المرور الموحدة لكافة الحسابات الـ 36 أدناه: <strong class="badge bg-primary fs-6">password123</strong>
                     </div>
                     <span class="text-muted small">مجهزة بكافة البيانات والسيناريوهات المعتمدة</span>
                 </div>
@@ -316,112 +316,361 @@
                         </div>
                     </div>
 
-                    <!-- 4. فريق الخبراء والمحكمين الخارجيين -->
+                    <!-- 4. فريق الخبراء والمحكمين الخارجيين (مقسم: رؤساء فرق وأعضاء محكمين) -->
                     <div class="accordion-item mb-2 border rounded">
                         <h2 class="accordion-header" id="headingReviewers">
                             <button class="accordion-button py-2 bg-light text-dark fw-bold collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseReviewers" aria-expanded="false" aria-controls="collapseReviewers">
-                                <i class="fa-solid fa-clipboard-check me-2 text-warning"></i> 4. فريق الخبراء والمحكمين الخارجيين (3 حسابات)
+                                <i class="fa-solid fa-clipboard-check me-2 text-warning"></i> 4. فريق الخبراء والمحكمين الخارجيين (5 حسابات: رؤساء فرق وأعضاء محكمين)
                             </button>
                         </h2>
                         <div id="collapseReviewers" class="accordion-collapse collapse" aria-labelledby="headingReviewers">
-                            <div class="accordion-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover table-striped mb-0 align-middle small">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>الخبير المحكّم</th>
-                                                <th>اسم المستخدم</th>
-                                                <th>المهام والتحكيم</th>
-                                                <th class="text-center">إجراء</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr class="demo-account-item">
-                                                <td><strong>أ.د. علي الخولاني (رئيس فريق التحكيم)</strong></td>
-                                                <td><code>reviewer_lead</code></td>
-                                                <td>قيادة الزيارة الميدانية، إقرار النزاهة، تحرير مسودة تقرير المراجعة</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('reviewer_lead', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                            <tr class="demo-account-item">
-                                                <td><strong>خبير محكّم دولي معتمد</strong></td>
-                                                <td><code>ext_reviewer_1</code></td>
-                                                <td>تقييم سلالم التقدير ومؤشرات المعايير وإدخال الدرجات وملاحظات التدقيق</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('ext_reviewer_1', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                            <tr class="demo-account-item">
-                                                <td><strong>أ.د. نجيب يحيى قادري (خبير محكّم وطني)</strong></td>
-                                                <td><code>najeeb_y</code></td>
-                                                <td>فحص الشواهد والأدلة الرقمية والمطابقة الميدانية</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('najeeb_y', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
+                            <div class="accordion-body p-3">
+                                
+                                <!-- أ) رؤساء فرق التقييم والمراجعة الخارجية -->
+                                <div class="mb-4">
+                                    <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> القسم (أ)</span>
+                                            <h6 class="fw-bold mb-0 text-dark">رؤساء فرق التقييم والمراجعة الخارجية (Review Team Lead / Chairs)</h6>
+                                        </div>
+                                        <span class="badge bg-light text-muted border">قيادة التحكيم والمداولات</span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table table-hover table-striped mb-0 align-middle small">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>الخبير المحكّم (رئيس الفريق)</th>
+                                                    <th>اسم المستخدم</th>
+                                                    <th>المهام والصلاحيات القيادية</th>
+                                                    <th class="text-center">إجراء</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr class="demo-account-item">
+                                                    <td>
+                                                        <span class="badge bg-warning text-dark me-1">رئيس فريق التحكيم الميداني</span>
+                                                        <strong>أ.د. علي الخولاني</strong>
+                                                    </td>
+                                                    <td><code>reviewer_lead</code></td>
+                                                    <td>قيادة الزيارة الميدانية، إقرار النزاهة والحياد، صياغة التقرير النهائي (12 قسماً)، وتمثيل الفريق بمداولات المجلس</td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('reviewer_lead', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                    </td>
+                                                </tr>
+                                                <tr class="demo-account-item">
+                                                    <td>
+                                                        <span class="badge bg-warning text-dark me-1">رئيس فريق تقييم البرامج الطبية</span>
+                                                        <strong>أ.د. محمد الكبسي</strong>
+                                                    </td>
+                                                    <td><code>reviewer_chair_2</code></td>
+                                                    <td>إدارة تقييم البرامج الطبية والجراحية، مراجعة النواقص، إدارة المقابلات بالمستشفيات، ورفع النتائج</td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('reviewer_chair_2', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
+
+                                <!-- ب) أعضاء فرق التحكيم والخبراء المقيمين -->
+                                <div>
+                                    <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-secondary text-white"><i class="fa-solid fa-user-check me-1"></i> القسم (ب)</span>
+                                            <h6 class="fw-bold mb-0 text-dark">أعضاء فرق التحكيم والخبراء المقيمين (Specialist Evaluators & Peer Reviewers)</h6>
+                                        </div>
+                                        <span class="badge bg-light text-muted border">فحص المعايير والأدلة الميدانية</span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table table-hover table-striped mb-0 align-middle small">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>الخبير المحكّم (عضو الفريق)</th>
+                                                    <th>اسم المستخدم</th>
+                                                    <th>المهام والاختصاص التقييمي</th>
+                                                    <th class="text-center">إجراء</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr class="demo-account-item">
+                                                    <td>
+                                                        <span class="badge bg-primary me-1">مقيم دولي</span>
+                                                        <strong>خبير محكّم دولي معتمد</strong>
+                                                    </td>
+                                                    <td><code>ext_reviewer_1</code></td>
+                                                    <td>تقييم سلالم التقدير ومصفوفة المؤشرات (Rubrics)، إدخال الدرجات الفردية، وتوثيق الملاحظات الميدانية</td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('ext_reviewer_1', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                    </td>
+                                                </tr>
+                                                <tr class="demo-account-item">
+                                                    <td>
+                                                        <span class="badge bg-info text-dark me-1">عضو فريق المراجعة</span>
+                                                        <strong>أ.د. خليل الصوفي</strong>
+                                                    </td>
+                                                    <td><code>reviewer_member_2</code></td>
+                                                    <td>المراجعة الميدانية للمعامل والمختبرات، إجراء مقابلات الطلاب والكادر، ومطابقة شواهد التقييم الذاتي</td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('reviewer_member_2', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                    </td>
+                                                </tr>
+                                                <tr class="demo-account-item">
+                                                    <td>
+                                                        <span class="badge bg-secondary me-1">محكم وطني</span>
+                                                        <strong>أ.د. نجيب يحيى قادري</strong>
+                                                    </td>
+                                                    <td><code>najeeb_y</code></td>
+                                                    <td>فحص الشواهد والأدلة الرقمية، التدقيق المتقاطع مع المعايير الوطنية وسجل التدقيق والتقارير</td>
+                                                    <td class="text-center">
+                                                        <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('najeeb_y', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
                             </div>
                         </div>
                     </div>
 
-                    <!-- 5. قيادات وممثلو الجامعات ومراكز الجودة -->
+                    <!-- 5. قيادات وممثلو الجامعات ومراكز ووحدات الجودة (مقسمة لكل جامعة وكلياتها) -->
                     <div class="accordion-item mb-2 border rounded">
                         <h2 class="accordion-header" id="headingUniversities">
                             <button class="accordion-button py-2 bg-light text-dark fw-bold collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseUniversities" aria-expanded="false" aria-controls="collapseUniversities">
-                                <i class="fa-solid fa-university me-2 text-info"></i> 5. قيادات وممثلو الجامعات ومراكز الجودة (4 حسابات)
+                                <i class="fa-solid fa-university me-2 text-info"></i> 5. قيادات وممثلو الجامعات ومراكز ووحدات الجودة (13 حساباً مقسمة لكل جامعة مع كلياتها)
                             </button>
                         </h2>
                         <div id="collapseUniversities" class="accordion-collapse collapse" aria-labelledby="headingUniversities">
-                            <div class="accordion-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover table-striped mb-0 align-middle small">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>المؤسسة والمسؤول</th>
-                                                <th>اسم المستخدم</th>
-                                                <th>الصفة والمسؤولية</th>
-                                                <th class="text-center">إجراء</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr class="demo-account-item">
-                                                <td><span class="badge bg-primary">جامعة صنعاء</span> <strong>رئيس الجامعة (المفوض الأعلى)</strong></td>
-                                                <td><code>univ_pres_sanaa</code></td>
-                                                <td>التوقيع والاعتماد السيادي لطلب الاعتماد والتفويض الرسمي والالتزام المالي</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('univ_pres_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                            <tr class="demo-account-item">
-                                                <td><span class="badge bg-primary">جامعة صنعاء</span> <strong>أ.د. هدى العماد (عميد مركز الجودة)</strong></td>
-                                                <td><code>sanaa_quality</code></td>
-                                                <td>إعداد الدراسة الذاتية ورفع الشواهد ومتابعة الفواتير وتقديم الطعون</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('sanaa_quality', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                            <tr class="demo-account-item">
-                                                <td><span class="badge bg-primary">جامعة صنعاء</span> <strong>ضابط ارتباط ومتابعة الاعتماد</strong></td>
-                                                <td><code>univ_officer_sanaa</code></td>
-                                                <td>رفع وثائق البرامج ومتابعة ملاحظات الفحص المكتبي واستيفاء النواقص</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('univ_officer_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                            <tr class="demo-account-item">
-                                                <td><span class="badge bg-success">جامعة العلوم والتكنولوجيا</span> <strong>أ.د. أمين الكستبان (عميد الجودة)</strong></td>
-                                                <td><code>ust_quality</code></td>
-                                                <td>إدارة ملفات الاعتماد المؤسسي والبرامجي للجامعة ورفع الشواهد</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('ust_quality', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
+                            <div class="accordion-body p-3">
+                                
+                                <!-- 5.1 جامعة صنعاء (حكومية كبرى) -->
+                                <div class="card border border-primary border-opacity-25 mb-4 shadow-sm">
+                                    <div class="card-header bg-primary bg-opacity-10 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="fw-bold text-primary">
+                                            <i class="fa-solid fa-building-columns me-1"></i> أولاً: جامعة صنعاء (جامعة حكومية كبرى - متعددة الكليات والأقسام)
+                                        </div>
+                                        <span class="badge bg-primary">7 حسابات مفعلة</span>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover table-striped mb-0 align-middle small">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>المستوى الإداري والمسؤول</th>
+                                                        <th>اسم المستخدم</th>
+                                                        <th>النطاق والصلاحية المؤسسية</th>
+                                                        <th class="text-center">إجراء</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <!-- رئاسة الجامعة -->
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-primary me-1">رئاسة الجامعة</span>
+                                                            <strong>أ.د. القاسم محمد عباس (رئيس الجامعة)</strong>
+                                                        </td>
+                                                        <td><code>univ_pres_sanaa</code></td>
+                                                        <td>التوقيع والاعتماد السيادي النهائي، التفويض القانوني، واعتماد تقديم الطلبات لمجلس الاعتماد (كامل الجامعة)</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('univ_pres_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <!-- مركز ضمان الجودة -->
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-success me-1">مركز الجودة</span>
+                                                            <strong>أ.د. هدى العماد (عميد مركز التطوير والجودة)</strong>
+                                                        </td>
+                                                        <td><code>sanaa_quality</code></td>
+                                                        <td>إدارة ملف الاعتماد المؤسسي، الإشراف الفني المركزي على مسؤولي الجودة بالكليات، وتدقيق الدراسات الذاتية</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('sanaa_quality', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <!-- كلية الطب البشري: عميد ومسؤول جودة -->
+                                                    <tr class="demo-account-item bg-light">
+                                                        <td>
+                                                            <span class="badge bg-dark me-1">عمادة الكلية</span>
+                                                            <strong>أ.د. محمد الشهاري (عميد كلية الطب والعلوم الصحية)</strong>
+                                                        </td>
+                                                        <td><code>dean_med_sanaa</code></td>
+                                                        <td>القيادة التنفيذية للكلية، إضافة الأقسام والبرامج الطبية، ومصادقة دراسات البرامج الذاتية (نطاق كلية الطب فقط)</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('dean_med_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-warning text-dark me-1">وحدة جودة الكلية</span>
+                                                            <strong>د. وفاء الخرساني (مسؤول جودة كلية الطب)</strong>
+                                                        </td>
+                                                        <td><code>qo_med_sanaa</code></td>
+                                                        <td>جمع شواهد المعايير الطبية الميدانية، إدخال بيانات التقييم الذاتي لبرنامج الطب البشري ومتابعة النواقص</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('qo_med_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <!-- كلية الهندسة: عميد ومسؤول جودة -->
+                                                    <tr class="demo-account-item bg-light">
+                                                        <td>
+                                                            <span class="badge bg-dark me-1">عمادة الكلية</span>
+                                                            <strong>أ.د. فاروق الحكيمي (عميد كلية الهندسة)</strong>
+                                                        </td>
+                                                        <td><code>dean_eng_sanaa</code></td>
+                                                        <td>الإشراف الأكاديمي على برامج الهندسة والحاسوب، اعتماد ملفات الكلية البرامجية وتوفير المعامل والمختبرات</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('dean_eng_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-warning text-dark me-1">وحدة جودة الكلية</span>
+                                                            <strong>د. عصام الضبيبي (مسؤول جودة كلية الهندسة)</strong>
+                                                        </td>
+                                                        <td><code>qo_eng_sanaa</code></td>
+                                                        <td>رفع وتوثيق شواهد البرامج الهندسية ومقرراتها الدراسية والرد على ملاحظات المراجعة المكتبية</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('qo_eng_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <!-- ضابط ارتباط -->
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-secondary me-1">ضابط ارتباط</span>
+                                                            <strong>ضابط ارتباط ومتابعة الاعتماد</strong>
+                                                        </td>
+                                                        <td><code>univ_officer_sanaa</code></td>
+                                                        <td>متابعة وثائق البرامج، جدولة سداد الرسوم، واستلام إشعارات البوابة المركزية</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('univ_officer_sanaa', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
                                 </div>
+
+                                <!-- 5.2 جامعة العلوم والتكنولوجيا (أهلية / خاصة) -->
+                                <div class="card border border-success border-opacity-25 mb-4 shadow-sm">
+                                    <div class="card-header bg-success bg-opacity-10 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="fw-bold text-success">
+                                            <i class="fa-solid fa-landmark-flag me-1"></i> ثانياً: جامعة العلوم والتكنولوجيا (جامعة أهلية / خاصة كبرى)
+                                        </div>
+                                        <span class="badge bg-success">4 حسابات مفعلة</span>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover table-striped mb-0 align-middle small">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>المستوى الإداري والمسؤول</th>
+                                                        <th>اسم المستخدم</th>
+                                                        <th>النطاق والصلاحية المؤسسية</th>
+                                                        <th class="text-center">إجراء</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-success me-1">رئاسة الجامعة</span>
+                                                            <strong>أ.د. خالد صلاح (رئيس الجامعة / المفوض)</strong>
+                                                        </td>
+                                                        <td><code>univ_pres_ust</code></td>
+                                                        <td>المصادقة السيادية على طلبات الاعتماد المؤسسي والبرامجي للجامعة، ومتابعة سريان القرارات والشهادات</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('univ_pres_ust', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-primary me-1">مركز الجودة</span>
+                                                            <strong>أ.د. أمين الكستبان (عميد مركز الجودة)</strong>
+                                                        </td>
+                                                        <td><code>ust_quality</code></td>
+                                                        <td>إدارة ملفات الجودة والتأهيل بالجامعة، الإشراف على وحدات الجودة بالكليات، وتنسيق الفحص المكتبي</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('ust_quality', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item bg-light">
+                                                        <td>
+                                                            <span class="badge bg-dark me-1">عمادة الكلية</span>
+                                                            <strong>أ.د. منير الوصابي (عميد كلية الصيدلة)</strong>
+                                                        </td>
+                                                        <td><code>dean_pharm_ust</code></td>
+                                                        <td>القيادة الأكاديمية لكلية الصيدلة، إضافة البرامج الصيدلانية، ومصادقة دراسة برنامج الصيدلة السريرية (PharmD)</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('dean_pharm_ust', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-warning text-dark me-1">وحدة جودة الكلية</span>
+                                                            <strong>د. نادية الزبيدي (مسؤول جودة كلية الصيدلة)</strong>
+                                                        </td>
+                                                        <td><code>qo_pharm_ust</code></td>
+                                                        <td>إدخال شواهد ومؤشرات برامج الصيدلة، متابعة مختبرات التصنيع الدوائي، وإعداد تقارير التقييم الذاتي</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('qo_pharm_ust', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 5.3 كلية الأفق للعلوم الطبية (كلية تخصصية مفردة مدمجة) -->
+                                <div class="card border border-info border-opacity-25 shadow-sm">
+                                    <div class="card-header bg-info bg-opacity-10 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="fw-bold text-dark">
+                                            <i class="fa-solid fa-hospital-user me-1 text-info"></i> ثالثاً: كلية الأفق للعلوم الطبية (كلية جامعية تخصصية - نمط الكلية الواحدة SINGLE_COLLEGE)
+                                        </div>
+                                        <span class="badge bg-info text-dark">حسابان (قيادة مدمجة)</span>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover table-striped mb-0 align-middle small">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>المستوى الإداري والمسؤول</th>
+                                                        <th>اسم المستخدم</th>
+                                                        <th>النطاق والصلاحية المؤسسية</th>
+                                                        <th class="text-center">إجراء</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-dark me-1">قيادة مدمجة</span>
+                                                            <strong>أ.د. منصور القادري (عميد الكلية ورئيس المؤسسة)</strong>
+                                                        </td>
+                                                        <td><code>dean_pres_ofooq</code></td>
+                                                        <td>إدارة المؤسسة والكلية في واجهة موحدة تختصر حلقات المراجعة الداخلية (رئيس المؤسسة هو العميد مباشرة)</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('dean_pres_ofooq', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                    <tr class="demo-account-item">
+                                                        <td>
+                                                            <span class="badge bg-warning text-dark me-1">مسؤول الجودة</span>
+                                                            <strong>د. أسامة الصلوي (مسؤول ضمان الجودة بالكلية)</strong>
+                                                        </td>
+                                                        <td><code>qo_ofooq</code></td>
+                                                        <td>إعداد شواهد ودراسة برامج الكلية التخصصية ورفعها مباشرة للعميد ورئيس المؤسسة دون وسيط إداري إضافي</td>
+                                                        <td class="text-center">
+                                                            <button type="button" class="btn btn-sm btn-outline-success" onclick="fillQuickAccount('qo_ofooq', 'password123')"><i class="fa-solid fa-arrow-left"></i> تعبئة</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
                             </div>
                         </div>
                     </div>

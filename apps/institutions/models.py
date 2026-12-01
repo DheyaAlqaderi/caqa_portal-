@@ -1,4 +1,5 @@
 from django.db import models
+from django.conf import settings
 
 class Institution(models.Model):
     class InstitutionType(models.TextChoices):
@@ -6,6 +7,10 @@ class Institution(models.Model):
         PRIVATE_UNIVERSITY = 'PRIVATE_UNIVERSITY', 'جامعة أهلية / خاصة'
         UNIVERSITY_COLLEGE = 'UNIVERSITY_COLLEGE', 'كلية جامعية مجتمعية'
         HIGHER_INSTITUTE = 'HIGHER_INSTITUTE', 'معهد عالي'
+
+    class StructureType(models.TextChoices):
+        MULTI_COLLEGE = 'MULTI_COLLEGE', 'جامعة متعددة الكليات والأقسام'
+        SINGLE_COLLEGE = 'SINGLE_COLLEGE', 'كلية جامعية / مؤسسة تخصصية (كلية واحدة مدمجة)'
 
     name = models.CharField(max_length=255, verbose_name='اسم المؤسسة التعليمية')
     name_en = models.CharField(max_length=255, blank=True, verbose_name='اسم المؤسسة بالإنجليزية')
@@ -15,6 +20,12 @@ class Institution(models.Model):
         choices=InstitutionType.choices,
         default=InstitutionType.PUBLIC_UNIVERSITY,
         verbose_name='نوع المؤسسة'
+    )
+    structure_type = models.CharField(
+        max_length=30,
+        choices=StructureType.choices,
+        default=StructureType.MULTI_COLLEGE,
+        verbose_name='نوع الهيكل التنظيمي للمؤسسة'
     )
     decree_number = models.CharField(max_length=100, blank=True, verbose_name='رقم وتاريخ قرار الإنشاء الجمهوري/الوزاري')
     establishment_year = models.PositiveIntegerField(null=True, blank=True, verbose_name='سنة التأسيس')
@@ -41,6 +52,11 @@ class Institution(models.Model):
         """Safe alias for decree_number to ensure template and backward compatibility."""
         return self.decree_number
 
+    @property
+    def is_single_college(self):
+        """True if the institution is configured as a single college or has only 1 college."""
+        return self.structure_type == self.StructureType.SINGLE_COLLEGE or self.colleges.count() <= 1
+
 
 class College(models.Model):
     institution = models.ForeignKey(
@@ -51,7 +67,23 @@ class College(models.Model):
     )
     name = models.CharField(max_length=255, verbose_name='اسم الكلية')
     establishment_year = models.PositiveIntegerField(null=True, blank=True, verbose_name='سنة التأسيس')
+    dean_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='chaired_colleges',
+        verbose_name='عميد الكلية (حساب البوابة)'
+    )
     dean_name = models.CharField(max_length=150, blank=True, verbose_name='اسم عميد الكلية')
+    quality_officer_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='quality_managed_colleges',
+        verbose_name='مسؤول وحدة ضمان الجودة بالكلية (حساب البوابة)'
+    )
     email = models.EmailField(blank=True, verbose_name='البريد الإلكتروني للكلية')
     phone = models.CharField(max_length=50, blank=True, verbose_name='هاتف الكلية')
 
@@ -62,6 +94,19 @@ class College(models.Model):
         unique_together = ('institution', 'name')
 
     def __str__(self):
+        return f"{self.name} - {self.institution.name}"
+
+    @property
+    def effective_dean_name(self):
+        if self.dean_user:
+            return self.dean_user.get_full_name() or self.dean_user.username
+        return self.dean_name or 'لم يُعين عميد بعد'
+
+    @property
+    def effective_quality_officer_name(self):
+        if self.quality_officer_user:
+            return self.quality_officer_user.get_full_name() or self.quality_officer_user.username
+        return 'لم يُحدد مسؤول جودة بعد'
         return f"{self.name} - {self.institution.name}"
 
 

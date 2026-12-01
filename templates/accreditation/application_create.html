@@ -1,81 +1,180 @@
 {% extends 'base.html' %}
 
-{% block title %}تقديم طلب اعتماد جديد | مجلس الاعتماد الأكاديمي{% endblock %}
+{% block title %}إنشاء طلب اعتماد جديد | المرحلة الأولى{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card card-custom p-4">
+    <div class="col-lg-9">
+        <div class="card card-custom p-4 shadow-sm border-0">
             <div class="border-bottom pb-3 mb-4">
-                <h4 class="fw-bold text-dark mb-1"><i class="fa-solid fa-file-signature text-success me-2"></i> تقديم طلب اعتماد أكاديمي رسمي</h4>
-                <p class="text-muted mb-0">المرحلة 1: بدء دورة العمل والتهيئة لإعداد تقرير الدراسة الذاتية (SSR)</p>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1 mb-2 fw-bold">
+                            <i class="fa-solid fa-layer-group me-1"></i> المرحلة الأولى: إنشاء وتقديم تقرير طلب الاعتماد
+                        </span>
+                        <h4 class="fw-bold text-dark mb-1">
+                            <i class="fa-solid fa-file-signature text-success me-2"></i> إنشاء طلب اعتماد أكاديمي وتحديد نوعه
+                        </h4>
+                        <p class="text-muted mb-0 small">
+                            مخصص حصراً لمسؤول الجودة ({{ request.user.get_role_display }}) في <strong>{{ institution.name }}</strong>
+                            {% if user_college %} — <strong>{{ user_college.name }}</strong>{% endif %}
+                        </p>
+                    </div>
+                    <div class="text-end">
+                        {% if is_single_college %}
+                        <span class="badge bg-info text-dark px-3 py-2">
+                            <i class="fa-solid fa-bolt me-1"></i> جامعة ذات كلية واحدة (يُرسل مباشرة إلى رئيس الجامعة)
+                        </span>
+                        {% else %}
+                        <span class="badge bg-primary px-3 py-2">
+                            <i class="fa-solid fa-sitemap me-1"></i> جامعة متعددة الكليات (يُرسل أولاً لعميد الكلية ثم رئيس الجامعة)
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
 
-            <form method="POST">
+            <!-- Visual Routing Notice -->
+            <div class="alert {% if is_single_college %}alert-info{% else %}alert-primary{% endif %} border-0 d-flex align-items-start gap-3 mb-4">
+                <i class="fa-solid fa-route fs-4 mt-1"></i>
+                <div class="small">
+                    <strong>مسار اعتماد وإرسال تقرير الطلب في المرحلة الأولى:</strong>
+                    {% if is_single_college %}
+                    <div class="mt-1">
+                        1. مسؤول الجودة (إنشاء وتحديد نوع الطلب) ← 2. <strong>رئيس الجامعة مباشرة</strong> (توقيع وإرسال رسمي) ← 3. <strong>مدير عام الاعتماد والتراخيص</strong> (التحقق والإحالة للمالية) ← 4. <strong>مدير عام الشؤون المالية والإدارية</strong> (تحديد التكلفة) ← 5. <strong>مدير عام الاعتماد والتراخيص</strong> (الموافقة أو الرفض وإبلاغ الجامعة).
+                    </div>
+                    {% else %}
+                    <div class="mt-1">
+                        1. مسؤول الجودة (إنشاء وتحديد نوع الطلب) ← 2. <strong>عميد الكلية</strong> (توقيع وإرسال لرئيس الجامعة) ← 3. <strong>رئيس الجامعة</strong> (توقيع وإرسال رسمي) ← 4. <strong>مدير عام الاعتماد والتراخيص</strong> (التحقق والإحالة للمالية) ← 5. <strong>مدير عام الشؤون المالية والإدارية</strong> (تحديد التكلفة) ← 6. <strong>مدير عام الاعتماد والتراخيص</strong> (الموافقة أو الرفض وإبلاغ رئيس الجامعة وعميد الكلية ومسؤول الجودة).
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <form method="POST" enctype="multipart/form-data">
                 {% csrf_token %}
-                
+
+                <!-- 1. Track Selection -->
                 <div class="mb-4">
-                    <label class="form-label fw-bold">نوع ومسار الاعتماد المطلوب:</label>
+                    <label class="form-label fw-bold text-dark">1. نوع ومسار طلب الاعتماد المطلوب: <span class="text-danger">*</span></label>
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="form-check p-3 border rounded h-100 bg-light">
                                 <input class="form-check-input ms-2" type="radio" name="track" id="track_inst" value="INSTITUTIONAL" {% if default_track == 'INSTITUTIONAL' %}checked{% endif %} onchange="toggleProgramField()">
                                 <label class="form-check-label fw-bold d-block" for="track_inst">
-                                    <i class="fa-solid fa-university text-success me-1"></i> مسار الاعتماد المؤسسي
-                                    <small class="d-block text-muted fw-normal mt-1">خاص بتقييم وضبط جودة الجامعة أو الكلية ككيان مؤسسي كامل وحوكمتها وبيئتها الجامعية.</small>
+                                    <i class="fa-solid fa-university text-success me-1"></i> اعتماد مؤسسي
+                                    <small class="d-block text-muted fw-normal mt-1">تقييم واعتماد الجامعة أو الكلية ككيان مؤسسي متكامل.</small>
                                 </label>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="form-check p-3 border rounded h-100 bg-light">
                                 <input class="form-check-input ms-2" type="radio" name="track" id="track_prog" value="PROGRAMMATIC" {% if default_track == 'PROGRAMMATIC' %}checked{% endif %} onchange="toggleProgramField()">
                                 <label class="form-check-label fw-bold d-block" for="track_prog">
-                                    <i class="fa-solid fa-graduation-cap text-primary me-1"></i> مسار الاعتماد البرامجي
-                                    <small class="d-block text-muted fw-normal mt-1">خاص ببرنامج أكاديمي تخصصي محدد (مثل: الطب البشري، الصيدلة، الهندسة، تقنية المعلومات...).</small>
+                                    <i class="fa-solid fa-graduation-cap text-primary me-1"></i> اعتماد برامجي
+                                    <small class="d-block text-muted fw-normal mt-1">اعتماد برنامج أكاديمي تخصصي محدد تابع للكلية.</small>
                                 </label>
                             </div>
                         </div>
+                        <div class="col-md-4">
+                            <div class="form-check p-3 border rounded h-100 bg-light">
+                                <input class="form-check-input ms-2" type="radio" name="track" id="track_med" value="MEDICAL_PROGRAMMATIC" {% if default_track == 'MEDICAL_PROGRAMMATIC' %}checked{% endif %} onchange="toggleProgramField()">
+                                <label class="form-check-label fw-bold d-block" for="track_med">
+                                    <i class="fa-solid fa-stethoscope text-danger me-1"></i> اعتماد برامجي طبي (WFME)
+                                    <small class="d-block text-muted fw-normal mt-1">خاص ببرامج الطب البشري والعلوم الصحية وفق معايير WFME.</small>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Institution (locked to user's institution) -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">2. المؤسسة التعليمية (الجامعة):</label>
+                        <input type="text" class="form-control bg-light fw-bold" value="{{ institution.name }} ({{ institution.get_institution_type_display }})" readonly>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">العام الأكاديمي للتقديم: <span class="text-danger">*</span></label>
+                        <input type="text" name="academic_year" class="form-control" value="2025/2026" required>
+                    </div>
+                </div>
+
+                <!-- 3. College selector (for institutional track in multi-college university, or locked for college QO) -->
+                {% if not is_single_college %}
+                <div class="mb-3" id="college_group">
+                    <label class="form-label fw-bold">الكلية المعنية بالطلب:</label>
+                    {% if is_college_qo and user_college %}
+                    <input type="hidden" name="college" value="{{ user_college.id }}">
+                    <input type="text" class="form-control bg-light fw-bold" value="{{ user_college.name }} (مربوط بحسابك)" readonly>
+                    {% else %}
+                    <select name="college" id="college_select" class="form-select">
+                        <option value="">-- على مستوى الجامعة بالكامل (يُرسل مباشرة لرئيس الجامعة) --</option>
+                        {% for col in colleges %}
+                        <option value="{{ col.id }}">{{ col.name }} (العميد: {{ col.effective_dean_name }})</option>
+                        {% endfor %}
+                    </select>
+                    <small class="text-muted">عند اختيار كلية معينة أو برنامج يتبع كلية، يُرسل تقرير الطلب أولاً لعميد الكلية للتوقيع ثم إلى رئيس الجامعة.</small>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <!-- 4. Program selector (for programmatic & medical tracks) -->
+                <div class="mb-3" id="program_group" style="{% if default_track == 'INSTITUTIONAL' %}display: none;{% endif %}">
+                    <label class="form-label fw-bold">البرنامج الأكاديمي المستهدف بالاعتماد: <span class="text-danger">*</span></label>
+                    <select name="program" id="program_select" class="form-select form-select-lg">
+                        <option value="">-- اختر البرنامج الأكاديمي التخصصي --</option>
+                        {% for prog in programs %}
+                        <option value="{{ prog.id }}" {% if preselected_program_id == prog.id|stringformat:"s" %}selected{% endif %}>
+                            {{ prog.name }} ({{ prog.get_degree_level_display }}) — {{ prog.college.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- 5. Contact & Attachments -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">اسم مسؤول الجودة / ضابط الاتصال:</label>
+                        <input type="text" name="contact_person_name" class="form-control" value="{{ request.user.get_full_name|default:request.user.username }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">رقم الهاتف / الواتساب:</label>
+                        <input type="text" name="contact_phone" class="form-control" value="{{ request.user.phone }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">البريد الإلكتروني الرسمي:</label>
+                        <input type="email" name="contact_email" class="form-control" value="{{ request.user.email }}">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-bold">المؤسسة التعليمية المتقدمة:</label>
-                    <select name="institution" id="institution_select" class="form-select form-select-lg" required>
-                        <option value="">-- اختر المؤسسة التعليمية (الجامعة) --</option>
-                        {% for inst in institutions %}
-                        <option value="{{ inst.id }}">{{ inst.name }} ({{ inst.get_institution_type_display }}) - {{ inst.governorate }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="mb-3" id="program_group" style="{% if default_track == 'INSTITUTIONAL' %}display: none;{% endif %}">
-                    <label class="form-label fw-bold">البرنامج الأكاديمي المراد اعتماده:</label>
-                    <select name="program" id="program_select" class="form-select form-select-lg">
-                        <option value="">-- اختر البرنامج الأكاديمي التخصصي --</option>
-                        {% for prog in programs %}
-                        <option value="{{ prog.id }}" data-inst="{{ prog.college.institution.id }}">{{ prog.name }} ({{ prog.get_degree_level_display }}) - كلية {{ prog.college.name }} ({{ prog.college.institution.name }})</option>
-                        {% endfor %}
-                    </select>
-                    <small class="text-muted">اختر البرنامج الأكاديمي الذي استوفى شروط التخرج وأعد الدراسة الذاتية.</small>
+                    <label class="form-label fw-bold">وثيقة قرار الإنشاء / الترخيص الوزاري (اختياري PDF/صورة):</label>
+                    <input type="file" name="initial_license_document" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label fw-bold">العام الأكاديمي للتقديم:</label>
-                    <input type="text" name="academic_year" class="form-control" value="2025/2026" required>
+                    <label class="form-label fw-bold">ملاحظات ومبررات تقديم طلب الاعتماد:</label>
+                    <textarea name="notes" class="form-control" rows="3" placeholder="أية تفاصيل إضافية حول جاهزية المؤسسة أو البرنامج للتقييم والاعتماد..."></textarea>
                 </div>
 
-                <div class="alert alert-info border-0 d-flex align-items-center">
-                    <i class="fa-solid fa-circle-info fs-3 me-3 text-info"></i>
-                    <div>
-                        <strong>ملاحظة هامة:</strong> بعد إنشاء الطلب، سيتم فتح مساحة إعداد تقرير الدراسة الذاتية (SSR) ومستودع رفع الأدلة والشواهد الثبوتية للمؤسسة.
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+                    <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary">
+                        <i class="fa-solid fa-arrow-right me-1"></i> إلغاء والعودة
+                    </a>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="submit" name="save_draft" value="1" class="btn btn-outline-primary fw-bold px-3">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> حفظ كمسودة
+                        </button>
+                        <button type="submit" name="submit_official" value="1" class="btn btn-success fw-bold px-4 shadow-sm">
+                            <i class="fa-solid fa-paper-plane me-1"></i>
+                            {% if is_single_college %}
+                            إنشاء وإرسال تقرير الطلب إلى رئيس الجامعة
+                            {% else %}
+                            إنشاء وإرسال تقرير الطلب لعميد الكلية / رئيس الجامعة
+                            {% endif %}
+                        </button>
                     </div>
-                </div>
-
-                <div class="d-flex justify-content-between mt-4">
-                    <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary">إلغاء</a>
-                    <button type="submit" class="btn btn-success px-4 fw-bold">
-                        <i class="fa-solid fa-check me-1"></i> فتح ملف الطلب والانتقال للدراسة الذاتية
-                    </button>
                 </div>
             </form>
         </div>
@@ -86,18 +185,26 @@
 {% block extra_js %}
 <script>
 function toggleProgramField() {
-    const isProg = document.getElementById('track_prog').checked;
+    const isProg = document.getElementById('track_prog').checked || document.getElementById('track_med').checked;
     const progGroup = document.getElementById('program_group');
     const progSelect = document.getElementById('program_select');
-    
+    const colGroup = document.getElementById('college_group');
+
     if (isProg) {
         progGroup.style.display = 'block';
         progSelect.required = true;
+        if (colGroup && document.getElementById('college_select')) {
+            colGroup.style.display = 'none';
+        }
     } else {
         progGroup.style.display = 'none';
         progSelect.required = false;
         progSelect.value = '';
+        if (colGroup) {
+            colGroup.style.display = 'block';
+        }
     }
 }
+document.addEventListener('DOMContentLoaded', toggleProgramField);
 </script>
 {% endblock %}

@@ -1,0 +1,514 @@
+import logging
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.contrib import messages
+from django.utils import timezone
+from django.db.models import Count, Avg
+
+from apps.accounts.models import User, record_audit_log, send_notification
+from apps.accreditation.models import (
+    AccreditationApplication,
+    ApplicationStatus,
+    ReviewTeam,
+    ReviewTeamMember,
+    ExternalReviewReport,
+    IndicatorEvaluationScore,
+    ConflictOfInterestDeclaration,
+    ReviewerDeskReport,
+    ReviewerClarificationRequest,
+    ReviewerVisitMinutes,
+    ReviewerTaskAssignment,
+    FinalExternalEvaluationReport,
+    EvidenceDocument,
+    SelfStudyReport,
+)
+from apps.decisions.models import CouncilMeeting, CouncilAgendaItem, CouncilMeetingAttachment
+from apps.accreditation.phase2_views import get_dg_evaluation_users, is_assigned_chairperson
+from django.http import HttpResponseForbidden
+
+logger = logging.getLogger(__name__)
+
+
+def _can_manage_final_report(user, application):
+    """
+    فحص صلاحية تحرير التقرير النهائي:
+    رئيس الفريق أو عضو معتمد في لجنة التحكيم أو مدير نظام.
+    """
+    if user.is_superuser or user.role == User.Roles.ADMIN:
+        return True, True
+    team = getattr(application, 'review_team', None)
+    if not team:
+        return False, False
+    is_chair = (team.chairperson_id == user.id)
+    is_member = team.members.filter(user=user).exists()
+    return (is_chair or is_member), is_chair
+
+
+@login_required
+def final_external_report_detail(request, pk):
+    """
+    عرض التقرير النهائي للتقييم الخارجي (المخرج 7) بصيغته الرسمية المكتملة
+    المتضمنة الأقسام الاثنا عشر وشريط التتبع للمسار التنظيمي الخماسي.
+    """
+    application = get_object_or_404(AccreditationApplication, pk=pk)
+    user = request.user
+
+    can_access, is_chair = _can_manage_final_report(user, application)
+    is_secretariat = user.role in [
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+        User.Roles.ADMIN,
+    ]
+    is_institution = (user.institution == application.institution and (user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] or user.is_institution_rep))
+
+    if not (can_access or is_secretariat or is_institution or user.is_superuser):
+        messages.error(request, "غير مصرح لك بالاطلاع على التقرير النهائي لهذا الملف.")
+        return redirect('core_dashboard')
+
+    # جلب أو تجهيز التقرير النهائي مع الملء التلقائي الذكي من المراحل السابقة
+    final_report = getattr(application, 'final_evaluation_report', None)
+    if not final_report:
+        # Pre-populate smartly if opening for the first time
+        team = getattr(application, 'review_team', None)
+        chair_name = team.chairperson.get_full_name() if team and team.chairperson else "رئيس الفريق"
+        members_text = ""
+        if team:
+            members_list = [f"- {m.user.get_full_name() or m.user.username} ({m.get_role_in_team_display()})" for m in team.members.all()]
+            members_text = f"رئيس الفريق: د. {chair_name}\nأعضاء الفريق:\n" + "\n".join(members_list)
+
+        # ملخص تقييم المؤشرات
+        scores = IndicatorEvaluationScore.objects.filter(application=application)
+        scores_count = scores.count()
+        ext_rep = getattr(application, 'external_report', None)
+
+        final_report = FinalExternalEvaluationReport.objects.create(
+            application=application,
+            cover_title=f"تقرير التقييم والمراجعة الخارجية النهائي لطلب الاعتماد ({application.application_number})",
+            academic_year=application.academic_year or '2025/2026',
+            executive_summary=(ext_rep.draft_executive_summary if ext_rep and ext_rep.draft_executive_summary else f"خلاصة التقييم الميداني والمكتبي لبرنامج / مؤسسة {application.institution.name}..."),
+            team_composition_and_expertise=members_text or "فريق المراجعين الخارجيين المعتمد بقرار المجلس.",
+            evaluation_methodology="اعتمد الفريق منهجية التقييم المقارن وفحص أدلة التقييم الذاتي، ومطابقتها أثناء النزول الميداني، وعقد المقابلات مع القيادات وهيئة التدريس والطلبة والمستفيدين.",
+            standards_evaluation_results=f"تم تقييم عدد ({scores_count}) مؤشراً وطنياً معتمداً عبر مصفوفة المؤشرات وأدلة التحقق الميداني.",
+            evidence_analysis=f"قام الفريق بفحص وتدقيق بنك الشواهد المرفوع والبالغ عددها ({application.evidences.count()}) وثيقة رسمية ومطابقتها على أرض الواقع.",
+            key_strengths=(ext_rep.preliminary_strengths if ext_rep and ext_rep.preliminary_strengths else "التزام القيادة الأكاديمية بمعايير الجودة، وكفاءة الكادر التدريسي، وتوفر البنية التحتية الأساسية."),
+            deficiencies_and_gaps=(ext_rep.preliminary_gaps if ext_rep and ext_rep.preliminary_gaps else "الحاجة إلى استكمال خطط التحسين لبعض المؤشرات الفرعية ومتابعة قياس مخرجات التعلم دورياً."),
+            actionable_recommendations="1. وضع خطة تصحيحية لمعالجة الفجوات المرصودة.\n2. تعزيز آليات التقييم الدوري لمخرجات البرامج.\n3. تفعيل نظم الرقابة والتحسين السنوي المستمر.",
+            technical_opinion="استناداً إلى الفحص المكتبي والزيارة الميدانية وتدقيق الشواهد ومناقشة رد المؤسسة، يوصي الفريق بمنح الاعتماد للمؤسسة / البرنامج وفقاً للائحة المجلس.",
+            final_recommendation=(ext_rep.final_recommendation if ext_rep else FinalExternalEvaluationReport.RecommendationType.FULL_ACCREDITATION),
+            attachments_index="1. قرار تشكيل الفريق والتكليف الرسمي.\n2. إقرارات النزاهة وخلو المصلحة لكافة الأعضاء.\n3. تقرير المراجعة المكتبية الأولي.\n4. محضر الزيارة الميدانية المعتمد ومقابلات أصحاب المصلحة.\n5. مذكرات الاستفسار وردود الجامعة الرسمية.\n6. مصفوفة تقييم المعايير والمؤشرات التفصيلية."
+        )
+
+    team = getattr(application, 'review_team', None)
+    scores = IndicatorEvaluationScore.objects.filter(application=application)
+
+    upcoming_meetings = CouncilMeeting.objects.filter(
+        status__in=[
+            CouncilMeeting.MeetingStatus.UNDER_PREPARATION,
+            CouncilMeeting.MeetingStatus.INVITATIONS_SENT,
+            CouncilMeeting.MeetingStatus.IN_SESSION
+        ]
+    ).order_by('meeting_date')
+    docketed_item = CouncilAgendaItem.objects.filter(application=application).select_related('meeting').first()
+
+    context = {
+        'application': application,
+        'final_report': final_report,
+        'team': team,
+        'scores': scores,
+        'upcoming_meetings': upcoming_meetings,
+        'docketed_item': docketed_item,
+        'can_access': can_access,
+        'is_chair': is_chair,
+        'is_secretariat': is_secretariat,
+        'is_institution': is_institution,
+    }
+    return render(request, 'accreditation/final_external_report.html', context)
+
+
+def _build_aggregated_final_report_sections(application):
+    """
+    Auto-aggregates all Phase 2 components into structured sections for the Final External Evaluation Report:
+    1. All submitted ReviewerTaskAssignment reports from Team Members
+    2. All External Rubric Evaluation scores (IndicatorEvaluationScore)
+    3. All University Evidences (EvidenceDocument)
+    4. All Preliminary Analytical Report findings & Discrepancy Notes (ReviewerDeskReport + ReviewerClarificationRequest)
+    """
+    tasks = application.reviewer_tasks.filter(
+        status__in=[ReviewerTaskAssignment.TaskStatus.SUBMITTED, ReviewerTaskAssignment.TaskStatus.ACCEPTED]
+    ).select_related('assigned_to', 'standard_category')
+    scores = IndicatorEvaluationScore.objects.filter(application=application).select_related('indicator', 'evaluator')
+    evidences = application.evidences.select_related('indicator').all()
+    clarifications = application.clarification_requests.all()
+    desk_rep = getattr(application, 'reviewer_desk_report', None)
+
+    tasks_lines = []
+    for idx, t in enumerate(tasks, start=1):
+        m_name = t.assigned_to.get_full_name() or t.assigned_to.username
+        cat_txt = f" [{t.standard_category.title}]" if t.standard_category else ""
+        tasks_lines.append(
+            f"{idx}. تكليف ({t.title}){cat_txt} — المُعد: {m_name}:\n"
+            f"   التقرير: {t.member_report_content}\n"
+            f"   الملاحظات والأدلة: {t.member_findings or '—'}"
+        )
+    tasks_summary = "\n\n".join(tasks_lines) if tasks_lines else "لم تُرفع تقارير تكليفات فرعية بعد."
+
+    scores_lines = [
+        f"- [{s.indicator.code}] {s.indicator.title}: {s.get_score_level_display()} (المقيّم: {s.evaluator.get_full_name() or s.evaluator.username})"
+        for s in scores[:40]
+    ]
+    scores_summary = (
+        f"إجمالي المؤشرات المقيّمة في سجل التقييم الخارجي: ({scores.count()}) تقييم.\n"
+        + ("\n".join(scores_lines) if scores_lines else "")
+    )
+
+    ev_lines = [f"- [{ev.code}] {ev.title} (مؤشر {ev.indicator.code})" for ev in evidences[:30]]
+    ev_summary = (
+        f"تم فحص وتدقيق ({evidences.count()}) شاهد ودليل ثبوتي مقدم من الجامعة.\n"
+        + ("\n".join(ev_lines) if ev_lines else "")
+    )
+
+    notes_lines = [f"- {c.document_name}: {c.inquiry_text}" for c in clarifications]
+    if desk_rep:
+        notes_lines.insert(0, f"- خلاصة التقرير التحليلي المقارن الأولي: {desk_rep.desk_findings}")
+    notes_summary = "\n".join(notes_lines) if notes_lines else "لا توجد ملاحظات عدم تطابق مسجلة."
+
+    return {
+        'tasks_summary': tasks_summary,
+        'scores_summary': scores_summary,
+        'ev_summary': ev_summary,
+        'notes_summary': notes_summary,
+        'tasks': tasks,
+    }
+
+
+@login_required
+def final_external_report_edit(request, pk):
+    """
+    Phase 2 Strict Rule:
+    ONLY the Team Chairperson (`review_team.chairperson`) can assemble, edit, and submit
+    the Final External Evaluation Report (combining all Member Task Reports + Evidences +
+    Notes + External Rubrics) and send it EXCLUSIVELY to DG_EVALUATION.
+    """
+    application = get_object_or_404(AccreditationApplication, pk=pk)
+    user = request.user
+    is_chair = is_assigned_chairperson(user, application)
+
+    if not is_chair:
+        return HttpResponseForbidden(
+            "غير مصرح لك: تجميع وتحرير وإرسال التقرير النهائي للتقييم الخارجي مخصص حصراً لرئيس فريق التقييم الخارجي."
+        )
+
+    agg = _build_aggregated_final_report_sections(application)
+    team = application.review_team
+    members_list = [f"- {m.user.get_full_name() or m.user.username} ({m.get_role_in_team_display()})" for m in team.members.select_related('user').all()]
+    team_text = f"رئيس الفريق: {team.chairperson.get_full_name() or team.chairperson.username}\nأعضاء الفريق:\n" + "\n".join(members_list)
+
+    final_report, created = FinalExternalEvaluationReport.objects.get_or_create(
+        application=application,
+        defaults={
+            'cover_title': f"التقرير النهائي للتقييم الخارجي — {application.institution.name} ({application.application_number})",
+            'academic_year': application.academic_year or '2025/2026',
+            'executive_summary': f"خلاصة التقييم الخارجي الشامل المجمع من تقارير الفريق وسجل تقييم المعايير لـ ({application.institution.name}).",
+            'team_composition_and_expertise': team_text,
+            'evaluation_methodology': "تم تجميع تقارير التكليفات الميدانية من أعضاء الفريق ومطابقة التقييم الذاتي والشواهد مع سجل تقييم المعايير الخارجي.",
+            'standards_evaluation_results': agg['scores_summary'],
+            'evidence_analysis': f"{agg['ev_summary']}\n\n--- تقارير تكليفات أعضاء الفريق ---\n{agg['tasks_summary']}",
+            'key_strengths': "نقاط القوة المرصودة من تقارير أعضاء الفريق...",
+            'deficiencies_and_gaps': f"الملاحظات والفجوات المرصودة:\n{agg['notes_summary']}",
+            'actionable_recommendations': "التوصيات الفنية والتحسينية...",
+            'technical_opinion': "الرأي الفني الختامي للفريق وفق معايير الاعتماد...",
+        }
+    )
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'save_draft')
+
+        if action == 'auto_aggregate':
+            # Re-aggregate fresh Member Task Reports + External Rubrics + Evidences + Discrepancy Notes
+            final_report.team_composition_and_expertise = team_text
+            final_report.standards_evaluation_results = agg['scores_summary']
+            final_report.evidence_analysis = f"{agg['ev_summary']}\n\n--- تقارير تكليفات أعضاء الفريق ---\n{agg['tasks_summary']}"
+            final_report.deficiencies_and_gaps = f"الملاحظات والفجوات المرصودة:\n{agg['notes_summary']}"
+            final_report.save()
+            messages.success(request, "تم تجميع كافة تقارير أعضاء الفريق والأدلة والشواهد والملاحظات وسجل التقييم الخارجي تلقائياً داخل التقرير النهائي.")
+            return redirect('accreditation:final_external_report_edit', pk=application.pk)
+
+        final_report.cover_title = request.POST.get('cover_title', final_report.cover_title)
+        final_report.academic_year = request.POST.get('academic_year', final_report.academic_year)
+        final_report.executive_summary = request.POST.get('executive_summary', final_report.executive_summary)
+        final_report.team_composition_and_expertise = request.POST.get('team_composition_and_expertise', final_report.team_composition_and_expertise)
+        final_report.evaluation_methodology = request.POST.get('evaluation_methodology', final_report.evaluation_methodology)
+        final_report.standards_evaluation_results = request.POST.get('standards_evaluation_results', final_report.standards_evaluation_results)
+        final_report.evidence_analysis = request.POST.get('evidence_analysis', final_report.evidence_analysis)
+        final_report.key_strengths = request.POST.get('key_strengths', final_report.key_strengths)
+        final_report.deficiencies_and_gaps = request.POST.get('deficiencies_and_gaps', final_report.deficiencies_and_gaps)
+        final_report.actionable_recommendations = request.POST.get('actionable_recommendations', final_report.actionable_recommendations)
+        final_report.technical_opinion = request.POST.get('technical_opinion', final_report.technical_opinion)
+        final_report.final_recommendation = request.POST.get('final_recommendation', final_report.final_recommendation)
+        final_report.attachments_index = request.POST.get('attachments_index', final_report.attachments_index)
+
+        if 'report_pdf_file' in request.FILES:
+            final_report.report_pdf_file = request.FILES['report_pdf_file']
+
+        if action == 'sign_and_submit_to_dg':
+            final_report.is_signed_by_chair = True
+            final_report.chair_signature_date = timezone.now()
+            final_report.team_concurrence_confirmed = True
+            final_report.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.SUBMITTED_TO_DG
+            final_report.submitted_to_dg_at = timezone.now()
+            final_report.save()
+
+            # Mark all submitted team member task reports as ACCEPTED/incorporated
+            application.reviewer_tasks.filter(
+                status=ReviewerTaskAssignment.TaskStatus.SUBMITTED
+            ).update(status=ReviewerTaskAssignment.TaskStatus.ACCEPTED)
+
+            application.status = ApplicationStatus.FINAL_REPORT_READY
+            application.save(update_fields=['status'])
+
+            record_audit_log(
+                user=request.user,
+                action='FINAL_REPORT_SUBMITTED_TO_DG',
+                target_model='FinalExternalEvaluationReport',
+                target_id=final_report.pk,
+                details=f"تجميع وتوقيع التقرير النهائي للتقييم الخارجي للطلب ({application.application_number}) وإرساله لمدير عام التقييم والمراجعة الخارجية.",
+                request=request
+            )
+
+            # STRICT NOTIFICATION: EXCLUSIVELY to DG_EVALUATION ONLY!
+            chair_name = request.user.get_full_name() or request.user.username
+            for dg_eval in get_dg_evaluation_users():
+                send_notification(
+                    user=dg_eval,
+                    title=f"وصول التقرير النهائي للتقييم الخارجي: {application.institution.name} ({application.application_number})",
+                    message=(
+                        f"قام رئيس فريق التقييم الخارجي ({chair_name}) بتجميع كافة تقارير أعضاء الفريق والأدلة والشواهد "
+                        f"والملاحظات وسجل تقييم المعايير في التقرير النهائي للتقييم الخارجي لـ ({application.institution.name}) "
+                        f"للطلب ({application.application_number}) وإرساله إليكم. اضغط للاطلاع على التقرير النهائي."
+                    ),
+                    url=f"/accreditation/{application.pk}/final-report/",
+                )
+
+            messages.success(
+                request,
+                "تم تجميع وتوقيع التقرير النهائي للتقييم الخارجي وإرساله مع إشعار رسمي إلى مدير عام التقييم والمراجعة الخارجية بنجاح."
+            )
+            return redirect('accreditation:final_external_report_detail', pk=application.pk)
+
+        final_report.save()
+        messages.success(request, "تم حفظ مسودة التقرير النهائي بنجاح.")
+        return redirect('accreditation:final_external_report_detail', pk=application.pk)
+
+    context = {
+        'application': application,
+        'final_report': final_report,
+        'is_chair': is_chair,
+        'submitted_tasks': agg['tasks'],
+    }
+    return render(request, 'accreditation/final_external_report_edit.html', context)
+
+
+# ==============================================================================
+# المسار التنظيمي الخماسي (5-Step Organizational Workflow Actions)
+# ==============================================================================
+
+@login_required
+def final_report_dg_register(request, pk):
+    """
+    الخطوة 2 و 3 في المسار التنظيمي:
+    إدارة الاعتماد والتراخيص / إدارة التقييم تستلم وتسجل التقرير وتحيله للأمانة العامة.
+    """
+    final_report = get_object_or_404(FinalExternalEvaluationReport, application_id=pk)
+    user = request.user
+
+    allowed_roles = [
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.ADMIN,
+    ]
+    if not (user.is_superuser or user.role in allowed_roles):
+        raise PermissionDenied("غير مصرح لك بتسجيل وإحالة التقرير الفني للأمانة العامة.")
+
+    final_report.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.REGISTERED_AND_REFERRED
+    final_report.registered_by_dg_at = timezone.now()
+    final_report.save()
+
+    record_audit_log(
+        user=user,
+        action='FINAL_REPORT_REFERRED_TO_SECRETARIAT',
+        target_model='FinalExternalEvaluationReport',
+        target_id=final_report.pk,
+        details=f"تسجيل التقرير النهائي للطلب ({final_report.application.application_number}) وإحالته للأمانة العامة",
+        request=request
+    )
+    messages.success(request, "تم استلام التقرير النهائي وتسجيله وإحالته رسمياً للأمانة العامة (المرحلة 3 من المسار التنظيمي).")
+    return redirect('accreditation:final_external_report_detail', pk=pk)
+
+
+@login_required
+def final_report_docket_for_council(request, pk):
+    """
+    الخطوة 4 في المسار التنظيمي:
+    الأمانة العامة تراجع التقرير وتدرجه في جدول أعمال جلسة مجلس الإدارة القادمة،
+    مع إنشاء أو ربط بند جدول الأعمال تلقائياً وتفويض رئيس فريق التقييم الخارجي لحضور البند.
+    """
+    final_report = get_object_or_404(FinalExternalEvaluationReport, application_id=pk)
+    user = request.user
+
+    allowed_roles = [
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.ADMIN,
+    ]
+    if not (user.is_superuser or user.role in allowed_roles):
+        raise PermissionDenied("غير مصرح لك بإدراج التقرير في جدول أعمال المجلس.")
+
+    app = final_report.application
+    meeting_id = request.POST.get('meeting_id') or request.GET.get('meeting_id')
+    meeting = None
+    if meeting_id:
+        meeting = CouncilMeeting.objects.filter(pk=meeting_id).first()
+    if not meeting:
+        meeting = CouncilMeeting.objects.filter(
+            status__in=[
+                CouncilMeeting.MeetingStatus.UNDER_PREPARATION,
+                CouncilMeeting.MeetingStatus.INVITATIONS_SENT,
+                CouncilMeeting.MeetingStatus.IN_SESSION
+            ]
+        ).order_by('meeting_date').first()
+
+    agenda_item = None
+    if meeting:
+        agenda_item = meeting.agenda_items.filter(application=app).first()
+        if not agenda_item:
+            position = meeting.agenda_items.count() + 1
+            item_number = f"بند ({position})"
+            title = f"النظر في التقرير النهائي للتقييم الخارجي لطلب الاعتماد: {app.institution.name}"
+            category = (
+                CouncilAgendaItem.ItemCategory.INSTITUTIONAL_ACCREDITATION
+                if app.is_institutional
+                else CouncilAgendaItem.ItemCategory.PROGRAM_ACCREDITATION
+            )
+            agenda_item = CouncilAgendaItem.objects.create(
+                meeting=meeting,
+                item_number=item_number,
+                position=position,
+                title=title,
+                item_category=category,
+                referring_entity="الأمانة العامة - الإدارة العامة للاعتماد والتراخيص",
+                presenter_name=user.get_full_name() or "الأمانة العامة للمجلس",
+                presenter_user=user,
+                description=(
+                    f"مناقشة التقرير النهائي للتقييم الخارجي (المكون من 12 قسماً) لطلب الاعتماد رقم "
+                    f"({app.application_number}) لـ ({app.institution.name})، ودراسة تقرير المقارنة التحليلي "
+                    f"وحق الرد المؤسسي تمهيداً للاقتراع والبت النهائي في منح الاعتماد."
+                ),
+                justification="استيفاء جميع مراحل التقييم والمراجعة الميدانية وصدور التقرير النهائي المعتمد بـ 12 قسماً.",
+                initial_recommendation=f"توصية فريق التقييم الخارجي: {final_report.get_final_recommendation_display()}",
+                required_action=CouncilAgendaItem.RequiredAction.APPROVAL,
+                status=CouncilAgendaItem.ItemStatus.SCHEDULED,
+                application=app,
+            )
+
+        # تفويض رئيس فريق التقييم الخارجي لحضور الجلسة والإفادة بشأن البند
+        team = getattr(app, 'review_team', None)
+        if team and team.chairperson:
+            agenda_item.authorized_experts.add(team.chairperson)
+
+        # ربط ملف التقرير النهائي بمرفقات الجلسة الرسمية
+        if final_report.report_pdf_file and not CouncilMeetingAttachment.objects.filter(agenda_item=agenda_item, title__contains="التقرير النهائي").exists():
+            CouncilMeetingAttachment.objects.create(
+                meeting=meeting,
+                agenda_item=agenda_item,
+                title=f"التقرير النهائي للتقييم الخارجي (12 قسماً) - {app.institution.name}",
+                file=final_report.report_pdf_file,
+                document_type="FINAL_EXTERNAL_REPORT",
+                uploaded_by=user
+            )
+
+    final_report.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.PREPARED_FOR_COUNCIL
+    final_report.docketed_for_council_at = timezone.now()
+    final_report.save()
+
+    app.status = ApplicationStatus.IN_COUNCIL_REVIEW
+    app.save(update_fields=['status'])
+
+    record_audit_log(
+        user=user,
+        action='FINAL_REPORT_DOCKETED_FOR_COUNCIL',
+        target_model='FinalExternalEvaluationReport',
+        target_id=final_report.pk,
+        details=(
+            f"إدراج التقرير النهائي للطلب ({app.application_number}) في جدول أعمال الجلسة "
+            f"({meeting.meeting_number if meeting else 'المجلس القادمة'})"
+        ),
+        request=request
+    )
+
+    if meeting and agenda_item:
+        messages.success(
+            request,
+            f"تمت مراجعة التقرير وإدراجه رسمياً كبند ({agenda_item.item_number}) في جدول أعمال الجلسة رقم ({meeting.meeting_number})، "
+            f"وربط كافة وثائق ومحاضر التقييم الخارجي بالبند وتفويض رئيس الفريق بالحضور."
+        )
+        return redirect('decisions:agenda_item_detail', item_pk=agenda_item.pk)
+
+    messages.success(request, "تمت مراجعة التقرير وإدراجه رسمياً في جدول أعمال مجلس الإدارة القادم (المرحلة 4 من المسار التنظيمي).")
+    return redirect('accreditation:final_external_report_detail', pk=pk)
+
+
+@login_required
+def final_report_record_council_discussion(request, pk):
+    """
+    الخطوة 5 في المسار التنظيمي:
+    مجلس الإدارة يناقش التقرير النهائي بحضور رئيس وفريق التقييم الخارجي ويوثق المداولة.
+    """
+    final_report = get_object_or_404(FinalExternalEvaluationReport, application_id=pk)
+    user = request.user
+
+    allowed_roles = [
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.ADMIN,
+    ]
+    if not (user.is_superuser or user.role in allowed_roles):
+        raise PermissionDenied("صلاحية تسجيل مناقشة المجلس محصورة برئاسة وأمانة المجلس.")
+
+    if request.method == 'POST':
+        notes = request.POST.get('council_discussion_notes', '').strip()
+        discussion_date_str = request.POST.get('council_discussion_date', '').strip()
+
+        final_report.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.DISCUSSED_IN_COUNCIL
+        final_report.council_discussion_notes = notes
+        if discussion_date_str:
+            try:
+                from datetime import datetime
+                final_report.council_discussion_date = datetime.strptime(discussion_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                final_report.council_discussion_date = timezone.now().date()
+        else:
+            final_report.council_discussion_date = timezone.now().date()
+
+        final_report.save()
+
+        record_audit_log(
+            user=user,
+            action='FINAL_REPORT_DISCUSSED_IN_COUNCIL',
+            target_model='FinalExternalEvaluationReport',
+            target_id=final_report.pk,
+            details=f"توثيق مناقشة مجلس الإدارة للتقرير النهائي للطلب ({final_report.application.application_number}) بحضور الفريق",
+            request=request
+        )
+        messages.success(request, "تم توثيق مناقشة المجلس للتقرير النهائي بنجاح، والملف جاهز الآن لعملية التصويت وإصدار القرار الوزاري.")
+
+    return redirect('accreditation:final_external_report_detail', pk=pk)

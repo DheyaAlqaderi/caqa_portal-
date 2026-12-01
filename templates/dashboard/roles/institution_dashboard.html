@@ -1,0 +1,752 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}بوابة ممثل المؤسسة التعليمية | مجلس الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<!-- Top Header for Institution Officer -->
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <span class="badge bg-success text-white px-3 py-1 fw-bold fs-6 shadow-sm">
+                <i class="fa-solid fa-university me-1"></i> {{ institution.name|default:"المؤسسة التعليمية" }}
+            </span>
+            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-3 py-1">
+                {{ user.get_role_display|default:"عميد مركز التطوير الأكاديمي وضمان الجودة" }}
+            </span>
+            {% if institution.code %}
+            <span class="badge bg-light text-muted border font-monospace">
+                كود الجامعة: {{ institution.code }}
+            </span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            لوحة قيادة الجودة والاعتماد الأكاديمي للمؤسسة
+        </h3>
+        <p class="text-muted mb-0">
+            متابعة إعداد الدراسات الذاتية لبرامج وكليات الجامعة، وبنك الشواهد والأدلة، واستيفاء النواقص المكتبية، ومتابعة الزيارات الميدانية، وممارسة حق الرد المؤسسي.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="d-flex gap-2 justify-content-lg-end flex-wrap">
+            {% if institution %}
+            <a href="{% url 'institutions:detail' institution.pk %}" class="btn btn-outline-secondary py-2 px-3 shadow-sm">
+                <i class="fa-solid fa-sitemap me-1"></i> هيكل الكليات والقيادات
+            </a>
+            {% endif %}
+            <div class="btn-group shadow-sm">
+                <button type="button" class="btn btn-success dropdown-toggle fw-bold py-2 px-3" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fa-solid fa-plus-circle me-1"></i> تقديم طلب اعتماد جديد
+                </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow border-0">
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'accreditation:application_create' %}?track=INSTITUTIONAL">
+                        <i class="fa-solid fa-university text-success me-2"></i> طلب اعتماد مؤسسي للجامعة
+                    </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <a class="dropdown-item py-2" href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC">
+                        <i class="fa-solid fa-graduation-cap text-primary me-2"></i> طلب اعتماد برامجي لتخصص أكاديمي
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Deficiency Emergency Banner if any -->
+{% if deficiency_count > 0 %}
+<div class="alert alert-danger border-0 shadow-sm p-3 mb-4 rounded-3 border-start border-5 border-danger">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="fs-1 text-danger">
+                <i class="fa-solid fa-triangle-exclamation fa-shake"></i>
+            </div>
+            <div>
+                <h5 class="fw-bold mb-1 text-danger">إشعار نواقص فنية ومكتبية عاجل يتطلب الاستيفاء!</h5>
+                <p class="mb-0 text-dark small">
+                    يوجد عدد (<strong>{{ deficiency_count }}</strong>) طلبات اعتماد لديها نواقص رسمية موجهة من أمانة المجلس. يرجى استكمال الوثائق وإعادة الرفع قبل انتهاء المهلة المقررة نظاماً.
+                </p>
+            </div>
+        </div>
+        <div>
+            <a href="?tab=deficiencies" class="btn btn-danger fw-bold px-3 py-2 shadow-sm">
+                <i class="fa-solid fa-file-circle-exclamation me-1"></i> استعراض النواقص واستيفائها الآن
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Institution Metrics Isolated Counters (Zero Leakage of State Totals) -->
+<div class="row g-3 mb-4">
+    <!-- 1. طلبات الاعتماد الجارية -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-primary shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">طلبات الاعتماد الجارية</div>
+                    <div class="fs-2 fw-black text-primary">{{ active_apps_count }}</div>
+                    <small class="text-muted">مؤسسي وبرامجي</small>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=active_apps" class="small text-decoration-none fw-bold text-primary">
+                    ملفات الطلبات الجارية <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. النواقص الفنية المطلوبة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 {% if deficiency_count > 0 %}border-danger bg-danger bg-opacity-10{% else %}border-success{% endif %} shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">استيفاء النواقص المكتبية</div>
+                    <div class="fs-2 fw-black {% if deficiency_count > 0 %}text-danger{% else %}text-success{% endif %}">{{ deficiency_count }}</div>
+                    <small class="{% if deficiency_count > 0 %}text-danger{% else %}text-success{% endif %} fw-bold">
+                        {% if deficiency_count > 0 %}
+                        <i class="fa-solid fa-triangle-exclamation me-1"></i> يتطلب إجراء عاجل
+                        {% else %}
+                        <i class="fa-solid fa-check-circle me-1"></i> لا توجد نواقص معلقة
+                        {% endif %}
+                    </small>
+                </div>
+                <div class="{% if deficiency_count > 0 %}bg-danger bg-opacity-20 text-danger{% else %}bg-success bg-opacity-10 text-success{% endif %} p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-clipboard-question"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=deficiencies" class="small text-decoration-none fw-bold {% if deficiency_count > 0 %}text-danger{% else %}text-success{% endif %}">
+                    إدارة النواقص <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. البرامج والكليات المعتمدة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-success shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">البرامج والكليات المعتمدة</div>
+                    <div class="fs-2 fw-black text-success">{{ accredited_count }}</div>
+                    <small class="text-success fw-bold">
+                        <i class="fa-solid fa-certificate me-1"></i> {{ conditional_count }} اعتماد مشروط
+                    </small>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-award"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=surveillance" class="small text-decoration-none fw-bold text-success">
+                    متابعة خطط التحسين <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. المطالبات المالية -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 {% if unpaid_invoices_count > 0 %}border-warning{% else %}border-info{% endif %} shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">فواتير ورسوم الاعتماد</div>
+                    <div class="fs-2 fw-black text-dark">{{ unpaid_invoices_count }}</div>
+                    <small class="{% if unpaid_invoices_count > 0 %}text-danger{% else %}text-muted{% endif %} fw-bold">
+                        {% if unpaid_invoices_count > 0 %}
+                        <i class="fa-solid fa-receipt me-1"></i> بانتظار السداد
+                        {% else %}
+                        <i class="fa-solid fa-check me-1"></i> مسددة بالكامل
+                        {% endif %}
+                    </small>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=finances" class="small text-decoration-none fw-bold text-info">
+                    سجل الفواتير والسداد <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Institution Navigation Tabs -->
+<div class="card card-custom border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom p-0">
+        <ul class="nav nav-tabs card-header-tabs m-0 border-0 flex-nowrap overflow-auto" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'active_apps' %}active border-bottom border-primary border-3 text-primary{% else %}text-muted{% endif %}" href="?tab=active_apps">
+                    <i class="fa-solid fa-folder-open me-2"></i> 1. طلبات الاعتماد الجارية
+                    <span class="badge bg-primary ms-2">{{ active_apps_data|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'deficiencies' %}active border-bottom border-danger border-3 text-danger{% else %}text-muted{% endif %}" href="?tab=deficiencies">
+                    <i class="fa-solid fa-triangle-exclamation me-2"></i> 2. طوارئ استيفاء النواقص
+                    {% if deficiency_count > 0 %}
+                    <span class="badge bg-danger ms-2">{{ deficiency_count }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'field_visits' %}active border-bottom border-warning border-3 text-warning{% else %}text-muted{% endif %}" href="?tab=field_visits">
+                    <i class="fa-solid fa-building-flag me-2"></i> 3. الزيارات الميدانية وحق الرد
+                    <span class="badge bg-warning text-dark ms-2">{{ field_visits_apps|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'finances' %}active border-bottom border-info border-3 text-info{% else %}text-muted{% endif %}" href="?tab=finances">
+                    <i class="fa-solid fa-file-invoice-dollar me-2"></i> 4. الرسوم والفواتير
+                    <span class="badge bg-info text-white ms-2">{{ invoices_qs|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'surveillance' %}active border-bottom border-success border-3 text-success{% else %}text-muted{% endif %}" href="?tab=surveillance">
+                    <i class="fa-solid fa-clock-rotate-left me-2"></i> 5. الرقابة والتحسين السنوي
+                    <span class="badge bg-success ms-2">{{ cip_plans|length|add:amr_reports|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'grievances' %}active border-bottom border-secondary border-3 text-secondary{% else %}text-muted{% endif %}" href="?tab=grievances">
+                    <i class="fa-solid fa-scale-balanced me-2"></i> 6. التظلمات والطعون
+                    <span class="badge bg-secondary ms-2">{{ grievances|length }}</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card-body p-4">
+        <!-- ============================================================== -->
+        <!-- TAB 1: ملفات وطلبات الاعتماد الجارية                            -->
+        <!-- ============================================================== -->
+        {% if active_tab == 'active_apps' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="fa-solid fa-folder-open text-primary me-2"></i> ملفات طلبات الاعتماد الخاصة بـ ({{ institution.name }})
+            </h5>
+            <span class="badge bg-light text-muted border">بيانات حصرية للمؤسسة</span>
+        </div>
+
+        {% if active_apps_data %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المسار المستهدف</th>
+                        <th>المرحلة الإجرائية والحالة</th>
+                        <th style="min-width: 200px;">تقدم إعداد الدراسة الذاتية والشواهد</th>
+                        <th>مصادقة رئيس الجامعة</th>
+                        <th class="text-center" style="min-width: 170px;">الإجراءات التنفيذية</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in active_apps_data %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">
+                            {{ item.app.application_number }}
+                            <div class="small text-muted font-monospace">{{ item.app.created_at|date:"Y-m-d" }}</div>
+                        </td>
+                        <td>
+                            {% if item.app.is_institutional %}
+                            <span class="badge bg-success bg-opacity-10 text-success border mb-1">اعتماد مؤسسي</span>
+                            <div class="fw-bold">{{ institution.name }}</div>
+                            {% else %}
+                            <span class="badge bg-primary bg-opacity-10 text-primary border mb-1">اعتماد برامجي</span>
+                            <div class="fw-bold">{{ item.app.program.name|default:"برنامج أكاديمي" }}</div>
+                            <small class="text-muted">{{ item.app.program.get_degree_level_display }} - {{ item.app.program.college.name }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="mb-1">
+                                <span class="badge bg-secondary">
+                                    المرحلة {{ item.app.current_stage }}: {{ item.app.get_current_stage_display|slice:"11:35" }}
+                                </span>
+                            </div>
+                            {% if item.app.status == 'DESK_DEFICIENCY' %}
+                            <span class="badge bg-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> مطلوب استيفاء نواقص</span>
+                            {% elif item.app.status == 'FULL_ACCREDITATION' %}
+                            <span class="badge bg-success"><i class="fa-solid fa-award me-1"></i> اعتماد كامل 5 سنوات</span>
+                            {% elif item.app.status == 'CONDITIONAL_ACCREDITATION' %}
+                            <span class="badge bg-warning text-dark"><i class="fa-solid fa-clock-rotate-left me-1"></i> اعتماد مشروط</span>
+                            {% else %}
+                            <span class="badge bg-light text-dark border">{{ item.app.get_status_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex justify-content-between align-items-center mb-1 small">
+                                <span class="fw-bold text-muted">إنجاز المؤشرات الذاتية</span>
+                                <span class="fw-bold font-monospace text-primary">{{ item.answered_inds }} / {{ item.total_inds }} ({{ item.progress_pct }}%)</span>
+                            </div>
+                            <div class="progress mb-2" style="height: 7px;">
+                                <div class="progress-bar {% if item.progress_pct == 100 %}bg-success{% elif item.progress_pct > 50 %}bg-primary{% else %}bg-warning{% endif %}"
+                                     role="progressbar" style="width: {{ item.progress_pct }}%;"></div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 small">
+                                <span class="badge bg-light text-secondary border">
+                                    <i class="fa-solid fa-paperclip me-1"></i> {{ item.evidence_count }} شاهد مرفوع
+                                </span>
+                            </div>
+                        </td>
+                        <td>
+                            {% if item.app.president_endorsed %}
+                            <span class="badge bg-success bg-opacity-10 text-success border p-2">
+                                <i class="fa-solid fa-stamp me-1"></i> مصادق عليه رسمياً
+                            </span>
+                            {% if item.app.president_decree_ref %}
+                            <div class="small text-muted font-monospace mt-1">{{ item.app.president_decree_ref }}</div>
+                            {% endif %}
+                            {% else %}
+                            <span class="badge bg-warning bg-opacity-10 text-warning border p-2">
+                                <i class="fa-solid fa-hourglass-half me-1"></i> بانتظار مصادقة الرئيس
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group btn-group-sm">
+                                <a href="{% url 'accreditation:application_detail' item.app.pk %}" class="btn btn-outline-primary" title="عرض تفاصيل الملف">
+                                    <i class="fa-solid fa-eye"></i>
+                                </a>
+                                <a href="{% url 'accreditation:self_study_edit' item.app.pk %}" class="btn btn-outline-success" title="تحرير الدراسة الذاتية">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </a>
+                                <a href="{% url 'accreditation:evidence_manage' item.app.pk %}" class="btn btn-outline-secondary" title="بنك الشواهد">
+                                    <i class="fa-solid fa-paperclip"></i>
+                                </a>
+                                <a href="{% url 'accreditation:application_timeline' item.app.pk %}" class="btn btn-outline-dark" title="الجدول الزمني">
+                                    <i class="fa-solid fa-timeline"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fa-solid fa-folder-plus display-4 mb-3 text-secondary"></i>
+            <h5 class="fw-bold">لم تسجل مؤسستكم أي طلبات اعتماد حتى الآن.</h5>
+            <p class="text-muted">ابدأ الآن برفع أول طلب اعتماد مؤسسي للجامعة أو برامجي لأحد التخصصات الأكاديمية.</p>
+            <a href="{% url 'accreditation:application_create' %}" class="btn btn-success fw-bold px-4">
+                <i class="fa-solid fa-plus me-1"></i> تقديم طلب اعتماد جديد
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- ============================================================== -->
+        <!-- TAB 2: طوارئ استيفاء النواقص المكتبية والفنية                   -->
+        <!-- ============================================================== -->
+        {% elif active_tab == 'deficiencies' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-danger mb-0">
+                <i class="fa-solid fa-triangle-exclamation me-2"></i> سجل طوارئ النواقص الفنية والمكتبية (مرحلة الفحص المكتبي)
+            </h5>
+            <span class="badge bg-danger text-white">إجراءات عاجلة</span>
+        </div>
+
+        {% if deficiency_apps %}
+        <div class="row g-3">
+            {% for item in deficiency_apps %}
+            <div class="col-12">
+                <div class="card border-danger border-2 shadow-sm">
+                    <div class="card-header bg-danger bg-opacity-10 d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="font-monospace fw-bold text-danger fs-5">{{ item.app.application_number }}</span>
+                            <span class="badge bg-danger">مطلوب استيفاء نواقص</span>
+                            <span class="text-dark fw-bold">
+                                {% if item.app.is_institutional %}الاعتماد المؤسسي{% else %}{{ item.app.program.name }}{% endif %}
+                            </span>
+                        </div>
+                        <div class="text-muted small">
+                            تاريخ التقديم: {{ item.app.created_at|date:"Y-m-d" }}
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <!-- ملاحظات الفاحص المكتبي -->
+                        <div class="alert alert-light border mb-3">
+                            <h6 class="fw-bold text-dark mb-2">
+                                <i class="fa-solid fa-clipboard-list text-danger me-2"></i> بيان النواقص والملاحظات الفنية الموجهة من المجلس:
+                            </h6>
+                            {% with last_review=item.app.desk_reviews.last %}
+                            {% if last_review and last_review.deficiencies_requested %}
+                            <div class="p-3 bg-white border rounded text-dark font-monospace" style="white-space: pre-wrap;">
+                                {{ last_review.deficiencies_requested }}
+                            </div>
+                            {% if last_review.technical_remarks %}
+                            <div class="mt-2 small text-muted">
+                                <strong>توجيهات إضافية:</strong> {{ last_review.technical_remarks }}
+                            </div>
+                            {% endif %}
+                            {% else %}
+                            <p class="text-muted mb-0">يرجى مراجعة تفاصيل الملف أو التواصل مع أمانة المجلس لمطابقة الوثائق الناقصة.</p>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="small text-muted">
+                                <i class="fa-solid fa-info-circle text-primary me-1"></i>
+                                يُرجى رفع الوثائق والشواهد المستوفاة في بنك الشواهد ثم النقر على زر <strong>إعادة الرفع والاستيفاء</strong> لإشعار الأمانة العامة.
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a href="{% url 'accreditation:evidence_manage' item.app.pk %}" class="btn btn-outline-secondary btn-sm">
+                                    <i class="fa-solid fa-paperclip me-1"></i> بنك الشواهد
+                                </a>
+                                <a href="{% url 'accreditation:application_resubmit' item.app.pk %}" class="btn btn-danger btn-sm fw-bold">
+                                    <i class="fa-solid fa-reply me-1"></i> إعادة الرفع واستيفاء النواقص
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <div class="display-4 text-success mb-3"><i class="fa-solid fa-circle-check"></i></div>
+            <h5 class="fw-bold text-dark">كافة طلبات جامعتكم مستوفاة ومكتملة مكتبياً!</h5>
+            <p class="text-muted">لا توجد أي طلبات موجه لها إشعار نواقص حالياً.</p>
+        </div>
+        {% endif %}
+
+        <!-- ============================================================== -->
+        <!-- TAB 3: الزيارات الميدانية وحق الرد المؤسسي                     -->
+        <!-- ============================================================== -->
+        {% elif active_tab == 'field_visits' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="fa-solid fa-building-flag text-warning me-2"></i> الزيارات الميدانية ومسودات تقارير التحكيم الخارجي وحق الرد
+            </h5>
+            <span class="badge bg-light text-muted border">المرحلة 4 و 5</span>
+        </div>
+
+        {% if field_visits_apps %}
+        <div class="row g-3">
+            {% for item in field_visits_apps %}
+            <div class="col-12">
+                <div class="card card-custom border shadow-sm p-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 border-bottom pb-2">
+                        <div>
+                            <span class="font-monospace fw-bold text-primary fs-5">{{ item.app.application_number }}</span>
+                            <span class="badge bg-secondary ms-2">{{ item.app.get_track_display }}</span>
+                            <span class="fw-bold ms-2">{% if item.app.program %}{{ item.app.program.name }}{% else %}{{ institution.name }}{% endif %}</span>
+                        </div>
+                        <div>
+                            <span class="badge bg-warning text-dark p-2">{{ item.app.get_status_display }}</span>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded h-100">
+                                <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-users text-primary me-2"></i> فريق التحكيم والمراجعة الخارجية:</h6>
+                                {% if item.app.review_team %}
+                                <div class="small mb-1"><strong>رئيس الفريق:</strong> {{ item.app.review_team.chairperson.get_full_name|default:"لم يحدد" }}</div>
+                                <div class="small"><strong>أعضاء الفريق:</strong> {{ item.app.review_team.members.count }} خبراء محكمين</div>
+                                {% else %}
+                                <span class="text-muted small">قيد التشكيل والتعيين من الإدارة العامة للتقييم.</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="p-3 bg-light rounded h-100">
+                                <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-calendar-day text-success me-2"></i> جدول النزول الميداني:</h6>
+                                {% if item.visit %}
+                                <div class="small mb-1"><strong>تاريخ الزيارة:</strong> من {{ item.visit.start_date|date:"Y-m-d" }} إلى {{ item.visit.end_date|date:"Y-m-d" }}</div>
+                                <div class="small"><strong>الحالة:</strong> {{ item.visit.get_status_display }}</div>
+                                {% else %}
+                                <span class="text-muted small">لم يتم اعتماد جدول النزول الميداني بعد.</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- حق الرد المؤسسي على مسودة التقرير الخارجي -->
+                    {% if item.app.status in 'DRAFT_REPORT_ISSUED,WAITING_INSTITUTION_RESPONSE,RESPONSE_SUBMITTED' %}
+                    <div class="alert alert-info border-0 p-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h6 class="fw-bold text-info mb-1"><i class="fa-solid fa-scale-balanced me-2"></i> مسودة تقرير التحكيم الخارجي وحق الرد المؤسسي:</h6>
+                            <p class="mb-0 small text-dark">
+                                تم إصدار مسودة التقرير الخارجي. يحق للمؤسسة وفقاً للائحة تقديم تعقيبها وردها الرسمي خلال 15 يوماً من تاريخ التبليغ.
+                            </p>
+                        </div>
+                        <div>
+                            <a href="{% url 'accreditation:external_report_manage' item.app.pk %}" class="btn btn-info text-white fw-bold btn-sm">
+                                <i class="fa-solid fa-pen-fancy me-1"></i> ممارسة حق الرد المؤسسي
+                            </a>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fa-solid fa-calendar-check display-4 mb-3 text-secondary"></i>
+            <h5 class="fw-bold">لا توجد زيارات ميدانية مجدولة أو مسودات تقارير قيد الرد حالياً.</h5>
+            <p class="text-muted">ستظهر الملفات هنا بمجرد استيفاء الفحص المكتبي وتعيين لجان التحكيم الميداني.</p>
+        </div>
+        {% endif %}
+
+        <!-- ============================================================== -->
+        <!-- TAB 4: الرسوم والفواتير وسندات السداد                          -->
+        <!-- ============================================================== -->
+        {% elif active_tab == 'finances' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="fa-solid fa-file-invoice-dollar text-info me-2"></i> سجل المطالبات المالية ورسوم الاعتماد لجامعة ({{ institution.name }})
+            </h5>
+            <a href="{% url 'operations:invoices_list' %}" class="btn btn-sm btn-outline-info fw-bold">
+                <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> فتح بوابة الفواتير
+            </a>
+        </div>
+
+        {% if invoices_qs %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الفاتورة</th>
+                        <th>الملف أو الخدمة المرتبطة</th>
+                        <th>المبلغ القانوني</th>
+                        <th>حالة السداد</th>
+                        <th>إشعار التوريد البنكي</th>
+                        <th>تاريخ الإصدار</th>
+                        <th class="text-center">إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in invoices_qs %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ inv.invoice_number }}</td>
+                        <td>
+                            <div class="fw-bold">{{ inv.fee_schedule.service_name|default:"رسوم اعتماد" }}</div>
+                            <small class="text-muted font-monospace">طلب: {{ inv.application.application_number }}</small>
+                        </td>
+                        <td class="fw-bold font-monospace text-dark">{{ inv.total_amount|floatformat:0 }} ر.ي</td>
+                        <td>
+                            {% if inv.status == 'PAID' %}
+                            <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> مسدد بالكامل</span>
+                            {% elif inv.status == 'PARTIALLY_PAID' %}
+                            <span class="badge bg-info">مسدد جزئياً</span>
+                            {% elif inv.status == 'EXEMPTED' %}
+                            <span class="badge bg-secondary">معفى بقرار وزاري</span>
+                            {% else %}
+                            <span class="badge bg-danger"><i class="fa-solid fa-clock me-1"></i> بانتظار السداد</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if inv.payment_reference %}
+                            <span class="font-monospace small text-dark">{{ inv.payment_reference }}</span>
+                            {% else %}
+                            <span class="text-muted small">لم يرفع السند بعد</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted font-monospace">{{ inv.issued_at|date:"Y-m-d" }}</td>
+                        <td class="text-center">
+                            <a href="{% url 'operations:invoice_detail' inv.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="fa-solid fa-eye me-1"></i> فحص وسداد
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fa-solid fa-receipt display-4 mb-3 text-secondary"></i>
+            <h5 class="fw-bold">لا توجد مطالبات مالية صادرة بحق المؤسسة حالياً.</h5>
+        </div>
+        {% endif %}
+
+        <!-- ============================================================== -->
+        <!-- TAB 5: الرقابة والتحسين السنوي (CIP / AMR)                     -->
+        <!-- ============================================================== -->
+        {% elif active_tab == 'surveillance' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="fa-solid fa-clock-rotate-left text-success me-2"></i> منظومة الرقابة والتحسين السنوي لما بعد الاعتماد
+            </h5>
+            <span class="badge bg-success bg-opacity-10 text-success border">المرحلة السابعة</span>
+        </div>
+
+        <div class="row g-4">
+            <!-- 1. خطط التحسين المستمر CIP -->
+            <div class="col-12">
+                <div class="card border shadow-sm">
+                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                        <h6 class="fw-bold mb-0 text-dark">
+                            <i class="fa-solid fa-list-check text-success me-2"></i> خطط التحسين المستمر (Continuous Improvement Plans - CIP)
+                        </h6>
+                        <span class="badge bg-secondary">{{ cip_plans|length }} خطة</span>
+                    </div>
+                    <div class="card-body p-0">
+                        {% if cip_plans %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>عنوان الخطة</th>
+                                        <th>البرنامج / القرار</th>
+                                        <th>الإطار الزمني</th>
+                                        <th>حالة المراجعة والاعتماد</th>
+                                        <th>تاريخ التقديم</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for plan in cip_plans %}
+                                    <tr>
+                                        <td class="fw-bold text-primary">{{ plan.plan_title }}</td>
+                                        <td>
+                                            {% if plan.decision and plan.decision.application and plan.decision.application.program %}
+                                            {{ plan.decision.application.program.name }}
+                                            {% else %}
+                                            الاعتماد المؤسسي
+                                            {% endif %}
+                                        </td>
+                                        <td class="small">{{ plan.implementation_timeframe|default:"3 سنوات" }}</td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border">{{ plan.get_status_display }}</span>
+                                        </td>
+                                        <td class="small text-muted font-monospace">{{ plan.submission_date|date:"Y-m-d"|default:plan.submitted_at|date:"Y-m-d" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-4 text-muted">
+                            <p class="mb-0">لا توجد خطط تحسين مستمر ملزمة مسجلة حالياً.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. تقارير المتابعة السنوية AMR -->
+            <div class="col-12">
+                <div class="card border shadow-sm">
+                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                        <h6 class="fw-bold mb-0 text-dark">
+                            <i class="fa-solid fa-file-waveform text-primary me-2"></i> تقارير المتابعة السنوية (Annual Monitoring Reports - AMR)
+                        </h6>
+                        <span class="badge bg-secondary">{{ amr_reports|length }} تقرير</span>
+                    </div>
+                    <div class="card-body p-0">
+                        {% if amr_reports %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>السنة</th>
+                                        <th>الفترة المغطاة</th>
+                                        <th>البرنامج / القرار</th>
+                                        <th>حالة المراجعة</th>
+                                        <th>تاريخ التسليم</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for rep in amr_reports %}
+                                    <tr>
+                                        <td class="fw-bold font-monospace text-primary">السنة {{ rep.year_number }}</td>
+                                        <td>{{ rep.reporting_period }}</td>
+                                        <td>
+                                            {% if rep.decision and rep.decision.application and rep.decision.application.program %}
+                                            {{ rep.decision.application.program.name }}
+                                            {% else %}
+                                            الاعتماد المؤسسي
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-light text-dark border">{{ rep.get_review_status_display }}</span>
+                                        </td>
+                                        <td class="small text-muted font-monospace">{{ rep.submission_date|date:"Y-m-d" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-4 text-muted">
+                            <p class="mb-0">لا توجد تقارير متابعة سنوية مستحقة حتى الآن.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- TAB 6: التظلمات والطعون الرسمية                                -->
+        <!-- ============================================================== -->
+        {% elif active_tab == 'grievances' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-dark mb-0">
+                <i class="fa-solid fa-scale-balanced text-secondary me-2"></i> سجل التظلمات والطعون القانونية لجامعة ({{ institution.name }})
+            </h5>
+            <a href="{% url 'accreditation:grievances_list' %}" class="btn btn-sm btn-outline-secondary fw-bold">
+                <i class="fa-solid fa-list me-1"></i> إدارة التظلمات
+            </a>
+        </div>
+
+        {% if grievances %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم التظلم</th>
+                        <th>الملف المستهدف</th>
+                        <th>أسباب الطعن</th>
+                        <th>تاريخ القيد</th>
+                        <th>حالة البت القانوني</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for gr in grievances %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ gr.appeal_number }}</td>
+                        <td>
+                            <div class="fw-bold font-monospace">{{ gr.application.application_number }}</div>
+                            <small class="text-muted">{{ gr.application.get_track_display }}</small>
+                        </td>
+                        <td>
+                            <div class="text-truncate" style="max-width: 320px;" title="{{ gr.grounds_of_appeal }}">
+                                {{ gr.grounds_of_appeal }}
+                            </div>
+                        </td>
+                        <td class="small text-muted font-monospace">{{ gr.submission_date|date:"Y-m-d" }}</td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ gr.get_status_display }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fa-solid fa-scale-unbalanced display-4 mb-3 text-secondary"></i>
+            <h5 class="fw-bold">لا توجد أي تظلمات أو طعون قانونية مقيدة لجامعتكم.</h5>
+            <p class="text-muted">يحق للجامعة التظلم رسمياً من أي قرار صادر خلال المدة القانونية المقررة باللائحة.</p>
+        </div>
+        {% endif %}
+
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

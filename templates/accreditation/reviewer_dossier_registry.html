@@ -1,0 +1,339 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}سجل وثائق وتقارير التقييم الخارجي | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<!-- Top Header for Dossier Registry -->
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة لبوابة المحكمين
+            </a>
+            <span class="badge bg-primary text-white font-monospace fs-6">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+            {% if is_chair %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> رئيس فريق التحكيم</span>
+            {% else %}
+            <span class="badge bg-info text-white"><i class="fa-solid fa-user-check me-1"></i> عضو فريق التحكيم</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-folder-tree text-primary me-2"></i> سجل وثائق وتقارير التقييم الخارجي الشامل
+        </h3>
+        <p class="text-muted mb-0">
+            المنظومة المتكاملة للوثائق الواردة للمحكّم، وثائق العمل الداخلية للفريق، والتقارير الصادرة في كافة مراحل دورة التقييم السبع.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="d-flex justify-content-lg-end gap-2">
+            <a href="{% url 'accreditation:external_rubrics_evaluation' application.pk %}" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-table-list me-1"></i> مصفوفة المؤشرات (1)
+            </a>
+            <a href="{% url 'accreditation:external_report_manage' application.pk %}" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-pen-fancy me-1"></i> مسودة / تقرير نهائي (6 و 7)
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 7-Stage Chronological Evaluation Roadmap -->
+<div class="card card-custom border-0 shadow-sm p-3 mb-4">
+    <h6 class="fw-bold text-dark mb-3">
+        <i class="fa-solid fa-timeline text-primary me-2"></i> التسلسل الزمني لدورة عمل المقيم الخارجي ومخرجاتها السبعة
+    </h6>
+    <div class="row g-2 text-center small">
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if coi and coi.signed_at %}border-success bg-success bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">1. التكليف والـ COI</div>
+                <small class="text-muted">قرار التشكيل والإقرار</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if desk_report and desk_report.status == 'SUBMITTED' %}border-success bg-success bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">2. المراجعة المكتبية</div>
+                <small class="text-muted">المخرج (2): التقرير المكتبي</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if clarifications %}border-info bg-info bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">3. الاستفسارات</div>
+                <small class="text-muted">المخرج (3): طلب الأدلة</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if visit_minutes and visit_minutes.is_signed_by_chair %}border-success bg-success bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">4. الزيارة الميدانية</div>
+                <small class="text-muted">المخرج (4): محضر الزيارة</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if external_report and external_report.preliminary_submitted_date %}border-success bg-success bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">5. النتائج الأولية</div>
+                <small class="text-muted">المخرج (5): تقرير النتائج</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if external_report and external_report.draft_sent_to_institution_date %}border-warning bg-warning bg-opacity-10{% endif %}">
+                <div class="fw-bold text-dark">6. المسودة وحق الرد</div>
+                <small class="text-muted">المخرج (6): مسودة التقرير</small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="p-2 rounded bg-light border {% if external_report and external_report.final_submitted_to_council_date %}border-success bg-success bg-opacity-25{% endif %}">
+                <div class="fw-bold text-dark">7. التقرير النهائي</div>
+                <small class="text-muted">المخرج (7): التوصية للمجلس</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3-Way Dossier Vault (Inbound, Internal, Outbound) -->
+<div class="row g-4">
+    <!-- 1. سجل الوثائق الواردة للمقيم (Inbound Documents) -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-primary border-top border-4 shadow-sm h-100">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-primary mb-0">
+                    <i class="fa-solid fa-inbox me-2"></i> 1. الوثائق الواردة للمقيم
+                </h5>
+                <span class="badge bg-primary bg-opacity-10 text-primary">Inbound Vault</span>
+            </div>
+            <div class="card-body p-3">
+                <p class="text-muted small mb-3">ما يستلمه المقيم الخارجي من المجلس والجامعة في مختلف مراحل التقييم:</p>
+
+                <div class="list-group list-group-flush gap-2">
+                    <!-- قرار التكليف -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-stamp text-primary me-2"></i> قرار تشكيل الفريق والتكليف</span>
+                            <span class="badge bg-success">معتمد</span>
+                        </div>
+                        <div class="small text-muted font-monospace">رقم: {{ application.review_team.decree_number|default:"قرار وزاري رسمي" }}</div>
+                        <small class="text-muted">المرسل: الأمانة العامة وإدارة التقييم بالمجلس</small>
+                    </div>
+
+                    <!-- إقرار النزاهة والسرية -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-shield-halved text-danger me-2"></i> إقرار النزاهة والسرية (COI)</span>
+                            {% if coi and coi.signed_at %}
+                            <span class="badge bg-success">موقّع</span>
+                            {% else %}
+                            <span class="badge bg-danger">مطلوب</span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-muted font-monospace">
+                            {% if coi and coi.signed_at %}تاريخ التوقيع: {{ coi.signed_at|date:"Y-m-d" }}{% else %}لم يوقع بعد{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- تقرير التقييم الذاتي SSR -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-book text-success me-2"></i> دراسة التقييم الذاتي (SSR)</span>
+                            {% if self_study %}
+                            <span class="badge bg-success">مكتملة</span>
+                            {% else %}
+                            <span class="badge bg-secondary">قيد المراجعة</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">المرسل: {{ application.institution.name }} عبر المجلس</small>
+                        <a href="{% url 'accreditation:self_study_report_view' application.pk %}" class="btn btn-sm btn-outline-success w-100">
+                            <i class="fa-solid fa-eye me-1"></i> فتح ومطالعة الدراسة الذاتية
+                        </a>
+                    </div>
+
+                    <!-- بنك الشواهد والأدلة -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-paperclip text-info me-2"></i> بنك الشواهد والأدلة</span>
+                            <span class="badge bg-info text-white">{{ evidences|length }} دليل</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">الوثائق الثبوتية المرفوعة من الجامعة لمطابقة المؤشرات</small>
+                        <a href="{% url 'accreditation:evidence_manage' application.pk %}" class="btn btn-sm btn-outline-info w-100">
+                            <i class="fa-solid fa-folder-open me-1"></i> استعراض بنك الشواهد
+                        </a>
+                    </div>
+
+                    <!-- ردود وإيضاحات المؤسسة -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-reply-all text-warning me-2"></i> ردود الجامعة على الاستفسارات</span>
+                            <span class="badge bg-warning text-dark">{{ clarifications|length }} طلب</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">الإيضاحات والوثائق الإضافية المستلمة من الجامعة</small>
+                        <a href="{% url 'accreditation:reviewer_clarifications_manage' application.pk %}" class="btn btn-sm btn-outline-warning w-100 text-dark">
+                            <i class="fa-solid fa-list-check me-1"></i> متابعة ردود الجامعة
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. سجل وثائق العمل الداخلية للمحكمين (Internal Working Papers) -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-warning border-top border-4 shadow-sm h-100">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-dark mb-0">
+                    <i class="fa-solid fa-clipboard-list text-warning me-2"></i> 2. وثائق العمل الداخلية
+                </h5>
+                <span class="badge bg-warning bg-opacity-10 text-dark">Working Papers</span>
+            </div>
+            <div class="card-body p-3">
+                <p class="text-muted small mb-3">نماذج التقييم الفردي، الملاحظات الأولية، ومحاضر المقابلات والنزول الميداني:</p>
+
+                <div class="list-group list-group-flush gap-2">
+                    <!-- المخرج 1: نموذج التقييم الفردي للمؤشرات -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-star-half-stroke text-warning me-2"></i> نموذج التقييم الفردي (المخرج 1)</span>
+                            <span class="badge bg-primary">{{ scores_count }} مؤشر</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">رصد درجات المؤشرات، نقاط القوة، وأوجه القصور لكل مقيم على حدة.</small>
+                        <a href="{% url 'accreditation:external_rubrics_evaluation' application.pk %}" class="btn btn-sm btn-outline-primary w-100">
+                            <i class="fa-solid fa-table-list me-1"></i> فتح مصفوفة المؤشرات الفردية
+                        </a>
+                    </div>
+
+                    <!-- مسودات طلبات الأدلة والاستفسارات -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-circle-question text-info me-2"></i> استفسارات الفريق الداخلية</span>
+                            <span class="badge bg-info text-white">{{ clarifications|length }} استفسار</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">حصر النواقص وتنسيق الأسئلة الفنية الموجهة للجامعة.</small>
+                        <a href="{% url 'accreditation:reviewer_clarifications_manage' application.pk %}" class="btn btn-sm btn-outline-info w-100">
+                            <i class="fa-solid fa-pen-to-square me-1"></i> تحرير وإدارة الاستفسارات
+                        </a>
+                    </div>
+
+                    <!-- محاضر المقابلات الميدانية -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-comments text-success me-2"></i> محاضر مقابلات أصحاب المصلحة</span>
+                            <span class="badge bg-light text-dark border">ميداني</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">تدوين ملاحظات مقابلات الطلبة، الخريجين، والقيادات الأكاديمية.</small>
+                        <a href="{% url 'accreditation:reviewer_visit_minutes_manage' application.pk %}" class="btn btn-sm btn-outline-success w-100">
+                            <i class="fa-solid fa-file-pen me-1"></i> تدوين ملاحظات المقابلات
+                        </a>
+                    </div>
+
+                    <!-- معاينة المرافق والمعامل -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-microscope text-primary me-2"></i> سجلات معاينة المعامل والمرافق</span>
+                            <span class="badge bg-light text-dark border">ميداني</span>
+                        </div>
+                        <small class="text-muted d-block mb-2">فحص التجهيزات، معايير السلامة، والسجلات الأكاديمية.</small>
+                        <a href="{% url 'accreditation:reviewer_visit_minutes_manage' application.pk %}" class="btn btn-sm btn-outline-primary w-100">
+                            <i class="fa-solid fa-building-circle-check me-1"></i> فحص المرافق والسجلات
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. سجل الوثائق والتقارير الصادرة الرسمية (Outbound Reports) -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-success border-top border-4 shadow-sm h-100">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold text-success mb-0">
+                    <i class="fa-solid fa-paper-plane me-2"></i> 3. التقارير الصادرة الرسمية
+                </h5>
+                <span class="badge bg-success bg-opacity-10 text-success">Outbound Vault</span>
+            </div>
+            <div class="card-body p-3">
+                <p class="text-muted small mb-3">المخرجات الرسمية الصادرة من فريق التحكيم للأمانة العامة والمؤسسة والمجلس:</p>
+
+                <div class="list-group list-group-flush gap-2">
+                    <!-- المخرج 2: تقرير المراجعة المكتبية الأولي -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-file-lines text-primary me-2"></i> التقرير المكتبي الأولي (المخرج 2)</span>
+                            {% if desk_report and desk_report.status == 'SUBMITTED' %}
+                            <span class="badge bg-success">مرفوع</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">مسودة</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">يرسله رئيس الفريق للأمانة العامة لتنسيق الزيارة واستكمال النواقص.</small>
+                        <a href="{% url 'accreditation:reviewer_desk_report_manage' application.pk %}" class="btn btn-sm btn-outline-primary w-100">
+                            <i class="fa-solid fa-pen-to-square me-1"></i> إدارة التقرير المكتبي
+                        </a>
+                    </div>
+
+                    <!-- المخرج 4: محضر ونتائج الزيارة الميدانية -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-building-flag text-warning me-2"></i> محضر الزيارة الميدانية (المخرج 4)</span>
+                            {% if visit_minutes and visit_minutes.is_signed_by_chair %}
+                            <span class="badge bg-success">موقّع</span>
+                            {% else %}
+                            <span class="badge bg-secondary">قيد الإعداد</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">توثيق وقائع المقابلات والمعاينات وتوقيعه ورفعه للأمانة.</small>
+                        <a href="{% url 'accreditation:reviewer_visit_minutes_manage' application.pk %}" class="btn btn-sm btn-outline-warning w-100 text-dark">
+                            <i class="fa-solid fa-pen-nib me-1"></i> إدارة محضر الزيارة
+                        </a>
+                    </div>
+
+                    <!-- المخرج 5: تقرير النتائج الأولية -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-square-poll-vertical text-info me-2"></i> تقرير النتائج الأولية (المخرج 5)</span>
+                            {% if external_report and external_report.preliminary_submitted_date %}
+                            <span class="badge bg-success">معتمد</span>
+                            {% else %}
+                            <span class="badge bg-secondary">مسودة</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">خلاصة نقاط القوة والقصور والملاحظات الجوهرية بعد الزيارة.</small>
+                        <a href="{% url 'accreditation:reviewer_preliminary_findings_manage' application.pk %}" class="btn btn-sm btn-outline-info w-100">
+                            <i class="fa-solid fa-align-left me-1"></i> إدارة النتائج الأولية
+                        </a>
+                    </div>
+
+                    <!-- المخرج 6: مسودة التقرير وحق الرد -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-file-pen text-secondary me-2"></i> مسودة التقرير وحق الرد (المخرج 6)</span>
+                            {% if external_report and external_report.draft_sent_to_institution_date %}
+                            <span class="badge bg-warning text-dark">بانتظار الرد</span>
+                            {% else %}
+                            <span class="badge bg-light text-dark border">قيد الصياغة</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">إصدار المسودة للجامعة لتصحيح الأخطاء المادية وممارسة حق الرد.</small>
+                        <a href="{% url 'accreditation:external_report_manage' application.pk %}" class="btn btn-sm btn-outline-secondary w-100">
+                            <i class="fa-solid fa-pen-fancy me-1"></i> مسودة التقرير وحق الرد
+                        </a>
+                    </div>
+
+                    <!-- المخرج 7: التقرير النهائي والتوصية -->
+                    <div class="list-group-item bg-light rounded border p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark"><i class="fa-solid fa-file-circle-check text-success me-2"></i> التقرير النهائي المعتمد (المخرج 7)</span>
+                            {% if application.final_evaluation_report and application.final_evaluation_report.workflow_stage != '1_DRAFT' %}
+                            <span class="badge bg-success">{{ application.final_evaluation_report.get_workflow_stage_display|slice:":10" }}</span>
+                            {% else %}
+                            <span class="badge bg-primary text-white">الوثيقة الختامية</span>
+                            {% endif %}
+                        </div>
+                        <small class="text-muted d-block mb-2">الوثيقة الختامية بالأقسام الـ 12 المرفوعة لمجلس الإدارة مشفوعة بالتوصية بالاعتماد والمسار الخماسي.</small>
+                        <a href="{% url 'accreditation:final_external_report_detail' application.pk %}" class="btn btn-sm btn-success w-100 fw-bold">
+                            <i class="fa-solid fa-stamp me-1"></i> فتح التقرير النهائي (المخرج 7)
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

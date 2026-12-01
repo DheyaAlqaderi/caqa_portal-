@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+
+{% block title %}التقرير التحليلي المقارن (التقييم الخارجي الأولي) | {{ app.application_number }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Header -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-1 mb-1 fw-bold">
+                <i class="fa-solid fa-scale-balanced me-1"></i> المرحلة الثانية: التقرير التحليلي والمقارنة (التقييم الخارجي الأولي)
+            </span>
+            <h4 class="fw-bold text-dark mb-1">
+                مقارنة التقييم الذاتي بالتقييم الخارجي — {{ app.institution.name }}
+            </h4>
+            <div class="small text-muted">
+                رقم الطلب: <span class="font-monospace fw-bold text-dark">{{ app.application_number }}</span>
+                • المسار: <strong>{{ app.get_track_display }}</strong>
+                {% if app.program %} • البرنامج: <strong>{{ app.program.name }}</strong>{% endif %}
+            </div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if is_chair %}
+            <a href="{% url 'accreditation:team_tasks_manage' app.pk %}" class="btn btn-outline-primary fw-bold">
+                <i class="fa-solid fa-list-check me-1"></i> تكليفات أعضاء الفريق
+            </a>
+            <a href="{% url 'accreditation:final_external_report_edit' app.pk %}" class="btn btn-success fw-bold">
+                <i class="fa-solid fa-file-contract me-1"></i> تجميع التقرير النهائي للتقييم الخارجي
+            </a>
+            {% endif %}
+            <a href="{% url 'accreditation:application_detail' app.pk %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للملف
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card card-custom p-3 border-start border-4 border-success shadow-sm">
+                <div class="small text-muted fw-bold">مؤشرات متطابقة (ذاتي / خارجي)</div>
+                <div class="fs-2 fw-bold text-success">{{ matched_count }}</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom p-3 border-start border-4 border-danger shadow-sm">
+                <div class="small text-muted fw-bold">مؤشرات غير متطابقة (تستوجب ملاحظة للجامعة)</div>
+                <div class="fs-2 fw-bold text-danger">{{ mismatched_count }}</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom p-3 border-start border-4 border-primary shadow-sm">
+                <div class="small text-muted fw-bold">حالة التقرير التحليلي الأولي</div>
+                <div class="fs-5 fw-bold text-primary mt-1">{{ desk_report.get_status_display }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Automatic Side-by-Side Comparison Table -->
+    <div class="card card-custom shadow-sm border-0 mb-4">
+        <div class="card-header bg-light fw-bold text-dark">
+            <i class="fa-solid fa-table-columns text-primary me-2"></i>
+            مصفوفة المقارنة الآلية بين التقييم الذاتي والشواهد واستمارة التقييم الخارجي
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>المؤشر المعياري</th>
+                        <th>تقييم الجامعة الذاتي</th>
+                        <th class="text-center">الشواهد</th>
+                        <th class="text-center">متوسط التقييم الخارجي</th>
+                        <th class="text-center">نتيجة المطابقة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in comparison_rows %}
+                    <tr class="{% if row.is_mismatch %}table-danger{% endif %}">
+                        <td>
+                            <span class="font-monospace fw-bold text-primary">{{ row.indicator.code }}</span>
+                            <div class="text-dark">{{ row.indicator.title }}</div>
+                        </td>
+                        <td>
+                            {% if row.ssr_resp %}
+                            <span class="badge bg-info bg-opacity-10 text-dark border">{{ row.ssr_resp.get_compliance_level_display }}</span>
+                            {% else %}
+                            <span class="text-muted">غير مُعبأ</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <span class="badge bg-light text-dark border">{{ row.evidences_count }}</span>
+                        </td>
+                        <td class="text-center fw-bold">
+                            {% if row.avg_ext != None %}{{ row.avg_ext }} / 3.0{% else %}<span class="text-muted">--</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if row.is_mismatch %}
+                            <span class="badge bg-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> عدم تطابق</span>
+                            {% elif row.status_label == 'متطابق' %}
+                            <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> متطابق</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ row.status_label }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center py-4 text-muted">لا توجد مؤشرات مسجلة لهذا المسار بعد.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Left: Preliminary Analytical Report Form (Chairperson -> DG Evaluation) -->
+        <div class="col-lg-7">
+            <div class="card border-primary shadow-sm h-100">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="fa-solid fa-chart-line me-2"></i>
+                    التقرير التحليلي والمقارنة الأولي (يُرسل إلى مدير عام التقييم والمراجعة الخارجية)
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="submit_preliminary_report">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">نطاق وبيانات التقرير التحليلي:</label>
+                            <textarea name="scope_and_basic_data" class="form-control" rows="2" {% if not is_chair %}readonly{% endif %}>{{ desk_report.scope_and_basic_data }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">تحليل التقييم الذاتي والشواهد المستلمة:</label>
+                            <textarea name="received_documents_analysis" class="form-control" rows="3" {% if not is_chair %}readonly{% endif %}>{{ desk_report.received_documents_analysis }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">نتائج المقارنة التحليلية بين التقييم الذاتي والخارجي:</label>
+                            <textarea name="desk_findings" class="form-control" rows="4" {% if not is_chair %}readonly{% endif %}>{{ desk_report.desk_findings }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">الفجوات ونقاط عدم التطابق المرصودة:</label>
+                            <textarea name="identified_deficiencies" class="form-control" rows="3" {% if not is_chair %}readonly{% endif %}>{{ desk_report.identified_deficiencies }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">التوصيات الأولية:</label>
+                            <textarea name="visit_recommendations" class="form-control" rows="2" {% if not is_chair %}readonly{% endif %}>{{ desk_report.visit_recommendations }}</textarea>
+                        </div>
+                        {% if is_chair %}
+                        <button type="submit" class="btn btn-primary fw-bold w-100 py-2 shadow-sm">
+                            <i class="fa-solid fa-paper-plane me-1"></i> إرسال التقرير التحليلي المقارن (التقييم الخارجي الأولي) إلى مدير عام التقييم
+                        </button>
+                        {% endif %}
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Send Discrepancy Note to University (unlocks SSR for optional modification) -->
+        <div class="col-lg-5">
+            <div class="card border-warning shadow-sm mb-4">
+                <div class="card-header bg-warning text-dark fw-bold">
+                    <i class="fa-solid fa-bell-concierge me-2"></i>
+                    إرسال ملاحظة عدم تطابق للجامعة (إتاحة تعديل التقييم الذاتي)
+                </div>
+                <div class="card-body">
+                    {% if is_chair %}
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="send_discrepancy_note">
+                        <div class="alert alert-light border small mb-3">
+                            عند إرسال ملاحظة عدم التطابق، سيصل إشعار للجامعة وسيُفتح تقرير التقييم الذاتي مؤقتاً لإتاحة التعديل من مسؤول الجودة إن رغبت المؤسسة بذلك.
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fw-bold small">عنوان الملاحظة:</label>
+                            <input type="text" name="note_subject" class="form-control" placeholder="مثال: عدم تطابق التقييم الخارجي مع التقييم الذاتي في المعيار الثاني">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">تفاصيل الملاحظة والمؤشرات غير المتطابقة: <span class="text-danger">*</span></label>
+                            <textarea name="note_details" class="form-control" rows="4" required placeholder="اذكر أوجه عدم التطابق بين التقييم الذاتي المقدم والنتائج المرصودة في التقييم الخارجي..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-warning text-dark fw-bold w-100 shadow-sm">
+                            <i class="fa-solid fa-envelope-open-text me-1"></i> إرسال الملاحظة للجامعة وفتح التقييم الذاتي للتعديل
+                        </button>
+                    </form>
+                    {% else %}
+                    <p class="text-muted small mb-0">إرسال ملاحظات عدم التطابق للجامعة مخصص حصراً لرئيس فريق التقييم الخارجي.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Sent Notes Log -->
+            <div class="card card-custom shadow-sm border-0">
+                <div class="card-header bg-light fw-bold small text-dark">
+                    <i class="fa-solid fa-clock-rotate-left me-1"></i> سجل الملاحظات المرسلة للجامعة ({{ clarifications|length }})
+                </div>
+                <div class="list-group list-group-flush small">
+                    {% for c in clarifications %}
+                    <div class="list-group-item">
+                        <div class="fw-bold text-dark">{{ c.document_name }}</div>
+                        <div class="text-muted mt-1">{{ c.inquiry_text }}</div>
+                        <div class="text-secondary mt-1" style="font-size: 0.75rem;">{{ c.created_at|date:"Y-m-d H:i" }}</div>
+                    </div>
+                    {% empty %}
+                    <div class="list-group-item text-center text-muted py-3">لم تُرسل ملاحظات عدم تطابق للجامعة بعد.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

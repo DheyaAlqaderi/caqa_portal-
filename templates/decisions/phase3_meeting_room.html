@@ -1,0 +1,270 @@
+{% extends 'base.html' %}
+
+{% block title %}غرفة جلسة مجلس الاعتماد | {{ meeting.meeting_number }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Header -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-primary mb-1">المرحلة الثالثة: جلسة ومداولات وتصويت مجلس الاعتماد</span>
+            <h4 class="fw-bold text-dark mb-1">
+                <i class="fa-solid fa-gavel text-primary me-2"></i>
+                جلسة مجلس الإدارة رقم: {{ meeting.meeting_number }}
+            </h4>
+            <div class="small text-muted">
+                التاريخ: <strong class="font-monospace">{{ meeting.meeting_date }}</strong>
+                • المكان: <strong>{{ meeting.location }}</strong>
+                • الحالة: <span class="badge {% if meeting.status == 'IN_SESSION' %}bg-success{% elif meeting.status == 'COMPLETED' %}bg-dark{% else %}bg-warning text-dark{% endif %}">{{ meeting.get_status_display }}</span>
+            </div>
+        </div>
+        <a href="{% url 'portal:council_dashboard' %}" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-right me-1"></i> غرفة مجلس الإدارة
+        </a>
+    </div>
+
+    <!-- Quorum & Session Control Banner -->
+    <div class="card card-custom border-0 shadow-sm p-3 mb-4 bg-light">
+        <div class="row align-items-center g-3">
+            <div class="col-md-5">
+                <div class="small fw-bold text-secondary mb-1">اكتمال النصاب القانوني للجلسة:</div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fs-4 fw-bold {% if quorum_met %}text-success{% else %}text-warning text-dark{% endif %}">
+                        {{ confirmed_count }} / {{ required_quorum }}
+                    </span>
+                    {% if quorum_met %}
+                    <span class="badge bg-success"><i class="fa-solid fa-check-double me-1"></i> النصاب مكتمل</span>
+                    {% else %}
+                    <span class="badge bg-warning text-dark"><i class="fa-solid fa-hourglass-half me-1"></i> بانتظار موافقة الأعضاء لاكتمال النصاب</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-7 text-md-end d-flex justify-content-md-end flex-wrap gap-2">
+                <!-- Board Member Accept Invitation -->
+                {% if can_accept_invite %}
+                <form method="POST" action="{% url 'decisions:phase3_accept_invite' meeting.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                        <i class="fa-solid fa-circle-check me-1"></i> الموافقة وتأكيد الحضور للجلسة
+                    </button>
+                </form>
+                {% elif my_attendance and my_attendance.status in 'CONFIRMED,ATTENDED' %}
+                <span class="badge bg-success py-2 px-3 fs-6"><i class="fa-solid fa-check me-1"></i> تم تأكيد حضورك في الجلسة</span>
+                {% endif %}
+
+                <!-- Chairman Start Session (ONLY when quorum is met) -->
+                {% if user_is_chairman and meeting.status == 'INVITATIONS_SENT' %}
+                    {% if can_start_session %}
+                    <form method="POST" action="{% url 'decisions:phase3_start_session' meeting.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
+                            <i class="fa-solid fa-play me-1"></i> بدء الجلسة وفتح التصويت وإشعار الأعضاء
+                        </button>
+                    </form>
+                    {% else %}
+                    <button type="button" class="btn btn-secondary fw-bold" disabled title="لا يمكن بدء الجلسة قبل اكتمال النصاب">
+                        <i class="fa-solid fa-lock me-1"></i> بدء الجلسة (بانتظار اكتمال النصاب {{ confirmed_count }}/{{ required_quorum }})
+                    </button>
+                    {% endif %}
+                {% endif %}
+
+                <!-- Chairman End Session & Tally Votes -->
+                {% if can_end_session %}
+                <form method="POST" action="{% url 'decisions:phase3_end_session' meeting.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger fw-bold px-4 shadow-sm">
+                        <i class="fa-solid fa-stop-circle me-1"></i> إنهاء الجلسة وفرز نتائج التصويت
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Chairman ONLY: Invite Board Members Panel -->
+    {% if user_is_chairman and meeting.status in 'DRAFT,UNDER_PREPARATION,INVITATIONS_SENT' and available_board_members %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-envelope-open-text me-2"></i> دعوة أعضاء مجلس الإدارة لحضور هذه الجلسة (صلاحية حصرية لرئيس المجلس)
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{% url 'decisions:phase3_invite_members' meeting.pk %}">
+                {% csrf_token %}
+                <div class="row g-2 mb-3">
+                    {% for bm in available_board_members %}
+                    <div class="col-md-4">
+                        <div class="form-check p-2 border rounded bg-light">
+                            <input class="form-check-input" type="checkbox" name="member_ids" value="{{ bm.pk }}" id="bm_{{ bm.pk }}" checked>
+                            <label class="form-check-label small fw-bold" for="bm_{{ bm.pk }}">
+                                {{ bm.get_full_name|default:bm.username }}
+                                <div class="text-muted fw-normal">{{ bm.get_role_display }}</div>
+                            </label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
+                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال دعوة الجلسة مع الملفات المدرجة للأعضاء المختارين
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Attendance & RSVP Roster -->
+    <div class="card card-custom shadow-sm border-0 mb-4">
+        <div class="card-header bg-light fw-bold small text-dark">
+            <i class="fa-solid fa-users text-primary me-1"></i> قائمة أعضاء المجلس المدعوين وموقف الحضور ({{ attendances|length }})
+        </div>
+        <div class="card-body py-2">
+            <div class="d-flex flex-wrap gap-2">
+                {% for att in attendances %}
+                <span class="badge {% if att.status in 'CONFIRMED,ATTENDED' %}bg-success{% else %}bg-warning text-dark{% endif %} py-2 px-3">
+                    {{ att.member.get_full_name|default:att.member.username }} — {{ att.get_status_display }}
+                </span>
+                {% empty %}
+                <span class="text-muted small">لم تُرسل دعوات لأعضاء المجلس بعد.</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Embedded Dossiers, Agenda Items, Live Voting & Final Decision Issuance -->
+    <h5 class="fw-bold text-dark mb-3">
+        <i class="fa-solid fa-folder-tree text-success me-2"></i>
+        الملفات الجامعة والبنود المدرجة في الجلسة ({{ enriched_items|length }})
+    </h5>
+
+    {% for row in enriched_items %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="fw-bold">
+                <span class="badge bg-primary me-2">{{ row.item.item_number }}</span>
+                {{ row.item.title }}
+            </div>
+            <span class="badge bg-light text-dark">{{ row.item.get_status_display }}</span>
+        </div>
+        <div class="card-body">
+            <!-- Embedded Comprehensive Evaluation Dossier Details -->
+            {% if row.dossier %}
+            <div class="p-3 rounded bg-light border mb-3 small">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="fw-bold text-primary">
+                        <i class="fa-solid fa-folder-open me-1"></i>
+                        ملف التقييم الجامع المرفوع من أمين عام المجلس ({{ row.dossier.dossier_number }})
+                    </div>
+                    <a href="{% url 'decisions:phase3_dossier_detail' row.item.application.pk %}" class="btn btn-sm btn-primary fw-bold">
+                        <i class="fa-solid fa-eye me-1"></i> استعراض الملف الجامع الكامل (كافة التقارير الأربعة)
+                    </a>
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-3"><a href="{% url 'accreditation:application_report' row.item.application.pk %}" class="btn btn-sm btn-outline-secondary w-100">1. تقرير الطلب والتكلفة</a></div>
+                    <div class="col-md-3"><a href="{% url 'accreditation:self_study_report_view' row.item.application.pk %}" class="btn btn-sm btn-outline-info text-dark w-100">2. التقييم الذاتي والشواهد</a></div>
+                    <div class="col-md-3"><a href="{% url 'accreditation:final_external_report_detail' row.item.application.pk %}" class="btn btn-sm btn-outline-success w-100">3. التقرير الخارجي النهائي</a></div>
+                    <div class="col-md-3"><span class="badge bg-success w-100 py-2">4. الإخلاء المالي موثق</span></div>
+                </div>
+                {% if row.dossier.secgen_executive_memo %}
+                <div class="mt-2 pt-2 border-top text-dark"><strong>مذكرة الأمين العام:</strong> {{ row.dossier.secgen_executive_memo }}</div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="p-3 rounded bg-light border mb-3 small">
+                {{ row.item.description }}
+                {% if row.item.attachment %}
+                <div class="mt-2"><a href="{{ row.item.attachment.url }}" target="_blank" class="btn btn-sm btn-outline-primary">معاينة المرفق</a></div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- Live Voting Ballot Form (Invited Members ONLY while IN_SESSION) -->
+            {% if row.ballot and row.ballot.is_open and can_vote_in_session %}
+            <div class="p-3 rounded border border-success bg-success bg-opacity-10 mb-3">
+                {% if row.has_voted %}
+                <div class="fw-bold text-success"><i class="fa-solid fa-check-circle me-1"></i> تم تسجيل صوتك السري المشفر بنجاح في هذا البند.</div>
+                {% else %}
+                <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-check-to-slot me-1"></i> الإدلاء بالصوت السري (أثناء انعقاد الجلسة):</h6>
+                <form method="POST" action="{% url 'decisions:phase3_cast_vote' row.ballot.pk %}" class="d-flex flex-wrap gap-2 align-items-center">
+                    {% csrf_token %}
+                    <select name="vote_choice" class="form-select w-auto fw-bold" required>
+                        <option value="FULL">منح الاعتماد الكامل</option>
+                        <option value="CONDITIONAL">منح الاعتماد المشروط</option>
+                        <option value="DENIED">رفض منح الاعتماد</option>
+                        <option value="ABSTAIN">امتناع مسبب</option>
+                    </select>
+                    <input type="text" name="abstain_justification" class="form-control w-auto" placeholder="ملاحظة / مبرر الامتناع (اختياري)">
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-vote-yea me-1"></i> اعتماد الصوت
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- Closed Ballot Tally Results -->
+            {% if row.ballot and row.ballot.status == 'CLOSED' %}
+            <div class="p-3 rounded border border-primary bg-primary bg-opacity-10 mb-3 small">
+                <div class="fw-bold text-primary mb-2"><i class="fa-solid fa-square-poll-vertical me-1"></i> نتائج التصويت النهائية المعتمدة:</div>
+                <div class="d-flex flex-wrap gap-3">
+                    <span class="badge bg-success fs-6">اعتماد كامل: {{ row.ballot.votes_full_count }}</span>
+                    <span class="badge bg-warning text-dark fs-6">اعتماد مشروط: {{ row.ballot.votes_conditional_count }}</span>
+                    <span class="badge bg-danger fs-6">رفض: {{ row.ballot.votes_denied_count }}</span>
+                    <span class="badge bg-secondary fs-6">امتناع: {{ row.ballot.votes_abstain_count }}</span>
+                    <span class="badge bg-dark fs-6">النتيجة: {{ row.ballot.final_result }}</span>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Chairman Final Decision Issuance OR Issued Decision Display -->
+            {% if row.decision %}
+            <div class="p-3 rounded border border-success bg-white">
+                <h6 class="fw-bold text-success mb-1">
+                    <i class="fa-solid fa-award me-1"></i>
+                    صدر القرار النهائي لمجلس الاعتماد: {{ row.decision.get_decision_type_display }} ({{ row.decision.decree_number }})
+                </h6>
+                <div class="small text-muted">تاريخ القرار: {{ row.decision.decision_date }} • الأصوات المؤيدة: {{ row.decision.votes_in_favor }} | المعارضة: {{ row.decision.votes_against }}</div>
+                <div class="small text-dark mt-1">{{ row.decision.legal_justifications }}</div>
+            </div>
+            {% elif can_issue_decisions and row.item.application %}
+            <div class="p-3 rounded border border-dark bg-light">
+                <h6 class="fw-bold text-dark mb-2">
+                    <i class="fa-solid fa-stamp text-primary me-1"></i>
+                    إصدار القرار النهائي للتقييم بناءً على نتائج التصويت (صلاحية حصرية لرئيس مجلس الاعتماد):
+                </h6>
+                <form method="POST" action="{% url 'decisions:phase3_issue_decision' row.item.application.pk %}">
+                    {% csrf_token %}
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">القرار النهائي:</label>
+                            <select name="decision_type" class="form-select" required>
+                                <option value="FULL_ACCREDITATION">منح الاعتماد الكامل</option>
+                                <option value="CONDITIONAL_ACCREDITATION">منح الاعتماد المشروط</option>
+                                <option value="POSTPONED">تأجيل البت</option>
+                                <option value="DENIED">رفض منح الاعتماد</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">رقم القرار الرسمي:</label>
+                            <input type="text" name="decree_number" class="form-control" placeholder="قرار-مجلس-2026-01">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">مدة السريان (سنوات):</label>
+                            <input type="number" name="validity_years" class="form-control" value="5" min="0" max="10">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small">حيثيات ومسوغات القرار النهائي:</label>
+                            <textarea name="legal_justifications" class="form-control" rows="2" placeholder="استناداً إلى نتائج التصويت وملف التقييم الجامع..."></textarea>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-dark fw-bold px-4 shadow-sm">
+                        <i class="fa-solid fa-stamp me-1"></i> اعتماد وإصدار القرار النهائي للتقييم
+                    </button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+    <div class="alert alert-light border text-center text-muted">لا توجد ملفات أو بنود مدرجة في هذه الجلسة بعد.</div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -57,13 +57,20 @@
     </div>
   </div>
 
-  {% if role == 'UNIVERSITY_PRESIDENT' %}
-  <!-- Appealable Decisions (University President) -->
+  {% if is_institution %}
+  <!-- Appealable Decisions (University President & Quality Dean) -->
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-white fw-bold py-3" style="color:#0b6848;">
       <i class="fa-solid fa-file-circle-plus me-2 text-danger"></i>
-      تقديم تظلم جديد — قرارات الاعتماد الصادرة بحق مؤسستكم
+      {% if is_president %}تقديم تظلم جديد{% else %}إعداد مسودة تظلم{% endif %} — قرارات الاعتماد الصادرة بحق مؤسستكم
+      {% if stats.drafts %}<span class="badge bg-secondary ms-2">{{ stats.drafts }} مسودة قيد الإعداد</span>{% endif %}
     </div>
+    {% if not is_president %}
+    <div class="px-3 pt-3 small text-muted">
+      <i class="fa-solid fa-circle-info me-1"></i>
+      تُعدّون المسودة وترفقون الوثائق، ثم يراجعها رئيس الجامعة ويقدّمها رسمياً بصفته الممثل القانوني للمؤسسة.
+    </div>
+    {% endif %}
     <div class="card-body p-0">
       {% if appealable_decisions %}
       <div class="table-responsive">
@@ -91,12 +98,24 @@
                 {% endif %}
               </td>
               <td class="text-center">
-                {% if item.already_appealed %}
-                <span class="badge bg-secondary">تم التظلم مسبقاً</span>
-                {% else %}
+                {% if item.filed %}
+                <a href="{% url 'grievances:detail' item.filed.pk %}" class="badge bg-secondary text-decoration-none">
+                  تم التظلم ({{ item.filed.grievance_number }})
+                </a>
+                {% elif item.draft %}
+                <a href="{% url 'grievances:detail' item.draft.pk %}"
+                   class="btn btn-sm {% if is_president %}btn-warning{% else %}btn-outline-secondary{% endif %}">
+                  <i class="fa-solid fa-file-pen me-1"></i>
+                  {% if is_president %}مراجعة المسودة وتقديمها{% else %}متابعة المسودة{% endif %}
+                </a>
+                {% elif is_president %}
                 <a href="{% url 'grievances:submit' item.decision.pk %}"
                    class="btn btn-sm {% if item.deadline.within_deadline %}btn-danger{% else %}btn-outline-danger{% endif %}">
                   <i class="fa-solid fa-gavel me-1"></i> تقديم تظلم
+                </a>
+                {% else %}
+                <a href="{% url 'grievances:draft_create' item.decision.pk %}" class="btn btn-sm btn-outline-danger">
+                  <i class="fa-solid fa-file-circle-plus me-1"></i> إعداد مسودة تظلم
                 </a>
                 {% endif %}
               </td>

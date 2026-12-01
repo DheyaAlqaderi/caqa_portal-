@@ -5,7 +5,10 @@ from apps.accounts.models import User, Notification
 from apps.institutions.models import Institution
 from apps.standards.models import StandardVersion, AccreditationTrackType
 from apps.accreditation.models import AccreditationApplication, StageChoices, ApplicationStatus
-from apps.decisions.models import CouncilMeeting, AccreditationDecision, AccreditationCertificate
+from apps.decisions.models import (
+    CouncilMeeting, CouncilMeetingAttendance, CouncilBallot,
+    AccreditationDecision, AccreditationCertificate,
+)
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
@@ -76,7 +79,25 @@ class DecisionAndNotificationRoutingTests(TestCase):
         Issuing accreditation certificate notifies authorized officers of the applicant institution,
         and does NOT leak or broadcast notifications to officers of other institutions.
         """
-        self.client.login(username="board_dr_ali", password="password123")
+        secretary = User.objects.create_user(
+            username="council_sec", password="password123", role=User.Roles.COUNCIL_SECRETARY,
+            is_staff=True, approval_status=User.ApprovalStatus.APPROVED,
+        )
+        self.meeting.quorum_required = 1
+        self.meeting.save(update_fields=['quorum_required'])
+        CouncilMeetingAttendance.objects.create(
+            meeting=self.meeting, member=self.board_member,
+            attendee_category=CouncilMeetingAttendance.AttendeeCategory.VOTING_MEMBER,
+            status=CouncilMeetingAttendance.RSVPStatus.CONFIRMED,
+        )
+        CouncilBallot.objects.create(
+            meeting=self.meeting, application=self.app_a, title="اقتراع المجلس على طلب الاعتماد",
+            voting_mode=CouncilBallot.VotingMode.PUBLIC, status=CouncilBallot.BallotStatus.CLOSED,
+            final_result='APPROVED', majority_achieved=True,
+            votes_approve_count=3, votes_full_count=3, closed_at=timezone.now(),
+        )
+
+        self.client.login(username="council_sec", password="password123")
 
         response = self.client.post(reverse('decisions:issue_decision', args=[self.app_a.pk]), {
             'meeting': self.meeting.pk,

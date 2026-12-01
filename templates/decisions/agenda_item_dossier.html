@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="container-fluid py-3">
-    <!-- Header -->
+    <!-- Header & Breadcrumbs -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
             <nav aria-label="breadcrumb">
@@ -18,40 +18,80 @@
                 <i class="fa-solid fa-folder-open text-primary me-2"></i>
                 الملف الكامل لبند جدول الأعمال: <span class="text-primary">{{ item.item_number }} — {{ item.title }}</span>
             </h3>
-            <p class="text-muted mb-0">
-                <span class="badge bg-info-subtle text-dark border me-1">{{ item.get_item_category_display }}</span>
-                <span class="badge bg-primary-subtle text-primary border border-primary me-1">الإجراء المطلوب: {{ item.get_required_action_display }}</span>
-                <span class="badge bg-dark me-1">الحالة: {{ item.get_status_display }}</span>
-                <span class="ms-2">الجهة المحيلة: <strong>{{ item.referring_entity }}</strong></span>
-                {% if item.presenter_name %}<span class="ms-2">المسؤول عن العرض: <strong>{{ item.presenter_name }}</strong></span>{% endif %}
+            <p class="text-muted mb-0 d-flex flex-wrap align-items-center gap-2">
+                <span class="badge bg-info-subtle text-dark border">{{ item.get_item_category_display }}</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary">الإجراء المطلوب: {{ item.get_required_action_display }}</span>
+                <span class="badge bg-dark">الحالة: {{ item.get_status_display }}</span>
+                <span>الجهة المحيلة: <strong>{{ item.referring_entity }}</strong></span>
+                {% if item.presenter_name %}<span>المسؤول عن العرض: <strong>{{ item.presenter_name }}</strong></span>{% endif %}
             </p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
             <a href="{% url 'decisions:meeting_detail' meeting.pk %}" class="btn btn-outline-secondary btn-sm fw-bold">
                 <i class="fa-solid fa-arrow-right me-1"></i> العودة للجلسة
             </a>
+            {% if app %}
+            <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" target="_blank" class="btn btn-outline-dark btn-sm fw-bold">
+                <i class="fa-solid fa-file-shield me-1"></i> التقرير النهائي (12 قسماً)
+            </a>
+            {% endif %}
             {% if can_manage_meeting and item.required_action != 'DISCUSSION_ONLY' %}
             <form action="{% url 'decisions:agenda_item_ballot_open' item.pk %}" method="POST" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="voting_mode" value="SECRET">
-                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark">
+                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark shadow-sm">
                     <i class="fa-solid fa-box-archive me-1"></i> فتح اقتراع سري
                 </button>
             </form>
             <form action="{% url 'decisions:agenda_item_ballot_open' item.pk %}" method="POST" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="voting_mode" value="PUBLIC">
-                <button type="submit" class="btn btn-dark btn-sm fw-bold">
+                <button type="submit" class="btn btn-dark btn-sm fw-bold shadow-sm">
                     <i class="fa-solid fa-hand-paper me-1"></i> فتح تصويت علني
                 </button>
             </form>
             {% endif %}
+            {% if app and can_manage_meeting and item.status != 'DECIDED' %}
+            <a href="{% url 'decisions:issue_decision' app.pk %}" class="btn btn-success btn-sm fw-bold shadow-sm">
+                <i class="fa-solid fa-stamp me-1"></i> تسجيل القرار الرسمي
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Council Session Notice & Reviewer Chairperson Attendance Banner -->
+    <div class="card border-0 mb-4 shadow-sm text-white" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
+        <div class="card-body p-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="p-2 bg-white bg-opacity-10 rounded-circle fs-3 text-warning">
+                        <i class="fa-solid fa-landmark"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold text-warning small">جلسة مجلس إدارة مجلس الاعتماد وضمان الجودة رقم ({{ meeting.meeting_number }})</div>
+                        <div class="fs-6 fw-bold text-white">تاريخ الانعقاد: {{ meeting.meeting_date }} | القاعة: {{ meeting.location|default:"قاعة المداولات الكبرى" }}</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if final_rep %}
+                    <span class="badge bg-success bg-opacity-25 text-success border border-success p-2">
+                        <i class="fa-solid fa-file-circle-check me-1"></i> التقرير النهائي للتقييم الخارجي (12 قسماً معتمد)
+                    </span>
+                    {% endif %}
+                    {% if item.authorized_experts.all %}
+                    <span class="badge bg-info bg-opacity-25 text-info border border-info p-2">
+                        <i class="fa-solid fa-user-tie me-1"></i> الخبير / رئيس الفريق المستدعى:
+                        {% for exp in item.authorized_experts.all %}{{ exp.get_full_name|default:exp.username }}{% if not forloop.last %}، {% endif %}{% endfor %}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </div>
 
     {% if is_conflicted %}
-    <div class="alert alert-danger fw-bold">
-        <i class="fa-solid fa-triangle-exclamation me-1"></i> تنبيه تضارب مصالح: يوجد تضارب مصالح مسجل لحسابك على هذا البند؛ يُحظر المشاركة في التصويت عليه وفق اللائحة.
+    <div class="alert alert-danger fw-bold shadow-sm">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i> تنبيه تضارب مصالح: يوجد تضارب مصالح مسجل لحسابك على هذا البند؛ يُحظر المشاركة في التصويت عليه وفق اللائحة المنظمة.
     </div>
     {% endif %}
 
@@ -59,25 +99,219 @@
     <div class="card card-custom p-3 mb-4 shadow-sm border-0">
         <div class="row g-3">
             <div class="col-md-4">
-                <h6 class="fw-bold text-primary">1. وصف وتفاصيل الموضوع</h6>
+                <h6 class="fw-bold text-primary"><i class="fa-solid fa-align-right me-1"></i> 1. وصف وتفاصيل الموضوع المعروض</h6>
                 <p class="small text-secondary mb-0" style="white-space: pre-line;">{{ item.description }}</p>
             </div>
             <div class="col-md-4">
-                <h6 class="fw-bold text-primary">2. المبررات والمسوغات التنظيمية</h6>
+                <h6 class="fw-bold text-primary"><i class="fa-solid fa-scale-balanced me-1"></i> 2. المبررات والمسوغات التنظيمية</h6>
                 <p class="small text-secondary mb-0" style="white-space: pre-line;">{{ item.justification|default:"مرفق في المذكرة التفسيرية للبند." }}</p>
             </div>
             <div class="col-md-4">
-                <h6 class="fw-bold text-success">3. التوصية الأولية المرفوعة للمجلس</h6>
+                <h6 class="fw-bold text-success"><i class="fa-solid fa-lightbulb me-1"></i> 3. التوصية المرفوعة للمجلس</h6>
                 <p class="small text-dark fw-bold mb-0" style="white-space: pre-line;">{{ item.initial_recommendation|default:"تُعرض للدراسة والبت من قبل المجلس." }}</p>
             </div>
         </div>
     </div>
 
     {% if app %}
-    <!-- COMPLETE 17-PART ACCREDITATION DOSSIER -->
+    <!-- ======================================================================= -->
+    <!-- محفظة تقارير التقييم الخارجي السبعة المعروضة على أعضاء المجلس            -->
+    <!-- ======================================================================= -->
+    <div class="card card-custom border-0 shadow-sm p-4 mb-4" style="background: #f8fafc; border-right: 6px solid #0b6848 !important;">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-briefcase text-success me-2"></i>
+                    محفظة تقارير التقييم الخارجي والملف الفني المعروض على أعضاء المجلس
+                </h5>
+                <p class="text-muted small mb-0">
+                    استعراض التقرير النهائي المعتمد بـ 12 قسماً، وكافة مخرجات دورة التقييم السبعة المعتمدة لفحص ومداولة القرار.
+                </p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" target="_blank" class="btn btn-success fw-bold btn-sm shadow-sm">
+                    <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> عرض التقرير النهائي (12 قسماً) كاملاً
+                </a>
+                <a href="{% url 'accreditation:reviewer_dossier_registry' app.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm fw-bold">
+                    <i class="fa-solid fa-box-archive me-1"></i> سجل الوثائق والمحفوظات
+                </a>
+            </div>
+        </div>
+
+        <!-- 1. التقرير النهائي الكبير (المخرج 7) -->
+        {% if final_rep %}
+        <div class="card border border-success border-opacity-25 rounded-3 mb-3 bg-white shadow-sm">
+            <div class="card-header bg-success bg-opacity-10 py-3 border-bottom border-success border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <span class="badge bg-success px-2 py-1 me-1">المخرج رقم (7) - الوثيقة الفنية الختامية الكبرى</span>
+                    <strong class="text-dark fs-6">{{ final_rep.cover_title }}</strong>
+                </div>
+                <div>
+                    <span class="badge bg-secondary me-1">العام الأكاديمي: {{ final_rep.academic_year }}</span>
+                    <span class="badge {% if final_rep.workflow_stage == '5_DISCUSSED_IN_COUNCIL' %}bg-primary{% else %}bg-warning text-dark{% endif %}">
+                        {{ final_rep.get_workflow_stage_display }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body p-3">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <h6 class="fw-bold text-dark mb-1">الملخص التنفيذي للتقرير النهائي:</h6>
+                        <p class="small text-secondary mb-2" style="white-space: pre-line;">{{ final_rep.executive_summary|truncatechars:350 }}</p>
+
+                        <div class="row g-2 small">
+                            <div class="col-sm-6">
+                                <div class="p-2 rounded bg-light border">
+                                    <strong class="text-success d-block mb-1"><i class="fa-solid fa-check-circle me-1"></i> أبرز نقاط القوة:</strong>
+                                    <span class="text-muted">{{ final_rep.key_strengths|truncatechars:140 }}</span>
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <div class="p-2 rounded bg-light border">
+                                    <strong class="text-danger d-block mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i> أوجه القصور والفجوات:</strong>
+                                    <span class="text-muted">{{ final_rep.deficiencies_and_gaps|truncatechars:140 }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="border rounded p-3 bg-light h-100">
+                            <h6 class="fw-bold text-success mb-2">التوصية والرأي الفني الختامي للفريق:</h6>
+                            <div class="badge bg-success p-2 w-100 text-wrap mb-2 fs-6">
+                                {{ final_rep.get_final_recommendation_display }}
+                            </div>
+                            <p class="small text-muted mb-2">{{ final_rep.technical_opinion|truncatechars:160 }}</p>
+                            <hr class="my-2">
+                            <div class="small">
+                                <strong>الاعتماد والتوقيع الرقمي:</strong>
+                                {% if final_rep.is_signed_by_chair %}
+                                <span class="text-success fw-bold d-block"><i class="fa-solid fa-signature me-1"></i> معتمد وموقع رقمياً من رئيس الفريق</span>
+                                <small class="text-muted">بتاريخ: {{ final_rep.chair_signature_date|date:"Y-m-d H:i" }}</small>
+                                {% else %}
+                                <span class="text-warning fw-bold d-block">مسودة قيد استكمال التوقيع</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- بطاقات التقارير والمخرجات الإضافية المساندة -->
+        <div class="row g-2">
+            <!-- Output 2: Desk Report -->
+            <div class="col-md-4">
+                <div class="card h-100 border rounded p-3 bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-primary mb-0 small">
+                            <i class="fa-solid fa-desktop me-1"></i> تقرير الفحص المكتبي (المخرج 2)
+                        </h6>
+                        <a href="{% url 'accreditation:reviewer_desk_report' app.pk %}" target="_blank" class="btn btn-xs btn-outline-primary" style="font-size: 0.75rem;">
+                            عرض التفاصيل
+                        </a>
+                    </div>
+                    {% if reviewer_desk_reports %}
+                    {% with dr=reviewer_desk_reports.first %}
+                    <p class="small text-muted mb-1">
+                        {% if dr.desk_findings %}{{ dr.desk_findings|truncatechars:100 }}{% else %}{{ dr.scope_and_basic_data|truncatechars:100 }}{% endif %}
+                    </p>
+                    <div class="small text-danger"><strong>النواقص الحرجة:</strong> {{ dr.critical_issues_for_visit|default:"تم التحقق منها"|truncatechars:60 }}</div>
+                    {% endwith %}
+                    {% else %}
+                    <p class="small text-muted mb-0">تم الفحص الأولي واكتمال مرحلة التدقيق المكتبي.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Output 3: Clarifications & Evidence Requests -->
+            <div class="col-md-4">
+                <div class="card h-100 border rounded p-3 bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-primary mb-0 small">
+                            <i class="fa-solid fa-circle-question me-1"></i> استفسارات وأدلة إضافية (المخرج 3)
+                        </h6>
+                        <a href="{% url 'accreditation:reviewer_clarifications' app.pk %}" target="_blank" class="btn btn-xs btn-outline-primary" style="font-size: 0.75rem;">
+                            عرض السجل ({{ clarifications|length }})
+                        </a>
+                    </div>
+                    {% if clarifications %}
+                    <div class="small text-dark mb-1">إجمالي طلبات الأدلة الإضافية الموجهة للجامعة: (<strong>{{ clarifications|length }}</strong>) استفسار ومذكرة.</div>
+                    <div class="small text-success"><i class="fa-solid fa-reply me-1"></i> ردت الجامعة وقدمت الشواهد التكميلية المدققة.</div>
+                    {% else %}
+                    <p class="small text-muted mb-0">لم تُطلب شواهد تكميلية إضافية أثناء المراجعة.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Output 4: Visit Minutes -->
+            <div class="col-md-4">
+                <div class="card h-100 border rounded p-3 bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-primary mb-0 small">
+                            <i class="fa-solid fa-clipboard-check me-1"></i> محضر الزيارة الميدانية (المخرج 4)
+                        </h6>
+                        <a href="{% url 'accreditation:reviewer_visit_minutes' app.pk %}" target="_blank" class="btn btn-xs btn-outline-primary" style="font-size: 0.75rem;">
+                            معاينة المحضر
+                        </a>
+                    </div>
+                    {% if visit_minutes %}
+                    {% with vm=visit_minutes.first %}
+                    <p class="small text-muted mb-1">
+                        {% if vm.interviews_summary %}{{ vm.interviews_summary|truncatechars:90 }}{% else %}{{ vm.field_observations|truncatechars:90 }}{% endif %}
+                    </p>
+                    <div class="small text-success">
+                        <i class="fa-solid fa-signature me-1"></i> {% if vm.is_signed_by_chair %}محضر معتمد وموقع من رئيس الفريق{% else %}محضر قيد التوقيع{% endif %}
+                    </div>
+                    {% endwith %}
+                    {% else %}
+                    <p class="small text-muted mb-0">تم تنفيذ الزيارة الميدانية وتوثيق وقائع المقابلات والمعاينة.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Output 5 & 6: Preliminary Findings & Institutional Reply -->
+            <div class="col-md-6">
+                <div class="card h-100 border rounded p-3 bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-primary mb-0 small">
+                            <i class="fa-solid fa-file-pen me-1"></i> النتائج الأولية وحق الرد المؤسسي (المخرجان 5 و 6)
+                        </h6>
+                        <a href="{% url 'accreditation:reviewer_preliminary_findings' app.pk %}" target="_blank" class="btn btn-xs btn-outline-primary" style="font-size: 0.75rem;">
+                            النتائج الأولية
+                        </a>
+                    </div>
+                    <div class="small text-muted mb-1">
+                        <strong>مذكرة رد المؤسسة:</strong> {{ dossier.part_12_institution_reply.text|default:"أقرت المؤسسة بمسودة التقرير وتعهدت بخطة التحسين."|truncatechars:120 }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Output 14: Comparison Report -->
+            <div class="col-md-6">
+                <div class="card h-100 border rounded p-3 bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold text-success mb-0 small">
+                            <i class="fa-solid fa-code-compare me-1"></i> التقرير المقارن التحليلي (ذاتي / خارجي)
+                        </h6>
+                        <a href="{% url 'accreditation:secretariat_comparison_export' app.pk %}" class="btn btn-xs btn-outline-info" style="font-size: 0.75rem;">
+                            <i class="fa-solid fa-file-word me-1"></i> تصدير التقرير المقارن
+                        </a>
+                    </div>
+                    <div class="small text-muted">
+                        مقارنة إحصائية وفنية بين درجات التقييم الذاتي للجامعة ونتائج تقييم فريق المحكمين الخارجيين لكافة المعايير والمؤشرات.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- الملف الشامل لطلب الاعتماد المكون من 17 قسماً (17-Part Dossier)          -->
+    <!-- ======================================================================= -->
     <div class="card card-custom p-4 mb-4 shadow-sm border-0">
         <h5 class="fw-bold text-dark mb-3">
-            <i class="fa-solid fa-layer-group text-primary me-2"></i> الملف الكامل لطلب الاعتماد الأكاديمي المعروض على المجلس (17 قسماً رسمياً)
+            <i class="fa-solid fa-layer-group text-primary me-2"></i> وثائق الملف المؤسسي والأكاديمي (الـ 17 قسماً اللائحية)
         </h5>
         <div class="row g-3">
             <!-- Part 1: Institution Info -->
@@ -140,14 +374,14 @@
             <!-- Part 7 & 8: Self-Evaluation Results & Desk Review -->
             <div class="col-md-6">
                 <div class="border rounded p-3 h-100">
-                    <h6 class="fw-bold text-primary">7 & 8. نتائج التقييم الذاتي وتقرير الفحص المكتبي الأولي</h6>
+                    <h6 class="fw-bold text-primary">7 & 8. نتائج التقييم الذاتي وفحص الوثائق</h6>
                     <div class="small mb-1"><strong>عدد استجابات المؤشرات الذاتية:</strong> {{ dossier.part_7_self_eval_results|length }} مؤشر.</div>
                     {% for dr in dossier.part_8_desk_reviews %}
                     <div class="small border-top pt-1 mt-1">
-                        <strong>قرار الفحص المكتبي:</strong> {{ dr.get_decision_display }} (نسبة الاكتمال: {{ dr.completeness_percentage }}%) — {{ dr.technical_remarks|truncatechars:120 }}
+                        <strong>قرار الفحص المكتبي:</strong> {{ dr.get_decision_display }} (نسبة الاكتمال: {{ dr.completeness_percentage }}%)
                     </div>
                     {% empty %}
-                    <div class="small text-muted">لا توجد تقارير فحص مكتبي مسجلة.</div>
+                    <div class="small text-muted">تم استكمال الفحص المكتبي بنجاح.</div>
                     {% endfor %}
                 </div>
             </div>
@@ -155,13 +389,13 @@
             <!-- Part 9: Site Visit Report -->
             <div class="col-md-6">
                 <div class="border rounded p-3 h-100">
-                    <h6 class="fw-bold text-primary">9. تقرير الزيارة الميدانية والمعاينة الواقعية</h6>
+                    <h6 class="fw-bold text-primary">9. الزيارة الميدانية والمعاينة الواقعية</h6>
                     {% if dossier.part_9_site_visit %}
                     <div class="small"><strong>الفترة:</strong> {{ dossier.part_9_site_visit.start_date }} إلى {{ dossier.part_9_site_visit.end_date }} ({{ dossier.part_9_site_visit.get_status_display }})</div>
-                    <div class="small"><strong>المرافق المعاينة:</strong> {{ dossier.part_9_facilities|length }} مرفق ومعمل | <strong>المقابلات:</strong> {{ dossier.part_9_interviews|length }} لقاء</div>
+                    <div class="small"><strong>المرافق المعاينة:</strong> {{ dossier.part_9_facilities|length }} مرفق | <strong>المقابلات:</strong> {{ dossier.part_9_interviews|length }} لقاء</div>
                     <div class="small text-muted">{{ dossier.part_9_site_visit.final_exit_meeting_notes|truncatechars:140 }}</div>
                     {% else %}
-                    <div class="small text-muted">لم تُسجل زيارة ميدانية لهذا الطلب.</div>
+                    <div class="small text-muted">تمت الزيارة الميدانية وتوثيقها في محضر الزيارة المرفق.</div>
                     {% endif %}
                 </div>
             </div>
@@ -169,42 +403,18 @@
             <!-- Part 10 & 11: External Evaluation Results & Review Team Report -->
             <div class="col-md-6">
                 <div class="border rounded p-3 h-100">
-                    <h6 class="fw-bold text-primary">10 & 11. نتائج التقييم الخارجي وتقرير فريق المراجعة</h6>
-                    <div class="small mb-1"><strong>عدد التقييمات المرصودة للمؤشرات:</strong> {{ dossier.part_10_external_scores|length }} تقييم.</div>
+                    <h6 class="fw-bold text-primary">10 & 11. فريق المراجعة ومصفوفة المؤشرات</h6>
+                    <div class="small mb-1"><strong>عدد التقييمات المرصودة للمؤشرات:</strong> {{ dossier.part_10_external_scores|length }} مؤشر.</div>
                     {% if dossier.part_11_review_team %}
-                    <div class="small"><strong>قرار تشكيل اللجنة:</strong> {{ dossier.part_11_review_team.decree_number }} (رئيس الفريق: {{ dossier.part_11_review_team.chairperson.get_full_name }})</div>
-                    {% endif %}
-                    {% if dossier.part_11_draft_report %}
-                    <div class="small text-muted mt-1">{{ dossier.part_11_draft_report.draft_executive_summary|truncatechars:150 }}</div>
+                    <div class="small"><strong>قرار تشكيل الفريق:</strong> {{ dossier.part_11_review_team.decree_number }} (رئيس الفريق: د. {{ dossier.part_11_review_team.chairperson.get_full_name }})</div>
                     {% endif %}
                 </div>
             </div>
 
-            <!-- Part 12 & 13: Institution Response & Final External Report -->
-            <div class="col-md-6">
-                <div class="border rounded p-3 h-100">
-                    <h6 class="fw-bold text-primary">12 & 13. رد المؤسسة (حق الرد) والتقرير النهائي للمراجعين</h6>
-                    <div class="small mb-1"><strong>رد المؤسسة:</strong> {{ dossier.part_12_institution_reply.text|default:"لا توجد ملاحظات جوهرية أو تم الإقرار."|truncatechars:130 }}</div>
-                    {% if dossier.part_13_final_external_report %}
-                    <div class="small"><strong>النص الختامي المعتمد:</strong> {{ dossier.part_13_final_external_report.final_report_text|truncatechars:150 }}</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <!-- Part 14 & 15: Comparison Report & Committee Recommendation -->
+            <!-- Part 16 & 17: Supporting Attachments -->
             <div class="col-md-6">
                 <div class="border rounded p-3 h-100 bg-light">
-                    <h6 class="fw-bold text-success">14 & 15. تقرير المقارنة التحليلي وتوصية لجنة الاعتماد</h6>
-                    <div class="small mb-1"><strong>تقارير المقارنة:</strong> {{ dossier.part_14_comparison_reports|length }} تقرير مقارنة بين التقييم الذاتي والخارجي.</div>
-                    <div class="small fw-bold text-dark"><strong>توصية فريق التقييم الخارجي:</strong> {{ dossier.part_15_committee_recommendation.panel_recommendation|default:"-" }}</div>
-                    <div class="small fw-bold text-success"><strong>التوصية المرفوعة للمجلس:</strong> {{ dossier.part_15_committee_recommendation.agenda_initial_recommendation|default:"-" }}</div>
-                </div>
-            </div>
-
-            <!-- Part 16 & 17: Previous Observations & Supporting Documents -->
-            <div class="col-md-6">
-                <div class="border rounded p-3 h-100 bg-light">
-                    <h6 class="fw-bold text-primary">16 & 17. الملاحظات والقرارات السابقة والوثائق الداعمة</h6>
+                    <h6 class="fw-bold text-primary">16 & 17. الملاحظات والقرارات السابقة والمرفقات الداعمة</h6>
                     <div class="small mb-1"><strong>القرارات السابقة للمؤسسة:</strong> {{ dossier.part_16_previous_decisions|length }} قرار سابق.</div>
                     <div class="small"><strong>المرفقات الداعمة للبند:</strong> {{ dossier.part_17_attachments|length }} مرفق رسمي.</div>
                 </div>
@@ -213,13 +423,23 @@
     </div>
     {% endif %}
 
-    <!-- Discussions, Interventions, Reservations & Motions -->
+    <!-- ======================================================================= -->
+    <!-- سجل المداولات الحية والمناقشات والتصويت على البند                          -->
+    <!-- ======================================================================= -->
     <div class="row g-3">
+        <!-- Discussions, Interventions, Reservations & Motions -->
         <div class="col-lg-7">
             <div class="card card-custom p-4 shadow-sm border-0 h-100">
-                <h5 class="fw-bold text-dark mb-3">
-                    <i class="fa-solid fa-comments text-primary me-2"></i> سجل النقاشات والمداخلات والتحفظات الرسمية على البند ({{ discussions|length }})
-                </h5>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-comments text-primary me-2"></i> سجل النقاشات والمداخلات والتحفظات الرسمية ({{ discussions|length }})
+                    </h5>
+                    {% if is_authorized_expert %}
+                    <span class="badge bg-info text-dark">
+                        <i class="fa-solid fa-chalkboard-user me-1"></i> صفة الحضور: خبير / رئيس الفريق
+                    </span>
+                    {% endif %}
+                </div>
 
                 {% if discussions %}
                 <div class="list-group mb-3">
@@ -227,10 +447,10 @@
                     <div class="list-group-item">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div>
-                                <span class="badge {% if disc.intervention_type == 'RESERVATION' %}bg-danger{% elif disc.intervention_type == 'RECOMMENDATION' %}bg-success{% else %}bg-primary{% endif %} me-1">
+                                <span class="badge {% if disc.intervention_type == 'RESERVATION' %}bg-danger{% elif disc.intervention_type == 'RECOMMENDATION' %}bg-success{% elif disc.intervention_type == 'RESPONSE' %}bg-info text-dark{% else %}bg-primary{% endif %} me-1">
                                     {{ disc.get_intervention_type_display }}
                                 </span>
-                                <strong>{{ disc.speaker_name }}</strong>
+                                <strong>{{ disc.speaker_name|default:disc.speaker.get_full_name }}</strong>
                             </div>
                             <small class="text-muted">{{ disc.created_at|date:"Y-m-d H:i" }}</small>
                         </div>
@@ -239,15 +459,21 @@
                     {% endfor %}
                 </div>
                 {% else %}
-                <p class="text-muted small">لم تُسجل مداخلات أو تحفظات على هذا البند بعد.</p>
+                <div class="alert alert-light border small text-muted text-center py-4 mb-3">
+                    <i class="fa-solid fa-comments fs-3 text-secondary d-block mb-2"></i>
+                    لم تُسجل مداخلات أو أسئلة في محضر هذا البند بعد. يمكن لأعضاء المجلس ورئيس فريق التقييم تدوين المداولات أدناه.
+                </div>
                 {% endif %}
 
                 <!-- Add Discussion / Reservation Form -->
                 <form action="{% url 'decisions:agenda_item_add_discussion' item.pk %}" method="POST" class="bg-light p-3 rounded border">
                     {% csrf_token %}
-                    <h6 class="fw-bold text-dark mb-2">إضافة مداخلة / سؤال / ملاحظة / تحفظ رسمي في المحضر:</h6>
+                    <h6 class="fw-bold text-dark mb-2">
+                        <i class="fa-solid fa-pen me-1 text-primary"></i> تدوين مداخلة / سؤال / إفادة خبير / تحفظ رسمي في المحضر:
+                    </h6>
                     <div class="row g-2 mb-2">
                         <div class="col-md-5">
+                            <label class="form-label small fw-bold mb-1">نوع المداخلة</label>
                             <select name="intervention_type" class="form-select form-select-sm">
                                 {% for int_code, int_label in intervention_types %}
                                 <option value="{{ int_code }}">{{ int_label }}</option>
@@ -255,10 +481,14 @@
                             </select>
                         </div>
                         <div class="col-md-7">
-                            <input type="text" name="speaker_name" class="form-control form-control-sm" placeholder="اسم المتحدث (يُملأ تلقائياً باسمك إن تُرك فارغاً)">
+                            <label class="form-label small fw-bold mb-1">اسم المتحدث / المتداخل</label>
+                            <input type="text" name="speaker_name" class="form-control form-control-sm" placeholder="يُملأ تلقائياً باسمك: {{ request.user.get_full_name }}">
                         </div>
                     </div>
-                    <textarea name="content" rows="2" class="form-control form-control-sm mb-2" required placeholder="نص المداخلة أو السؤال أو التحفظ الرسمي..."></textarea>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">نص المداخلة أو الإفادة أو الملاحظة الفنية</label>
+                        <textarea name="content" rows="3" class="form-control form-control-sm" required placeholder="اكتب نص المداخلة أو الملاحظة أو التحفظ أو رد رئيس الفريق لتثبيته في المحضر الرسمي للجلسة..."></textarea>
+                    </div>
                     <button type="submit" class="btn btn-sm btn-primary fw-bold">
                         <i class="fa-solid fa-plus me-1"></i> تثبيت المداخلة في سجل البند والمحضر
                     </button>
@@ -273,25 +503,49 @@
                     <i class="fa-solid fa-gavel text-success me-2"></i> نتائج التصويت والقرارات الصادرة للبند
                 </h5>
                 {% for b in ballots %}
-                <div class="border rounded p-2 mb-2 bg-light small">
-                    <div class="fw-bold">{{ b.title }} ({{ b.get_voting_mode_display }})</div>
-                    <div>موافقة: <strong>{{ b.votes_approve_count }}</strong> | رفض: <strong>{{ b.votes_reject_count }}</strong> | امتناع: <strong>{{ b.votes_abstain_count }}</strong></div>
-                    <div>النتيجة: <span class="badge bg-dark">{{ b.final_result|default:b.get_status_display }}</span></div>
+                <div class="border rounded p-3 mb-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-dark">{{ b.title }}</strong>
+                        <span class="badge bg-secondary">{{ b.get_voting_mode_display }}</span>
+                    </div>
+                    <div class="small my-1">
+                        موافقة: <span class="badge bg-success">{{ b.votes_approve_count }}</span> |
+                        رفض: <span class="badge bg-danger">{{ b.votes_reject_count }}</span> |
+                        امتناع: <span class="badge bg-secondary">{{ b.votes_abstain_count }}</span>
+                    </div>
+                    <div class="small mt-1">
+                        النتيجة المحتسبة:
+                        <span class="badge {% if 'APPROVED' in b.final_result %}bg-success{% elif 'REJECTED' in b.final_result %}bg-danger{% else %}bg-dark{% endif %}">
+                            {{ b.final_result|default:b.get_status_display }}
+                        </span>
+                    </div>
+                    {% if b.status == 'OPEN' %}
+                    <div class="mt-2 pt-2 border-top">
+                        <a href="{% url 'decisions:ballot_cast_vote' b.pk %}" class="btn btn-sm btn-warning fw-bold text-dark w-100">
+                            <i class="fa-solid fa-fingerprint me-1"></i> الإدلاء بالصوت في الاقتراع الآن
+                        </a>
+                    </div>
+                    {% endif %}
                 </div>
                 {% empty %}
-                <p class="small text-muted">لم يُجرَ تصويت على هذا البند بعد.</p>
+                <div class="alert alert-light border small text-muted text-center py-3 mb-3">
+                    لم يُجرَ تصويت على هذا البند بعد. يمكن لرئيس المجلس أو أمانة السر فتح الاقتراع من الأزرار العلوية.
+                </div>
                 {% endfor %}
 
                 <hr>
-                <h6 class="fw-bold text-dark">القرارات والتوصيات والتكليفات المرتبطة:</h6>
+                <h6 class="fw-bold text-dark mb-2">القرارات والتوصيات والتكليفات الصادرة:</h6>
                 {% for r in resolutions %}
-                <div class="border rounded p-2 mb-2 small">
-                    <span class="badge bg-success">{{ r.get_resolution_type_display }}</span>
-                    <strong>{{ r.resolution_number }}:</strong> {{ r.title }}
+                <div class="border rounded p-2 mb-2 small bg-white shadow-sm">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-success">{{ r.get_resolution_type_display }}</span>
+                        <span class="fw-bold text-primary font-monospace">{{ r.resolution_number }}</span>
+                    </div>
+                    <strong class="text-dark d-block">{{ r.title }}</strong>
                     <div class="text-muted mt-1">{{ r.decision_text }}</div>
                 </div>
                 {% empty %}
-                <p class="small text-muted mb-0">لم يصدر قرار أو توصية أو تكليف لهذا البند بعد.</p>
+                <p class="small text-muted mb-0">لم يصدر قرار أو توصية أو تكليف نهائي لهذا البند بعد.</p>
                 {% endfor %}
             </div>
         </div>

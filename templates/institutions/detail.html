@@ -7,6 +7,9 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <span class="badge bg-success mb-1">{{ institution.get_institution_type_display }}</span>
+            <span class="badge {% if institution.structure_type == 'SINGLE_COLLEGE' %}bg-info text-dark{% else %}bg-secondary{% endif %} mb-1">
+                <i class="fa-solid fa-network-wired me-1"></i> {{ institution.get_structure_type_display }}
+            </span>
             <h3 class="fw-bold text-dark mb-1">
                 {{ institution.name }}
                 {% if institution.name_en %}<small class="text-muted fs-6 fw-normal">({{ institution.name_en }})</small>{% endif %}
@@ -18,8 +21,11 @@
                 <span><i class="fa-solid fa-award text-warning me-1"></i> عميد الجودة: {{ institution.quality_center_dean }}</span>
             </div>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
             {% if can_manage %}
+            <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#structureTypeModal">
+                <i class="fa-solid fa-sliders me-1"></i> نمط الهيكل التنظيمي
+            </button>
             <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addCollegeModal">
                 <i class="fa-solid fa-plus me-1"></i> إضافة كلية جديدة
             </button>
@@ -81,21 +87,44 @@
     {% for col in institution.colleges.all %}
     <div class="col-lg-6">
         <div class="card card-custom p-4 h-100 shadow-sm border-start border-4 border-primary">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3 flex-wrap gap-2">
                 <div>
                     <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-landmark text-primary me-2"></i> {{ col.name }}</h5>
-                    <small class="text-muted">عميد الكلية: {{ col.dean_name|default:'غير محدد' }}</small>
+                    <div class="small text-muted mt-1">
+                        {% if col.establishment_year %}تأسست عام: {{ col.establishment_year }} • {% endif %}
+                        رمز الكلية: #COL-{{ col.id }}
+                    </div>
                 </div>
-                {% if can_manage %}
                 <div class="btn-group">
+                    <a href="{% url 'portal:college_dashboard' %}?college_id={{ col.id }}" class="btn btn-sm btn-outline-dark" title="استعراض لوحة الكلية">
+                        <i class="fa-solid fa-desktop me-1"></i> لوحة الكلية
+                    </a>
+                    {% if can_manage %}
+                    <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#assignLeadersModal{{ col.id }}" title="تعيين القيادات ومسؤول الجودة">
+                        <i class="fa-solid fa-user-gear me-1"></i> القيادات
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addDeptModal{{ col.id }}" title="إضافة قسم">
                         <i class="fa-solid fa-folder-plus me-1"></i> قسم
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#addProgModal{{ col.id }}" title="إضافة برنامج">
                         <i class="fa-solid fa-plus me-1"></i> برنامج
                     </button>
+                    {% endif %}
                 </div>
-                {% endif %}
+            </div>
+
+            <!-- College Leadership Badges -->
+            <div class="p-2 mb-3 bg-light rounded border d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                <div>
+                    <span class="badge bg-white text-dark border">
+                        <i class="fa-solid fa-user-graduate text-primary me-1"></i> العميد: <strong>{{ col.effective_dean_name }}</strong>
+                        {% if col.dean_user %}<span class="badge bg-success ms-1">حساب مرتبط</span>{% endif %}
+                    </span>
+                    <span class="badge bg-white text-dark border ms-1">
+                        <i class="fa-solid fa-award text-warning me-1"></i> مسؤول الجودة: <strong>{{ col.effective_quality_officer_name }}</strong>
+                        {% if col.quality_officer_user %}<span class="badge bg-success ms-1">حساب مرتبط</span>{% endif %}
+                    </span>
+                </div>
             </div>
 
             <!-- Departments in this College -->
@@ -124,9 +153,11 @@
                         </small>
                     </div>
                     <div>
-                        <a href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC" class="btn btn-sm btn-outline-primary">
+                        {% if request.user.role == 'COLLEGE_QUALITY_OFFICER' or request.user.role == 'INSTITUTION_OFFICER' %}
+                        <a href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC&program={{ prog.pk }}" class="btn btn-sm btn-outline-primary">
                             <i class="fa-solid fa-file-circle-plus me-1"></i> طلب اعتماد
                         </a>
+                        {% endif %}
                     </div>
                 </div>
                 {% empty %}
@@ -243,6 +274,68 @@
             </div>
         </div>
     </div>
+
+    <!-- Assign Leaders Modal -->
+    <div class="modal fade" id="assignLeadersModal{{ col.id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST" action="{% url 'institutions:college_assign_leaders' col.pk %}">
+                    {% csrf_token %}
+                    <div class="modal-header bg-warning text-dark">
+                        <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-gear me-2"></i> تعيين قيادات الكلية ومسؤول جودتها - {{ col.name }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body text-start">
+                        <div class="alert alert-info py-2 small mb-3">
+                            <i class="fa-solid fa-circle-info me-1"></i>
+                            يتيح هذا الإجراء ربط حسابات المستخدمين بالكلية وتفويضهم بصلاحيات إدارة الأقسام والبرامج وقيادة الجودة الميدانية.
+                        </div>
+
+                        <!-- 1. Dean Assignment -->
+                        <div class="card p-3 mb-3 bg-light border">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-user-graduate text-primary me-1"></i> عميد الكلية:</h6>
+                            <div class="mb-2">
+                                <label class="form-label small fw-bold">ربط بحساب مستخدم مسجل بالجامعة:</label>
+                                <select name="dean_user_id" class="form-select">
+                                    <option value="">-- اختر مستخدم لتعيينه عميداً للكلية --</option>
+                                    {% for u in institution_users %}
+                                    <option value="{{ u.id }}" {% if col.dean_user_id == u.id %}selected{% endif %}>
+                                        {{ u.get_full_name|default:u.username }} ({{ u.email }}) {% if u.role %} - [{{ u.get_role_display }}]{% endif %}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label small fw-bold">أو كتابة الاسم يدوياً (للتوثيق الورقي/المؤسسي):</label>
+                                <input type="text" name="dean_name" value="{{ col.dean_name }}" class="form-control" placeholder="أ.د. اسم عميد الكلية">
+                            </div>
+                        </div>
+
+                        <!-- 2. Quality Officer Assignment -->
+                        <div class="card p-3 bg-light border">
+                            <h6 class="fw-bold text-dark mb-2"><i class="fa-solid fa-award text-warning me-1"></i> مسـؤول وحدة ضمان الجودة بالكلية:</h6>
+                            <div>
+                                <label class="form-label small fw-bold">ربط بحساب مستخدم مسجل بالجامعة:</label>
+                                <select name="quality_officer_user_id" class="form-select">
+                                    <option value="">-- اختر مستخدم لتعيينه مسؤول جودة بالكلية --</option>
+                                    {% for u in institution_users %}
+                                    <option value="{{ u.id }}" {% if col.quality_officer_user_id == u.id %}selected{% endif %}>
+                                        {{ u.get_full_name|default:u.username }} ({{ u.email }}) {% if u.role %} - [{{ u.get_role_display }}]{% endif %}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <small class="text-muted d-block mt-1">سيُمنح هذا المستخدم صلاحية دور <strong>مسؤول وحدة ضمان الجودة بالكلية</strong>.</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                        <button type="submit" class="btn btn-warning fw-bold text-dark">حفظ وتثبيت القيادات</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
     {% endif %}
     {% empty %}
     <div class="col-12 text-center py-5 text-muted">
@@ -251,4 +344,45 @@
     </div>
     {% endfor %}
 </div>
+
+<!-- Structure Type Modal -->
+{% if can_manage %}
+<div class="modal fade" id="structureTypeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:institution_structure_toggle' institution.pk %}">
+                {% csrf_token %}
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-sliders me-2"></i> ضبط نمط الهيكل التنظيمي للمؤسسة</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <p class="small text-muted mb-3">
+                        حدد نمط الهيكل المؤسسي لضبط مسار الاعتماد ولوحات التحكم وفق الطبيعة الأكاديمية للمؤسسة:
+                    </p>
+                    {% for code, label in structure_types %}
+                    <div class="form-check p-3 mb-2 border rounded {% if institution.structure_type == code %}border-primary bg-light{% endif %}">
+                        <input class="form-check-input ms-2" type="radio" name="structure_type" id="struct_{{ code }}" value="{{ code }}" {% if institution.structure_type == code %}checked{% endif %}>
+                        <label class="form-check-label fw-bold" for="struct_{{ code }}">
+                            {{ label }}
+                        </label>
+                        <div class="small text-muted mt-1 ps-4">
+                            {% if code == 'MULTI_COLLEGE' %}
+                            مناسب للجامعات الحكومية والخاصة الكبرى التي تضم كليات متعددة وعمداء مستقلين ومراكز جودة مركزية.
+                            {% else %}
+                            مناسب للكليات التخصصية أو الجامعات الناشئة ذات الكلية الواحدة، حيث يتم دمج صلاحيات العميد ورئيس المؤسسة واختصار مسار المراجعة الداخلية.
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary fw-bold">حفظ نمط الهيكل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}

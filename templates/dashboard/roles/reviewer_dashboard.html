@@ -1,0 +1,852 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}منصة المحكّم والخبير الخارجي المستقل | مجلس الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<!-- Top Header & Reviewer Credentials Profile -->
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <span class="badge bg-primary text-white px-3 py-1 fw-bold">
+                <i class="fa-solid fa-user-tie me-1"></i> خبير تقييم ومحكّم خارجي مستقل
+            </span>
+            {% if is_certified %}
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1 fw-bold">
+                <i class="fa-solid fa-certificate me-1"></i> محكّم وطني معتمد: {{ cert_number|default:"سجل وطني" }}
+            </span>
+            {% endif %}
+            {% if specialization %}
+            <span class="badge bg-light text-secondary border px-3 py-1">
+                <i class="fa-solid fa-microscope me-1"></i> {{ specialization }}
+            </span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            منصة أعمال التحكيم والمراجعة الخارجية المستقلة
+        </h3>
+        <p class="text-muted mb-0">
+            متابعة لجان التحكيم المكلف بها، وإقرارات النزاهة (COI)، وجداول الزيارات الميدانية، ومصفوفة تقييم المؤشرات، وصياغة مسودات التقارير.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="card border-0 bg-light p-2 shadow-sm d-inline-block text-start">
+            <div class="d-flex align-items-center gap-3 px-2">
+                <div class="bg-primary text-white p-3 rounded-circle fs-4">
+                    <i class="fa-solid fa-user-graduate"></i>
+                </div>
+                <div>
+                    <strong class="d-block text-dark">{{ academic_title }} {{ user.get_full_name|default:user.username }}</strong>
+                    <small class="text-muted">الصفة: {{ as_chair_count }} رئيس فريق | {{ as_member_count }} عضو مشارك</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- COI Declaration Warning Banner if any pending -->
+{% if pending_coi_count > 0 %}
+<div class="alert alert-danger border-0 shadow-sm p-4 mb-4" style="border-right: 6px solid #dc3545 !important;">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="fs-1 text-danger">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+                <h5 class="fw-bold mb-1 text-danger">تنبيه قانوني ملزم: مطلوب توقيع إقرار النزاهة وخلو المصلحة (COI)!</h5>
+                <p class="mb-0 text-dark small">
+                    لديك عدد (<strong>{{ pending_coi_count }}</strong>) ملفات اعتماد تم تعيينك فيها، ووفقاً للائحة مجلس الاعتماد، يُحظر الاطلاع على الدراسة الذاتية وبنك الشواهد قبل توقيع إقرار النزاهة الإلكتروني أو تقديم اعتذار رسمي.
+                </p>
+            </div>
+        </div>
+        <div>
+            <a href="?tab=coi" class="btn btn-danger fw-bold px-4 py-2 shadow-sm">
+                <i class="fa-solid fa-file-signature me-1"></i> توقيع الإقرارات الآن
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Reviewer Isolated KPI Counters -->
+<div class="row g-3 mb-4">
+    <!-- 1. إجمالي المهام المسندة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-primary shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">المهام ولجان التحكيم</div>
+                    <div class="fs-2 fw-black text-primary">{{ total_assigned_count }}</div>
+                    <small class="text-secondary fw-bold">
+                        <i class="fa-solid fa-crown text-warning me-1"></i> {{ as_chair_count }} رئيس | {{ as_member_count }} عضو
+                    </small>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-users-viewfinder"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=active_tasks" class="small text-decoration-none fw-bold text-primary">
+                    استعراض لجان التحكيم <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. إقرارات النزاهة المعلقة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 {% if pending_coi_count > 0 %}border-danger{% else %}border-success{% endif %} shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">إقرارات النزاهة (COI)</div>
+                    <div class="fs-2 fw-black {% if pending_coi_count > 0 %}text-danger{% else %}text-success{% endif %}">{{ pending_coi_count }}</div>
+                    <small class="{% if pending_coi_count > 0 %}text-danger{% else %}text-success{% endif %} fw-bold">
+                        {% if pending_coi_count > 0 %}
+                        <i class="fa-solid fa-triangle-exclamation me-1"></i> يتطلب توقيعك الفوري
+                        {% else %}
+                        <i class="fa-solid fa-check-circle me-1"></i> كافة الإقرارات مستوفاة
+                        {% endif %}
+                    </small>
+                </div>
+                <div class="{% if pending_coi_count > 0 %}bg-danger bg-opacity-10 text-danger{% else %}bg-success bg-opacity-10 text-success{% endif %} p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-handshake"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=coi" class="small text-decoration-none fw-bold {% if pending_coi_count > 0 %}text-danger{% else %}text-success{% endif %}">
+                    إدارة إقرارات النزاهة <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. التقييم بمصفوفة المؤشرات -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-info shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">مؤشرات تم تقييمها</div>
+                    <div class="fs-2 fw-black text-info">{{ total_evaluated_scores_count }}</div>
+                    <small class="text-info fw-bold">
+                        <i class="fa-solid fa-clipboard-check me-1"></i> درجات وشواهد مرصودة
+                    </small>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-check-double"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=rubrics" class="small text-decoration-none fw-bold text-info">
+                    مصفوفة المعايير والمؤشرات <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. الزيارات والتقارير -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-warning shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">النزول الميداني والتقارير</div>
+                    <div class="fs-2 fw-black text-warning">{{ visits_count }}</div>
+                    <small class="text-warning fw-bold">
+                        <i class="fa-solid fa-calendar-day me-1"></i> {{ reports_lead_count }} تقارير قيد المتابعة
+                    </small>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-building-flag"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=visits" class="small text-decoration-none fw-bold text-warning">
+                    جداول الزيارات الميدانية <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Reviewer Navigation Tabs -->
+<div class="card card-custom border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom p-0">
+        <ul class="nav nav-tabs card-header-tabs m-0 border-0" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'active_tasks' %}active border-bottom border-primary border-3 text-primary{% else %}text-muted{% endif %}" href="?tab=active_tasks">
+                    <i class="fa-solid fa-list-check me-2"></i> 1. المهام ولجان التحكيم الجارية
+                    <span class="badge bg-primary ms-2">{{ assigned_dossiers|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'coi' %}active border-bottom border-danger border-3 text-danger{% else %}text-muted{% endif %}" href="?tab=coi">
+                    <i class="fa-solid fa-shield-halved me-2"></i> 2. إقرارات النزاهة وخلو المصلحة
+                    {% if pending_coi_count > 0 %}
+                    <span class="badge bg-danger ms-2">{{ pending_coi_count }} مطلوب</span>
+                    {% else %}
+                    <span class="badge bg-success ms-2">مستوفى</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'rubrics' %}active border-bottom border-info border-3 text-info{% else %}text-muted{% endif %}" href="?tab=rubrics">
+                    <i class="fa-solid fa-check-double me-2"></i> 3. مصفوفة تقييم المعايير (Rubrics)
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'visits' %}active border-bottom border-warning border-3 text-warning{% else %}text-muted{% endif %}" href="?tab=visits">
+                    <i class="fa-solid fa-calendar-days me-2"></i> 4. الزيارات الميدانية المجدولة
+                    <span class="badge bg-warning text-dark ms-2">{{ visits_count }}</span>
+                </a>
+            </li>
+            {% if as_chair_count > 0 %}
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'reports' %}active border-bottom border-success border-3 text-success{% else %}text-muted{% endif %}" href="?tab=reports">
+                    <i class="fa-solid fa-crown text-warning me-2"></i> 5. قيادة التقرير الخارجي وحق الرد
+                    <span class="badge bg-success ms-2">{{ reports_lead_count }}</span>
+                </a>
+            </li>
+            {% endif %}
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'dossier_vault' %}active border-bottom border-primary border-3 text-primary{% else %}text-muted{% endif %}" href="?tab=dossier_vault">
+                    <i class="fa-solid fa-folder-tree me-2"></i> 6. سجل التقارير والمخرجات السبعة
+                    <span class="badge bg-primary ms-2">{{ assigned_dossiers|length }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'history' %}active border-bottom border-secondary border-3 text-secondary{% else %}text-muted{% endif %}" href="?tab=history">
+                    <i class="fa-solid fa-clock-rotate-left me-2"></i> سجل التحكيم المكتمل
+                    <span class="badge bg-secondary ms-2">{{ completed_count }}</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card-body p-4">
+        <!-- TAB 1: المهام الجارية -->
+        {% if active_tab == 'active_tasks' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-tasks text-primary me-2"></i> قائمة لجان التحكيم والمهام الميدانية المسندة إليك
+                </h5>
+                <p class="text-muted small mb-0">يمكنك هنا متابعة حالة كل ملف، والاطلاع على إقرار النزاهة، ونسبة رصد الدرجات والشواهد.</p>
+            </div>
+            <div>
+                <span class="badge bg-light text-muted border p-2">
+                    <i class="fa-solid fa-lock text-success me-1"></i> مساحة عمل المحكّم المستقلة
+                </span>
+            </div>
+        </div>
+
+        {% if assigned_dossiers %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المؤسسة / البرنامج</th>
+                        <th>صفتك في الفريق</th>
+                        <th>إقرار النزاهة (COI)</th>
+                        <th>نسبة تقييم المؤشرات</th>
+                        <th>المرحلة الإجرائية</th>
+                        <th class="text-center">إجراءات المحكّم</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in assigned_dossiers %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ d.application.application_number }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ d.application.institution.name }}</div>
+                            {% if d.application.program %}
+                            <small class="text-muted d-block"><i class="fa-solid fa-graduation-cap me-1"></i> {{ d.application.program.name }} ({{ d.application.program.get_degree_level_display }})</small>
+                            {% else %}
+                            <small class="badge bg-success bg-opacity-10 text-success border">اعتماد مؤسسي شامل</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.is_chair %}
+                            <span class="badge bg-success p-2">
+                                <i class="fa-solid fa-crown me-1 text-warning"></i> رئيس فريق التحكيم
+                            </span>
+                            {% else %}
+                            <span class="badge bg-secondary p-2">
+                                <i class="fa-solid fa-user-check me-1"></i> عضو فريق التحكيم
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.coi_status == 'CLEAN' %}
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 p-2">
+                                <i class="fa-solid fa-check-circle me-1"></i> معتمد وخالٍ من التعارض
+                            </span>
+                            {% elif d.coi_status == 'CONFLICT' %}
+                            <span class="badge bg-danger p-2">
+                                <i class="fa-solid fa-triangle-exclamation me-1"></i> يوجد تعارض مصالح
+                            </span>
+                            {% else %}
+                            <a href="{% url 'accreditation:coi_declare' d.application.pk %}" class="badge bg-danger text-decoration-none p-2 animate__animated animate__pulse animate__infinite">
+                                <i class="fa-solid fa-pen-nib me-1"></i> بانتظار توقيع الإقرار
+                            </a>
+                            {% endif %}
+                        </td>
+                        <td style="min-width: 170px;">
+                            <div class="d-flex justify-content-between small fw-bold mb-1">
+                                <span>{{ d.evaluated_indicators }} من {{ d.total_indicators }}</span>
+                                <span class="text-primary">{{ d.progress_pct }}%</span>
+                            </div>
+                            <div class="progress" style="height: 6px;">
+                                <div class="progress-bar {% if d.progress_pct == 100 %}bg-success{% else %}bg-primary{% endif %}" role="progressbar" style="width: {{ d.progress_pct }}%"></div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge bg-info text-white p-2">
+                                {{ d.application.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            <div class="d-flex flex-wrap justify-content-center gap-1">
+                                {% if d.coi_status == 'PENDING' %}
+                                <a href="{% url 'accreditation:coi_declare' d.application.pk %}" class="btn btn-sm btn-danger fw-bold">
+                                    <i class="fa-solid fa-signature me-1"></i> توقيع إقرار النزاهة والموافقة
+                                </a>
+                                {% elif not d.application.review_team.dossier_dispatched_to_team %}
+                                <span class="badge bg-warning text-dark p-2">
+                                    <i class="fa-solid fa-clock me-1"></i> بانتظار خطة الزيارة والملفات من مدير عام التقييم
+                                </span>
+                                {% else %}
+                                <a href="{% url 'accreditation:self_study_report_view' d.application.pk %}" class="btn btn-sm btn-outline-secondary" title="التقييم الذاتي والشواهد">
+                                    <i class="fa-solid fa-book-open me-1"></i> التقييم والشواهد
+                                </a>
+                                <a href="{% url 'accreditation:external_rubrics_evaluation' d.application.pk %}" class="btn btn-sm btn-primary fw-bold" title="استمارة التقييم الخارجي">
+                                    <i class="fa-solid fa-check-double me-1"></i> التقييم الخارجي
+                                </a>
+                                <a href="{% url 'accreditation:team_tasks_manage' d.application.pk %}" class="btn btn-sm btn-outline-info fw-bold" title="تكليفات أعضاء الفريق">
+                                    <i class="fa-solid fa-tasks me-1"></i> التكليفات
+                                </a>
+                                {% if d.is_chair %}
+                                <a href="{% url 'accreditation:preliminary_comparison_report' d.application.pk %}" class="btn btn-sm btn-warning text-dark fw-bold" title="التقرير التحليلي المقارن وملاحظات الجامعة">
+                                    <i class="fa-solid fa-scale-balanced me-1"></i> التحليلي والملاحظات
+                                </a>
+                                <a href="{% url 'accreditation:final_external_report_edit' d.application.pk %}" class="btn btn-sm btn-success fw-bold" title="تجميع وإرسال التقرير النهائي">
+                                    <i class="fa-solid fa-file-contract me-1"></i> التقرير النهائي
+                                </a>
+                                {% endif %}
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-5 text-center my-3">
+            <i class="fa-solid fa-user-clock display-4 text-secondary mb-3"></i>
+            <h5 class="fw-bold text-dark">لا توجد مهام تحكيم مسندة لحسابك حالياً.</h5>
+            <p class="text-muted mb-0">فور ترشيحك وتعيينك في فريق تقييم ميداني من قبل أمانة المجلس، ستظهر الملفات هنا مباشرة.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 2: إقرارات النزاهة وخلو المصلحة COI -->
+        {% if active_tab == 'coi' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-shield-halved text-danger me-2"></i> سجل وتوقيع إقرارات النزاهة وخلو تعارض المصالح (COI)
+                </h5>
+                <p class="text-muted small mb-0">يتعين على كل محكّم إعلان خلو المصلحة مع المؤسسة أو تقديم اعتذار رسمي قبل البدء في أعمال المراجعة.</p>
+            </div>
+        </div>
+
+        {% if pending_coi_list %}
+        <div class="card border border-danger mb-4 shadow-sm">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> إقرارات بانتظار توقيعك فوراً ({{ pending_coi_list|length }})
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>رقم الطلب</th>
+                                <th>المؤسسة والبرنامج التعليمي</th>
+                                <th>دورك في الفريق</th>
+                                <th>الحالة القانونية</th>
+                                <th class="text-center">إجراء المحكّم</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in pending_coi_list %}
+                            <tr>
+                                <td class="font-monospace fw-bold text-primary">{{ d.application.application_number }}</td>
+                                <td>
+                                    <div class="fw-bold">{{ d.application.institution.name }}</div>
+                                    {% if d.application.program %}<small class="text-muted">{{ d.application.program.name }}</small>{% endif %}
+                                </td>
+                                <td>{{ d.role_in_team }}</td>
+                                <td><span class="badge bg-danger p-2"><i class="fa-solid fa-lock me-1"></i> الملف مقفل - يتطلب التوقيع</span></td>
+                                <td class="text-center">
+                                    <a href="{% url 'accreditation:coi_declare' d.application.pk %}" class="btn btn-danger fw-bold">
+                                        <i class="fa-solid fa-signature me-1"></i> فتح استمارة الإقرار والتوقيع
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-success border-0 shadow-sm p-4 text-center mb-4">
+            <i class="fa-solid fa-circle-check fs-1 text-success mb-2"></i>
+            <h5 class="fw-bold">كافة إقرارات النزاهة وخلو المصلحة معتمدة بنجاح!</h5>
+            <p class="text-muted mb-0">لا توجد أي مهام تحكيم معلقة على توقيع إقرار النزاهة.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 3: مصفوفة تقييم المعايير والمؤشرات -->
+        {% if active_tab == 'rubrics' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-check-double text-info me-2"></i> مصفوفات تقييم المعايير والمؤشرات الوطنية (Rubrics Evaluation)
+                </h5>
+                <p class="text-muted small mb-0">رصد الدرجات لكل مؤشر، وتسجيل نقاط القوة، وفرص التحسين، وأدلة التحقق الميدانية.</p>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            {% for d in clean_active_list %}
+            <div class="col-lg-6">
+                <div class="card card-custom border shadow-sm p-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-primary bg-opacity-10 text-primary border font-monospace">{{ d.application.application_number }}</span>
+                        <span class="badge bg-light text-muted border">{{ d.role_in_team }}</span>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1">{{ d.application.institution.name }}</h6>
+                    {% if d.application.program %}
+                    <small class="text-muted d-block mb-3"><i class="fa-solid fa-graduation-cap me-1"></i> {{ d.application.program.name }}</small>
+                    {% else %}
+                    <small class="text-muted d-block mb-3"><i class="fa-solid fa-university me-1"></i> الاعتماد المؤسسي الكامل</small>
+                    {% endif %}
+
+                    <div class="p-3 bg-light rounded mb-3">
+                        <div class="d-flex justify-content-between small fw-bold mb-1">
+                            <span>نسبة المؤشرات المرصودة:</span>
+                            <span class="text-primary">{{ d.progress_pct }}% ({{ d.evaluated_indicators }} / {{ d.total_indicators }})</span>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar {% if d.progress_pct == 100 %}bg-success{% else %}bg-primary{% endif %}" role="progressbar" style="width: {{ d.progress_pct }}%"></div>
+                        </div>
+                        <div class="small text-muted mt-2 d-flex justify-content-between">
+                            <span>المتبقي: <strong>{{ d.remaining_indicators }} مؤشر</strong></span>
+                            {% if d.remaining_indicators == 0 %}
+                            <span class="text-success fw-bold"><i class="fa-solid fa-check me-1"></i> مكتمل</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="mt-auto d-flex gap-2">
+                        <a href="{% url 'accreditation:external_rubrics_evaluation' d.application.pk %}" class="btn btn-primary fw-bold flex-grow-1">
+                            <i class="fa-solid fa-pen-to-square me-1"></i> فتح مصفوفة التقييم
+                        </a>
+                        <a href="{% url 'accreditation:self_study_report_view' d.application.pk %}" class="btn btn-outline-secondary" title="استعراض شواهد المؤسسة">
+                            <i class="fa-solid fa-book-open"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12">
+                <div class="alert alert-light border p-4 text-center">
+                    <p class="text-muted mb-0">لا توجد مصفوفات تقييم مفتوحة حالياً.</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- TAB 4: الزيارات الميدانية -->
+        {% if active_tab == 'visits' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-calendar-days text-warning me-2"></i> جدول الزيارات الميدانية والنزول الميداني للخبراء
+                </h5>
+                <p class="text-muted small mb-0">مواعيد الزيارة الميدانية، وتفقد المختبرات والقاعات ومصادر التعلم، ومقابلات المستفيدين والطلبة.</p>
+            </div>
+        </div>
+
+        {% if visits_list %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المؤسسة / البرنامج</th>
+                        <th>تواريخ الزيارة</th>
+                        <th>موقع ومقر الزيارة</th>
+                        <th>حالة الزيارة</th>
+                        <th class="text-center">منصة الزيارة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in visits_list %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ d.application.application_number }}</td>
+                        <td>
+                            <div class="fw-bold">{{ d.application.institution.name }}</div>
+                            {% if d.application.program %}<small class="text-muted">{{ d.application.program.name }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if d.visit.start_date %}
+                            <div class="fw-bold text-dark"><i class="fa-solid fa-calendar-check text-success me-1"></i> {{ d.visit.start_date|date:"Y-m-d" }} إلى {{ d.visit.end_date|date:"Y-m-d" }}</div>
+                            {% else %}
+                            <span class="text-muted small">بانتظار تحديد التواريخ</span>
+                            {% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ d.visit.visit_location|default:"المقر الرئيسي" }}</small></td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ d.visit.get_status_display|default:"مجدولة" }}</span>
+                        </td>
+                        <td class="text-center">
+                            <a href="{% url 'site_visits:console' d.application.pk %}" class="btn btn-sm btn-warning fw-bold">
+                                <i class="fa-solid fa-door-open me-1"></i> دخول منصة الزيارة
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد زيارات ميدانية مجدولة لمهامك حالياً.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 5: قيادة التقرير الخارجي وحق الرد (خاص برئيس الفريق) -->
+        {% if active_tab == 'reports' and as_chair_count > 0 %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-crown text-warning me-2"></i> مساحة عمل رئيس فريق التحكيم (صياغة التقرير وحق الرد والتوصية)
+                </h5>
+                <p class="text-muted small mb-0">إعداد مسودة التقرير الخارجي الموحد، ورصد مهلة رد المؤسسة، وإعداد التقرير النهائي والتوصية المرفوعة لمجلس الإدارة.</p>
+            </div>
+            <div>
+                <span class="badge bg-warning text-dark border p-2 fw-bold">
+                    <i class="fa-solid fa-user-shield me-1"></i> صلاحية حصرية لرئيس الفريق
+                </span>
+            </div>
+        </div>
+
+        {% if reports_lead_list %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المؤسسة والبرنامج</th>
+                        <th>مسودة التقرير</th>
+                        <th>مهلة وحالة رد المؤسسة</th>
+                        <th>التقرير النهائي والتوصية</th>
+                        <th class="text-center">إدارة التقرير</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in reports_lead_list %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ d.application.application_number }}</td>
+                        <td>
+                            <div class="fw-bold">{{ d.application.institution.name }}</div>
+                            {% if d.application.program %}<small class="text-muted">{{ d.application.program.name }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if d.report and d.report.draft_report_file %}
+                            <span class="badge bg-success bg-opacity-10 text-success border"><i class="fa-solid fa-file-pdf me-1"></i> تم رفع المسودة</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark"><i class="fa-solid fa-clock me-1"></i> المسودة مطلوبة</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.report and d.report.institution_reply_file %}
+                            <span class="badge bg-info text-white"><i class="fa-solid fa-reply me-1"></i> ورد رد المؤسسة</span>
+                            {% elif d.report and d.report.response_deadline %}
+                            <small class="text-danger fw-bold">تنتهي المهلة: {{ d.report.response_deadline|date:"Y-m-d" }}</small>
+                            {% else %}
+                            <span class="text-muted small">لم تُرسل المسودة بعد</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.report and d.report.final_recommendation %}
+                            <span class="badge bg-success">{{ d.report.get_final_recommendation_display }}</span>
+                            {% else %}
+                            <span class="text-muted small">بانتظار الصياغة النهائية</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group">
+                                <a href="{% url 'accreditation:external_report_manage' d.application.pk %}" class="btn btn-sm btn-success fw-bold" title="مسودة التقرير وحق الرد">
+                                    <i class="fa-solid fa-file-pen me-1"></i> المسودة وحق الرد
+                                </a>
+                                <a href="{% url 'accreditation:final_external_report_detail' d.application.pk %}" class="btn btn-sm btn-primary fw-bold" title="التقرير النهائي للمجلس (المخرج 7)">
+                                    <i class="fa-solid fa-file-shield me-1"></i> التقرير النهائي
+                                </a>
+                                <a href="{% url 'accreditation:secretariat_comparison_dashboard' d.application.pk %}" class="btn btn-sm btn-outline-info" title="لوحة المقارنة التحليلية">
+                                    <i class="fa-solid fa-chart-line"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد ملفات بلغت مرحلة صياغة مسودة التقرير وحق الرد حالياً.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 6: سجل التقارير والمخرجات السبعة (Dossier Vault) -->
+        {% if active_tab == 'dossier_vault' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-folder-tree text-primary me-2"></i> سجل دورة تقارير ووثائق التقييم الخارجي الشامل (السبعة مخرجات)
+                </h5>
+                <p class="text-muted small mb-0">متابعة مخرجات التقييم الرسمية والوثائق الواردة والداخلية والصادرة لكل ملف اعتماد مسند إليك.</p>
+            </div>
+            <span class="badge bg-primary bg-opacity-10 text-primary border p-2">منظومة الوثائق والمخرجات السبعة</span>
+        </div>
+
+        {% if assigned_dossiers %}
+        <div class="row g-4">
+            {% for d in assigned_dossiers %}
+            <div class="col-12">
+                <div class="card card-custom border shadow-sm p-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-3 border-bottom">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="font-monospace fw-bold text-primary fs-5">{{ d.application.application_number }}</span>
+                            <span class="badge bg-secondary">{{ d.application.get_track_display }}</span>
+                            <span class="fw-bold fs-6 text-dark ms-2">{{ d.application.institution.name }}</span>
+                            {% if d.application.program %}
+                            <span class="text-muted small">({{ d.application.program.name }})</span>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if d.is_chair %}
+                            <span class="badge bg-warning text-dark p-2"><i class="fa-solid fa-crown me-1"></i> رئيس فريق التحكيم</span>
+                            {% else %}
+                            <span class="badge bg-info text-white p-2"><i class="fa-solid fa-user-check me-1"></i> عضو فريق التحكيم</span>
+                            {% endif %}
+                            <a href="{% url 'accreditation:reviewer_dossier_registry' d.application.pk %}" class="btn btn-sm btn-primary fw-bold">
+                                <i class="fa-solid fa-folder-tree me-1"></i> فتح سجل الوثائق الشامل
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- 7 Outputs Status Grid -->
+                    <div class="row g-3">
+                        <!-- 1. نموذج التقييم الفردي للمؤشرات -->
+                        <div class="col-md-6 col-lg-3">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-star-half-stroke text-warning me-1"></i> 1. التقييم الفردي</span>
+                                    <span class="badge bg-primary">{{ d.progress_pct }}%</span>
+                                </div>
+                                <div class="small text-muted mb-2">رصد {{ d.evaluated_indicators }} من {{ d.total_indicators }} مؤشر</div>
+                                <a href="{% url 'accreditation:external_rubrics_evaluation' d.application.pk %}" class="btn btn-xs btn-outline-primary w-100">
+                                    مصفوفة المؤشرات <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 2. تقرير المراجعة المكتبية الأولي -->
+                        <div class="col-md-6 col-lg-3">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-file-lines text-primary me-1"></i> 2. التقرير المكتبي</span>
+                                    {% if d.desk_report and d.desk_report.status == 'SUBMITTED' %}
+                                    <span class="badge bg-success">مرفوع</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark">مسودة</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-2">تحليل كفاية الأدلة والنواقص قبل الزيارة</div>
+                                <a href="{% url 'accreditation:reviewer_desk_report_manage' d.application.pk %}" class="btn btn-xs btn-outline-primary w-100">
+                                    إدارة التقرير المكتبي <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 3. طلبات الأدلة والاستفسارات الإضافية -->
+                        <div class="col-md-6 col-lg-3">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-circle-question text-info me-1"></i> 3. طلبات الأدلة</span>
+                                    <span class="badge bg-info text-white">{{ d.clarifications_count }} طلب</span>
+                                </div>
+                                <div class="small text-muted mb-2">استفسارات النواقص الموجهة للجامعة</div>
+                                <a href="{% url 'accreditation:reviewer_clarifications_manage' d.application.pk %}" class="btn btn-xs btn-outline-info w-100">
+                                    متابعة الاستفسارات <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 4. محضر ونتائج الزيارة الميدانية -->
+                        <div class="col-md-6 col-lg-3">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-building-flag text-warning me-1"></i> 4. محضر الزيارة</span>
+                                    {% if d.visit_minutes and d.visit_minutes.is_signed_by_chair %}
+                                    <span class="badge bg-success">موقّع</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">قيد التدوين</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-2">توثيق المقابلات والمعاينة الميدانية</div>
+                                <a href="{% url 'accreditation:reviewer_visit_minutes_manage' d.application.pk %}" class="btn btn-xs btn-outline-warning w-100 text-dark">
+                                    إدارة محضر الزيارة <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 5. تقرير النتائج الأولية -->
+                        <div class="col-md-6 col-lg-4">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-square-poll-vertical text-info me-1"></i> 5. النتائج الأولية</span>
+                                    {% if d.report and d.report.preliminary_submitted_date %}
+                                    <span class="badge bg-success">معتمد</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">مسودة</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-2">خلاصة نقاط القوة والقصور بعد الزيارة</div>
+                                <a href="{% url 'accreditation:reviewer_preliminary_findings_manage' d.application.pk %}" class="btn btn-xs btn-outline-info w-100">
+                                    إدارة النتائج الأولية <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 6. مسودة التقرير وحق الرد -->
+                        <div class="col-md-6 col-lg-4">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-file-pen text-secondary me-1"></i> 6. مسودة التقرير وحق الرد</span>
+                                    {% if d.report and d.report.draft_sent_to_institution_date %}
+                                    <span class="badge bg-warning text-dark">بانتظار الرد</span>
+                                    {% else %}
+                                    <span class="badge bg-light text-dark border">قيد الصياغة</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-2">إصدار المسودة للجامعة لتصحيح الوقائع وحق الرد</div>
+                                <a href="{% url 'accreditation:external_report_manage' d.application.pk %}" class="btn btn-xs btn-outline-secondary w-100">
+                                    مسودة التقرير وحق الرد <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 7. التقرير النهائي والتوصية -->
+                        <div class="col-md-12 col-lg-4">
+                            <div class="p-3 rounded bg-light border h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small text-dark"><i class="fa-solid fa-file-circle-check text-success me-1"></i> 7. التقرير النهائي والتوصية</span>
+                                    {% if d.report and d.report.final_submitted_to_council_date %}
+                                    <span class="badge bg-success">مرفوع للمجلس</span>
+                                    {% else %}
+                                    <span class="badge bg-light text-dark border">المرحلة الأخيرة</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted mb-2">التقرير المعتمد والتوصية الختامية المرفوعة لمجلس الإدارة</div>
+                                <a href="{% url 'accreditation:final_external_report_detail' d.application.pk %}" class="btn btn-xs btn-success w-100 fw-bold">
+                                    التقرير النهائي (المخرج 7) <i class="fa-solid fa-arrow-left ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد ملفات اعتماد مسندة إليك حالياً.</p>
+        </div>
+        {% endif %}
+
+        {% endif %}
+
+        <!-- TAB 7: سجل التحكيم المكتمل -->
+        {% if active_tab == 'history' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-clock-rotate-left text-secondary me-2"></i> سجل وأرشيف أعمال التحكيم المكتملة
+                </h5>
+                <p class="text-muted small mb-0">ملفات الاعتماد التي أنهيت تحكيمها وصدرت قراراتها رسمياً من مجلس الإدارة.</p>
+            </div>
+        </div>
+
+        {% if completed_reviews_list %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المؤسسة والبرنامج</th>
+                        <th>صفتك في الفريق</th>
+                        <th>القرار الصادر</th>
+                        <th class="text-center">عرض الأرشيف</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in completed_reviews_list %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ d.application.application_number }}</td>
+                        <td>
+                            <div class="fw-bold">{{ d.application.institution.name }}</div>
+                            {% if d.application.program %}<small class="text-muted">{{ d.application.program.name }}</small>{% endif %}
+                        </td>
+                        <td>{{ d.role_in_team }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ d.application.get_status_display }}</span></td>
+                        <td class="text-center">
+                            <a href="{% url 'accreditation:application_detail' d.application.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="fa-solid fa-box-archive me-1"></i> استعراض الأرشيف
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد مهام تحكيم سابقة منتهية في الأرشيف حتى الآن.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+
+<!-- Reviewer Code of Ethics Callout -->
+<div class="card border-0 bg-light p-3 shadow-sm">
+    <div class="d-flex align-items-center gap-3">
+        <div class="fs-2 text-primary">
+            <i class="fa-solid fa-scale-balanced"></i>
+        </div>
+        <div class="small text-muted">
+            <strong class="text-dark d-block">ميثاق شرف المحكّم والخبير الوطني المستقل:</strong>
+            يلتزم المحكّم بالسرية التامة لكافة الوثائق والشواهد، وتجنب أي اتصال غير رسمي مع مسؤولي المؤسسة خارج أطر الزيارة الرسمية، والاستناد الصارم للأدلة والشواهد في رصد درجات المؤشرات دون أي تحيز.
+        </div>
+    </div>
+</div>
+{% endblock %}

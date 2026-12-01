@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}تحرير التقرير النهائي للتقييم الخارجي (المخرج 7) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'accreditation:final_external_report_detail' application.pk %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة لعرض التقرير
+            </a>
+            <span class="badge bg-primary text-white font-monospace">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-danger text-white">المخرج رقم (7)</span>
+            {% if is_chair %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> رئيس الفريق</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-file-signature text-success me-2"></i> تحرير التقرير النهائي للتقييم الخارجي (Final External Report)
+        </h3>
+        <p class="text-muted mb-0">
+            صياغة وتعديل الأقسام الاثنا عشر المنصوص عليها للتقرير النهائي، وتوثيق الرأي الفني والتوصية الختامية بالاعتماد.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <a href="{% url 'accreditation:reviewer_dossier_registry' application.pk %}" class="btn btn-outline-primary btn-sm">
+            <i class="fa-solid fa-folder-tree me-1"></i> سجل الوثائق والمخرجات الكامل
+        </a>
+    </div>
+</div>
+
+<!-- Auto-Aggregation Bar from Phase 2 Member Task Reports, Evidences & External Rubrics -->
+<div class="card border-success shadow-sm mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h6 class="fw-bold text-success mb-1">
+                <i class="fa-solid fa-layer-group me-2"></i>
+                تجميع تقارير أعضاء الفريق ({{ submitted_tasks|length }} تقرير مستلم) مع الأدلة والشواهد والملاحظات وسجل التقييم الخارجي
+            </h6>
+            <div class="small text-muted">
+                يمكنك تحديث وتجميع كافة التقارير المرفوعة من أعضاء الفريق وسجل تقييم المعايير تلقائياً داخل التقرير النهائي بضغطة زر.
+            </div>
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="auto_aggregate">
+            <button type="submit" class="btn btn-outline-success fw-bold shadow-sm">
+                <i class="fa-solid fa-wand-magic-sparkles me-1"></i> تجميع تقارير الفريق والشواهد وسجل التقييم تلقائياً
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="card card-custom border-0 shadow-sm p-4 bg-white">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        <div class="row g-4">
+            <!-- 1. الغلاف والعنوان والعام الأكاديمي -->
+            <div class="col-md-8">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-heading text-primary me-1"></i> 1. عنوان التقرير الرسمي <span class="text-danger">*</span></label>
+                <input type="text" name="cover_title" class="form-control fw-bold" value="{{ final_report.cover_title }}" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-calendar me-1"></i> العام الأكاديمي <span class="text-danger">*</span></label>
+                <input type="text" name="academic_year" class="form-control" value="{{ final_report.academic_year }}" required>
+            </div>
+
+            <!-- 2. الملخص التنفيذي -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-align-left text-primary me-1"></i> 2. الملخص التنفيذي وخلاصة التقييم <span class="text-danger">*</span></label>
+                <textarea name="executive_summary" class="form-control" rows="5" required>{{ final_report.executive_summary }}</textarea>
+                <div class="form-text">خلاصة متكاملة للانطباع العام ونتائج المراجعة المكتبية والميدانية وردود المؤسسة.</div>
+            </div>
+
+            <!-- 3. فريق التقييم -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-users text-primary me-1"></i> 3. بيان فريق التقييم وتخصصاتهم وخبراتهم ومهمة كل عضو <span class="text-danger">*</span></label>
+                <textarea name="team_composition_and_expertise" class="form-control" rows="4" required>{{ final_report.team_composition_and_expertise }}</textarea>
+            </div>
+
+            <!-- 4. منهجية التقييم -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-sitemap text-primary me-1"></i> 4. منهجية التقييم وآلية فحص الأدلة المتبعة <span class="text-danger">*</span></label>
+                <textarea name="evaluation_methodology" class="form-control" rows="4" required>{{ final_report.evaluation_methodology }}</textarea>
+            </div>
+
+            <!-- 5. نتائج المعايير -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-chart-simple text-primary me-1"></i> 5. نتائج تقييم جميع المعايير والمؤشرات الوطنية <span class="text-danger">*</span></label>
+                <textarea name="standards_evaluation_results" class="form-control" rows="5" required>{{ final_report.standards_evaluation_results }}</textarea>
+            </div>
+
+            <!-- 6. تحليل الأدلة -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-magnifying-glass-chart text-primary me-1"></i> 6. تحليل الأدلة والشواهد الثبوتية التي استند إليها الفريق <span class="text-danger">*</span></label>
+                <textarea name="evidence_analysis" class="form-control" rows="4" required>{{ final_report.evidence_analysis }}</textarea>
+            </div>
+
+            <!-- 7. نقاط القوة -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-success"><i class="fa-solid fa-thumbs-up me-1"></i> 7. نقاط القوة والممارسات الإيجابية المتميزة <span class="text-danger">*</span></label>
+                <textarea name="key_strengths" class="form-control border-success border-opacity-50" rows="4" required>{{ final_report.key_strengths }}</textarea>
+            </div>
+
+            <!-- 8. أوجه القصور -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> 8. أوجه القصور والفجوات والملاحظات الحرجة <span class="text-danger">*</span></label>
+                <textarea name="deficiencies_and_gaps" class="form-control border-danger border-opacity-50" rows="4" required>{{ final_report.deficiencies_and_gaps }}</textarea>
+            </div>
+
+            <!-- 9. التوصيات الفنية -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-list-check text-primary me-1"></i> 9. التوصيات الفنية والإجراءات التطويرية المطلوبة <span class="text-danger">*</span></label>
+                <textarea name="actionable_recommendations" class="form-control" rows="4" required>{{ final_report.actionable_recommendations }}</textarea>
+            </div>
+
+            <!-- 10. الرأي الفني والتوصية الختامية -->
+            <div class="col-12 p-3 bg-light rounded border border-2 border-primary">
+                <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-award me-2"></i> 10. الرأي الفني والتوصية الختامية بالاعتماد</h5>
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold text-dark">التوصية الختامية المرفوعة لمجلس الإدارة <span class="text-danger">*</span></label>
+                        <select name="final_recommendation" class="form-select fw-bold" required>
+                            {% for code, label in final_report.RecommendationType.choices %}
+                            <option value="{{ code }}" {% if final_report.final_recommendation == code %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label fw-bold text-dark">الرأي الفني المسبب للفريق وفق معايير الاعتماد <span class="text-danger">*</span></label>
+                        <textarea name="technical_opinion" class="form-control" rows="3" required>{{ final_report.technical_opinion }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 11. المرفقات والمحاضر -->
+            <div class="col-12">
+                <label class="form-label fw-bold text-dark"><i class="fa-solid fa-paperclip text-primary me-1"></i> 11. فهرس المحاضر والأدلة والنماذج المرفقة</label>
+                <textarea name="attachments_index" class="form-control" rows="3">{{ final_report.attachments_index }}</textarea>
+                <div class="mt-2">
+                    <label class="form-label small fw-bold">إرفاق ملف التقرير الكامل الموقع بصيغة PDF (اختياري)</label>
+                    <input type="file" name="report_pdf_file" class="form-control">
+                </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                <button type="submit" name="action" value="save_draft" class="btn btn-outline-primary fw-bold px-4">
+                    <i class="fa-solid fa-floppy-disk me-1"></i> حفظ التعديلات والمسودة
+                </button>
+                {% if is_chair %}
+                <button type="submit" name="action" value="sign_and_submit_to_dg" class="btn btn-success fw-bold px-4 shadow-sm" onclick="return confirm('تأكيد توقيع التقرير النهائي وإرساله رسمياً للإدارة العامة للاعتماد والتراخيص بمجلس الاعتماد؟');">
+                    <i class="fa-solid fa-signature me-1"></i> توقيع رئيس الفريق وإرساله للإدارة الفنية بالمجلس
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

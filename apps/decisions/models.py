@@ -357,6 +357,14 @@ class CouncilAgendaItem(models.Model):
         related_name='agenda_items',
         verbose_name='طلب الاعتماد المرتبط'
     )
+    evaluation_dossier = models.ForeignKey(
+        'CouncilEvaluationDossier',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='agenda_items',
+        verbose_name='ملف التقييم الجامع المرتبط (المرفوع من الأمين العام)'
+    )
     policy = models.ForeignKey(
         'CouncilPolicy',
         on_delete=models.SET_NULL,
@@ -408,6 +416,16 @@ class CouncilAgendaItem(models.Model):
 
     def __str__(self):
         return f"بند ({self.item_number}): {self.title}"
+
+    @property
+    def final_external_report(self):
+        """Returns the 12-section Final External Evaluation Report if linked to an application."""
+        if self.application_id:
+            try:
+                return getattr(self.application, 'final_evaluation_report', None)
+            except Exception:
+                return None
+        return None
 
 
 class CouncilMeetingAttachment(models.Model):
@@ -1580,3 +1598,116 @@ class TransactionMovementHistory(models.Model):
         verbose_name = 'حركة قيد المعاملة السيادية'
         verbose_name_plural = 'سجل حركات وتدرج المعاملات السيادية'
         ordering = ['-timestamp']
+
+
+class CouncilEvaluationDossier(models.Model):
+    """
+    المرحلة الثالثة: ملف التقييم الجامع الذي يجمع فيه أمين عام المجلس كافة التقارير:
+    1. التقرير النهائي للتقييم الخارجي (وارد من مدير عام التقييم والمراجعة الخارجية)
+    2. تقرير طلب الاعتماد الرسمي بالتوقيعات والتكلفة (وارد من مدير عام الاعتماد والتراخيص)
+    3. تقرير التقييم الذاتي والأدلة والشواهد — المعدل أو الأصلي (وارد من مدير عام الاعتماد والتراخيص)
+    4. إشعار وسند الإخلاء المالي
+    ثم يُرسل إلى رئيس مجلس الاعتماد لإدراجه في جلسة مجلس الإدارة وعرضه على الأعضاء والتصويت عليه.
+    """
+    class DossierStatus(models.TextChoices):
+        COLLECTING_REPORTS = 'COLLECTING_REPORTS', 'بانتظار استكمال ورود التقارير من الإدارتين'
+        READY_FOR_COMPILATION = 'READY_FOR_COMPILATION', 'مكتمل الورود — بانتظار تجميع أمين عام المجلس'
+        SENT_TO_CHAIRMAN = 'SENT_TO_CHAIRMAN', 'مُرسل إلى رئيس مجلس الاعتماد'
+        DOCKETED_IN_MEETING = 'DOCKETED_IN_MEETING', 'مدرج في جلسة مجلس الإدارة'
+        DECIDED = 'DECIDED', 'صدر فيه قرار مجلس الإدارة النهائي'
+
+    application = models.OneToOneField(
+        'accreditation.AccreditationApplication',
+        on_delete=models.CASCADE,
+        related_name='council_dossier',
+        verbose_name='طلب الاعتماد المرتبط'
+    )
+    dossier_number = models.CharField(max_length=60, unique=True, verbose_name='رقم ملف التقييم الجامع')
+    title = models.CharField(max_length=255, verbose_name='عنوان ملف التقييم الجامع')
+    status = models.CharField(
+        max_length=30,
+        choices=DossierStatus.choices,
+        default=DossierStatus.COLLECTING_REPORTS,
+        verbose_name='حالة ملف التقييم الجامع'
+    )
+
+    # 1. Receipt from DG Evaluation & External Review (التقرير النهائي للتقييم الخارجي)
+    dg_eval_sent = models.BooleanField(default=False, verbose_name='تم إرسال التقرير النهائي من مدير عام التقييم')
+    dg_eval_sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dg_eval_sent_dossiers',
+        verbose_name='مدير عام التقييم المرسِل'
+    )
+    dg_eval_sent_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ إرسال مدير عام التقييم')
+    dg_eval_notes = models.TextField(blank=True, verbose_name='ملاحظات مدير عام التقييم عند الإحالة للأمين العام')
+
+    # 2. Receipt from DG Accreditation & Licensing (تقرير الطلب + التقييم الذاتي والشواهد)
+    dg_acc_sent = models.BooleanField(default=False, verbose_name='تم إرسال تقرير الطلب والتقييم الذاتي والشواهد من مدير عام الاعتماد')
+    dg_acc_sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dg_acc_sent_dossiers',
+        verbose_name='مدير عام الاعتماد المرسِل'
+    )
+    dg_acc_sent_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ إرسال مدير عام الاعتماد')
+    dg_acc_notes = models.TextField(blank=True, verbose_name='ملاحظات مدير عام الاعتماد عند الإحالة للأمين العام')
+
+    # 3. Compilation & Dispatch to Council Chairman by Secretary General (أمين عام المجلس)
+    compiled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='compiled_council_dossiers',
+        verbose_name='أمين عام المجلس مُجمّع الملف'
+    )
+    compiled_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ تجميع الملف الجامع')
+    sent_to_chairman_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ إرسال الملف الجامع لرئيس المجلس')
+    secgen_executive_memo = models.TextField(blank=True, verbose_name='مذكرة وخلاصة أمين عام المجلس المرفقة')
+    financial_clearance_summary = models.TextField(blank=True, verbose_name='ملخص إشعار وسند الإخلاء المالي')
+
+    # Included components flags
+    application_report_included = models.BooleanField(default=True, verbose_name='تضمين تقرير الطلب بالتوقيعات والتكلفة')
+    self_study_included = models.BooleanField(default=True, verbose_name='تضمين التقييم الذاتي والأدلة والشواهد')
+    final_external_report_included = models.BooleanField(default=True, verbose_name='تضمين التقرير النهائي للتقييم الخارجي')
+    financial_clearance_included = models.BooleanField(default=True, verbose_name='تضمين إشعار الإخلاء المالي')
+
+    # Linked Council Meeting once docketed by Chairman
+    docketed_meeting = models.ForeignKey(
+        CouncilMeeting,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='docketed_dossiers',
+        verbose_name='جلسة مجلس الإدارة المدرج فيها الملف'
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'ملف التقييم الجامع للمجلس'
+        verbose_name_plural = 'ملفات التقييم الجامعة المرفوعة لمجلس الإدارة'
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"[{self.dossier_number}] {self.title}"
+
+    @property
+    def is_ready_for_secgen_compilation(self):
+        return bool(self.dg_eval_sent and self.dg_acc_sent)
+
+    @property
+    def latest_invoice(self):
+        return self.application.invoices.order_by('-issued_at').first()
+
+    @property
+    def is_financially_cleared(self):
+        inv = self.latest_invoice
+        return bool(inv and inv.status == 'PAID')
+

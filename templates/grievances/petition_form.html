@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load i18n %}
 
-{% block title %}تقديم عريضة تظلم — {{ decision.decree_number }}{% endblock %}
+{% block title %}{% if draft_mode %}مسودة عريضة تظلم{% else %}تقديم عريضة تظلم{% endif %} — {{ decision.decree_number }}{% endblock %}
 
 {% block content %}
 <div class="container py-4" dir="rtl">
@@ -10,7 +10,7 @@
   <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><a href="{% url 'grievances:list' %}">التظلمات</a></li>
-      <li class="breadcrumb-item active">تقديم عريضة طعن جديدة</li>
+      <li class="breadcrumb-item active">{% if draft_mode %}مسودة عريضة طعن{% else %}تقديم عريضة طعن جديدة{% endif %}</li>
     </ol>
   </nav>
 
@@ -18,13 +18,26 @@
     <!-- Left: Form -->
     <div class="col-lg-8">
       <div class="card-custom border-0 shadow-sm rounded-3">
-        <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#0b6848,#1aaa7a);">
+        <div class="card-header border-0 py-3 px-4" style="background:{% if draft_mode %}linear-gradient(135deg,#495057,#868e96){% else %}linear-gradient(135deg,#0b6848,#1aaa7a){% endif %};">
           <h5 class="text-white mb-0 fw-bold">
             <i class="fa-solid fa-file-pen me-2"></i>
-            استمارة عريضة التظلم والطعن الرسمي في قرار الاعتماد
+            {% if draft_mode %}مسودة عريضة التظلم{% if draft %} ({{ draft.grievance_number }}){% endif %}{% else %}استمارة عريضة التظلم والطعن الرسمي في قرار الاعتماد{% endif %}
           </h5>
         </div>
         <div class="card-body p-4">
+
+          {% if draft_mode %}
+          <div class="alert alert-secondary d-flex gap-3 align-items-start small">
+            <i class="fa-solid fa-circle-info fs-5 mt-1"></i>
+            <div>
+              <strong>مسودة دون أثر قانوني.</strong>
+              تظهر لمؤسستكم فقط، ولا يراها المجلس أو الشؤون القانونية قبل تقديمها.
+              {% if is_president %}يمكنكم حفظها للمراجعة أو تقديمها رسمياً مباشرة.{% else %}التقديم الرسمي من صلاحية رئيس الجامعة حصراً بصفته الممثل القانوني للمؤسسة، وسيصله إشعار بالمسودة.{% endif %}
+              يمكن الحفظ دون إرفاق الوثائق، لكن التقديم الرسمي يتطلب العريضة الموقعة وسند الرسوم.
+              {% if draft.prepared_by %}<div class="mt-1 text-muted">أعدّها: {{ draft.prepared_by.get_full_name|default:draft.prepared_by.username }}</div>{% endif %}
+            </div>
+          </div>
+          {% endif %}
 
           {% if messages %}
           {% for msg in messages %}
@@ -60,7 +73,7 @@
               <select name="ground_category" class="form-select" required>
                 <option value="">— اختر تصنيف الطعن —</option>
                 {% for val, label in ground_choices %}
-                  <option value="{{ val }}">{{ label }}</option>
+                  <option value="{{ val }}" {% if draft.ground_category == val or request.POST.ground_category == val %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
               </select>
               <div class="form-text">اختر التصنيف الأنسب لأسباب الطعن الموضوعية.</div>
@@ -73,7 +86,7 @@
                 ملخص أسباب ومسوغات العريضة <span class="text-danger">*</span>
               </label>
               <textarea name="petition_summary" rows="6" class="form-control"
-                        placeholder="أدرج هنا موجزاً وافياً لأوجه الطعن والأدلة الداعمة والإجراءات المخالفة المدّعاة..." required></textarea>
+                        placeholder="أدرج هنا موجزاً وافياً لأوجه الطعن والأدلة الداعمة والإجراءات المخالفة المدّعاة..." required>{% if request.POST.petition_summary %}{{ request.POST.petition_summary }}{% elif draft %}{{ draft.petition_summary }}{% endif %}</textarea>
             </div>
 
             <!-- Documents -->
@@ -83,15 +96,17 @@
                   <i class="fa-solid fa-file-pdf me-1 text-danger"></i>
                   وثيقة عريضة الطعن الموقعة (PDF) <span class="text-danger">*</span>
                 </label>
-                <input type="file" name="petition_document" class="form-control" accept=".pdf" required>
+                <input type="file" name="petition_document" class="form-control" accept=".pdf" {% if not draft_mode %}required{% endif %}>
                 <div class="form-text">الموقعة من رئيس الجامعة أو المفوض القانوني.</div>
+                {% if draft.petition_document %}<div class="form-text text-success"><i class="fa-solid fa-paperclip me-1"></i>مرفق حالياً: <a href="{{ draft.petition_document.url }}" target="_blank">عرض الملف</a> — ارفع ملفاً جديداً لاستبداله.</div>{% endif %}
               </div>
               <div class="col-md-6">
                 <label class="form-label fw-semibold">
                   <i class="fa-solid fa-receipt me-1 text-success"></i>
                   إشعار / سند سداد الرسوم القانونية <span class="text-danger">*</span>
                 </label>
-                <input type="file" name="fee_receipt_document" class="form-control" accept=".pdf,.jpg,.png" required>
+                <input type="file" name="fee_receipt_document" class="form-control" accept=".pdf,.jpg,.png" {% if not draft_mode %}required{% endif %}>
+                {% if draft.fee_receipt_document %}<div class="form-text text-success"><i class="fa-solid fa-paperclip me-1"></i>مرفق حالياً: <a href="{{ draft.fee_receipt_document.url }}" target="_blank">عرض الملف</a></div>{% endif %}
               </div>
               <div class="col-12">
                 <label class="form-label fw-semibold">
@@ -99,10 +114,26 @@
                   ملف الشواهد والمستندات الداعمة الإضافي (ZIP/PDF) — اختياري
                 </label>
                 <input type="file" name="supporting_evidence_zip" class="form-control" accept=".zip,.pdf">
+                {% if draft.supporting_evidence_zip %}<div class="form-text text-success"><i class="fa-solid fa-paperclip me-1"></i>مرفق حالياً: <a href="{{ draft.supporting_evidence_zip.url }}" target="_blank">عرض الملف</a></div>{% endif %}
               </div>
             </div>
 
             <!-- Submit -->
+            {% if draft_mode %}
+            <div class="d-flex flex-wrap gap-3 mt-4">
+              <button type="submit" name="action" value="save" class="btn btn-lg btn-secondary px-4 fw-bold">
+                <i class="fa-solid fa-floppy-disk me-2"></i>حفظ المسودة
+              </button>
+              {% if is_president %}
+              <button type="submit" name="action" value="submit" class="btn btn-lg px-4 fw-bold"
+                      style="background:#0b6848;color:#fff;"
+                      onclick="return confirm('سيتم حفظ المسودة وتقديمها رسمياً باسمكم. لا يمكن التراجع بعد القيد الرسمي. متابعة؟')">
+                <i class="fa-solid fa-paper-plane me-2"></i>حفظ وتقديم رسمياً
+              </button>
+              {% endif %}
+              <a href="{% if draft %}{% url 'grievances:detail' draft.pk %}{% else %}{% url 'grievances:list' %}{% endif %}" class="btn btn-lg btn-outline-secondary px-4">إلغاء</a>
+            </div>
+            {% else %}
             <div class="d-flex gap-3 mt-4">
               <button type="submit" class="btn btn-lg px-5 fw-bold"
                       style="background:#0b6848;color:#fff;"
@@ -112,6 +143,7 @@
               </button>
               <a href="{% url 'grievances:list' %}" class="btn btn-lg btn-outline-secondary px-4">إلغاء</a>
             </div>
+            {% endif %}
           </form>
         </div>
       </div>

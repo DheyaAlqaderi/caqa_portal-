@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from django.db import models, transaction
+from django.http import HttpResponseForbidden
 from .models import TrainingProgram, TrainingParticipant, SupportTicket, FeeSchedule, Invoice
-from apps.accounts.models import User, record_audit_log
+from apps.accounts.models import User, record_audit_log, send_notification
 from apps.accreditation.models import AccreditationApplication
 from .services import (
     notify_invoice_issued,
@@ -152,6 +153,14 @@ def invoices_list(request):
 
     applications = []
     fee_schedules = []
+    is_dg_finance = (request.user.role == User.Roles.DG_FINANCE_ADMIN)
+    pending_cost_apps = []
+    if is_dg_finance:
+        from apps.accreditation.models import ApplicationStatus
+        pending_cost_apps = AccreditationApplication.objects.filter(
+            status=ApplicationStatus.PENDING_FINANCE_ESTIMATION
+        ).select_related('institution', 'college', 'program', 'referred_to_finance_by').order_by('-updated_at')
+
     if can_manage_finance:
         applications = AccreditationApplication.objects.select_related('institution', 'program').all().order_by('-created_at')[:50]
         fee_schedules = FeeSchedule.objects.filter(is_active=True).order_by('service_name')
@@ -160,6 +169,8 @@ def invoices_list(request):
         'invoices': invoices,
         'status_filter': status_filter,
         'can_manage_finance': can_manage_finance,
+        'is_dg_finance': is_dg_finance,
+        'pending_cost_apps': pending_cost_apps,
         'applications': applications,
         'fee_schedules': fee_schedules,
     })
@@ -238,16 +249,27 @@ def invoice_detail(request, pk):
     invoice = get_object_or_404(Invoice.objects.select_related('application__institution', 'fee_schedule'), pk=pk)
 
     # Tenant Isolation Guard
-    if request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id:
+    if request.user.role in [
+        User.Roles.INSTITUTION_OFFICER,
+        User.Roles.UNIVERSITY_PRESIDENT,
+        User.Roles.COLLEGE_DEAN,
+        User.Roles.COLLEGE_QUALITY_OFFICER,
+    ] and request.user.institution_id:
         if invoice.application.institution_id != request.user.institution_id:
-            messages.error(request, "غير مصرح لك بالاطلاع على مطالبات مالية لمؤسسة أخرى.")
-            return redirect('operations:invoices_list')
+            return HttpResponseForbidden("غير مصرح لك بالاطلاع على مطالبات مالية لمؤسسة أخرى.")
+
+    is_owner_president = (
+        request.user.role == User.Roles.UNIVERSITY_PRESIDENT and
+        request.user.institution_id == invoice.application.institution_id
+    )
+    is_dg_finance = (request.user.role == User.Roles.DG_FINANCE_ADMIN)
 
     if request.method == 'POST' and 'upload_proof' in request.POST:
-        # Check institution permission: only officers/president of this institution or staff can upload
-        if request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id != invoice.application.institution_id:
-            messages.error(request, "غير مصرح لك برفع إشعار توريد لمؤسسة أخرى.")
-            return redirect('operations:invoices_list')
+        # Phase 2 Strict Rule: ONLY University President of the applicant institution can pay fees
+        if not is_owner_president:
+            return HttpResponseForbidden(
+                "غير مصرح لك: تسديد رسوم الاعتماد ورفع إشعار السداد مخصص حصراً لرئيس الجامعة صاحبة الطلب فقط."
+            )
 
         ref = request.POST.get('payment_reference', '').strip()
         proof_file = request.FILES.get('proof_of_payment')
@@ -266,34 +288,38 @@ def invoice_detail(request, pk):
                 action='INVOICE_RECEIPT_UPLOADED',
                 target_model='Invoice',
                 target_id=invoice.pk,
-                details=f"رفع إشعار توريد بنكي برقم ({invoice.payment_reference}) للمطالبة ({invoice.invoice_number})",
+                details=f"تسديد رسوم الاعتماد ورفع إشعار التوريد البنكي برقم ({invoice.payment_reference}) للمطالبة ({invoice.invoice_number}) بواسطة رئيس الجامعة",
                 request=request
             )
 
-            # Trigger Scenario 17: Notify financial officer / Secretariat
-            notify_payment_receipt_uploaded(invoice)
+            # Phase 2 Strict Notification: EXCLUSIVELY to DG Finance & Admin ONLY
+            fin_users = User.objects.filter(
+                role=User.Roles.DG_FINANCE_ADMIN,
+                is_active=True,
+                approval_status=User.ApprovalStatus.APPROVED,
+            )
+            for fin in fin_users:
+                send_notification(
+                    user=fin,
+                    title=f"تأكيد تسديد رسوم الاعتماد من {invoice.application.institution.name}",
+                    message=(
+                        f"قام رئيس جامعة ({invoice.application.institution.name}) بتسديد رسوم طلب الاعتماد رقم "
+                        f"({invoice.application.application_number}) للمطالبة المالية ({invoice.invoice_number}) "
+                        f"بمبلغ ({invoice.total_amount:,.2f}) برقم إشعار/سند ({invoice.payment_reference}). "
+                        f"يرجى التحقق وتأكيد استلام السداد وإصدار سند الإبراء المالي."
+                    ),
+                    url=f"/operations/invoices/{invoice.pk}/",
+                )
 
-            # Trigger Scenario 18: Acknowledge receipt to institution officers
-            notify_payment_receipt_acknowledged(invoice)
-
-        messages.success(request, "تم رفع إشعار التوريد البنكي بنجاح وبانتظار تدقيق الإدارة المالية.")
+        messages.success(request, "تم تسجيل تسديد الرسوم ورفع إشعار التوريد البنكي بنجاح وإرسال إشعار التأكيد إلى مدير عام الشؤون المالية والإدارية.")
         return redirect('operations:invoice_detail', pk=invoice.pk)
 
     if request.method == 'POST' and 'confirm_payment' in request.POST:
-        can_manage_finance = (
-            request.user.role in [
-                User.Roles.DG_FINANCE_ADMIN,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
-                User.Roles.COUNCIL_SECRETARY,
-                User.Roles.ADMIN
-            ]
-            or request.user.has_perm_code('can_issue_financial_clearance')
-            or request.user.has_perm_code('can_verify_payment')
-            or request.user.is_superuser
-        )
-        if not can_manage_finance:
-            messages.error(request, "غير مصرح لك: اعتماد وتأكيد السداد المالي مخصص حصراً لمدير عام الشؤون المالية والإدارية وأمانة المجلس.")
-            return redirect('operations:invoice_detail', pk=invoice.pk)
+        # Phase 2 Strict Rule: ONLY DG_FINANCE_ADMIN confirms fee payment
+        if not is_dg_finance:
+            return HttpResponseForbidden(
+                "غير مصرح لك: اعتماد وتأكيد تسديد الرسوم وإصدار سند الإبراء المالي مخصص حصراً لمدير عام الشؤون المالية والإدارية."
+            )
 
         with transaction.atomic():
             invoice.status = Invoice.PaymentStatus.PAID
@@ -304,39 +330,25 @@ def invoice_detail(request, pk):
             app = invoice.application
             if app:
                 from apps.accreditation.models import ApplicationStatus, ApplicationStatusHistory
-                if app.status == ApplicationStatus.DESK_ACCEPTED:
-                    try:
-                        from apps.accreditation.workflow import WorkflowEngine
-                        WorkflowEngine.execute_transition(
-                            application=app,
-                            target_status=ApplicationStatus.FINANCIAL_CLEARED,
-                            user=request.user,
-                            reason=f"تأكيد السداد وإصدار سند الإبراء المالي للمطالبة ({invoice.invoice_number})",
-                            request=request
-                        )
-                    except Exception:
-                        app.status = ApplicationStatus.FINANCIAL_CLEARED
-                        app.save(update_fields=['status'])
-                else:
-                    ApplicationStatusHistory.objects.create(
-                        application=app,
-                        from_stage=app.current_stage,
-                        to_stage=app.current_stage,
-                        from_status=app.status,
-                        to_status=ApplicationStatus.FINANCIAL_CLEARED,
-                        changed_by=request.user,
-                        reason=f"تأكيد السداد المالي وإصدار المخالصة المالية (FINANCIAL_CLEARED) للمطالبة ({invoice.invoice_number})"
-                    )
+                ApplicationStatusHistory.objects.create(
+                    application=app,
+                    from_stage=app.current_stage,
+                    to_stage=app.current_stage,
+                    from_status=app.status,
+                    to_status=app.status,
+                    changed_by=request.user,
+                    reason=f"تأكيد استلام تسديد الرسوم وإصدار المخالصة المالية للمطالبة ({invoice.invoice_number}) بواسطة مدير عام الشؤون المالية"
+                )
 
             try:
                 from apps.decisions.models import SovereignTransaction
                 SovereignTransaction.record_lifecycle_movement(
                     transaction_type=SovereignTransaction.TransactionType.FINANCIAL_CLAIM_CLEARANCE,
                     subject=f"تأكيد السداد وسند الإبراء المالي ({invoice.invoice_number})",
-                    description=f"إبراء الذمة المالية للمطالبة ({invoice.invoice_number}) بمبلغ ({invoice.total_amount} ر.ي) للطلب ({app.application_number if app else ''}).",
+                    description=f"إبراء الذمة المالية للمطالبة ({invoice.invoice_number}) بمبلغ ({invoice.total_amount}) للطلب ({app.application_number if app else ''}).",
                     sender=request.user,
                     sending_authority="الإدارة العامة للشؤون المالية والإدارية",
-                    receiving_authority="الإدارة العامة للتقييم والمراجعة الخارجية",
+                    receiving_authority="الإدارة العامة للاعتماد والتراخيص",
                     status=SovereignTransaction.TransactionStatus.APPROVED,
                     action_reason=f"مرجع التوريد: {invoice.payment_reference}",
                     from_status='UNPAID',
@@ -355,36 +367,28 @@ def invoice_detail(request, pk):
                 request=request
             )
 
-            try:
-                from apps.accounts.library_service import sync_system_assets_to_library
-                sync_system_assets_to_library()
-            except Exception:
-                pass
-
-            # Trigger Scenario 19: Notify institution officers that payment is confirmed
-            notify_payment_confirmed(invoice)
-
-            # Trigger Scenario 21: Internal finance-to-Secretariat handoff notification
-            notify_finance_to_secretariat(invoice)
+            # Notify University President & Quality Officer that payment is confirmed
+            if app:
+                from apps.accreditation.phase1_views import get_university_decision_trio
+                for recip in get_university_decision_trio(app):
+                    send_notification(
+                        user=recip,
+                        title=f"تم تأكيد تسديد الرسوم المالية للطلب ({app.application_number})",
+                        message=(
+                            f"أكد مدير عام الشؤون المالية والإدارية استلام تسديد رسوم الاعتماد للمطالبة ({invoice.invoice_number}) "
+                            f"بمبلغ ({invoice.total_amount:,.2f}). يمكن لمسؤول الجودة الآن استكمال وإرسال التقييم الذاتي والأدلة والشواهد."
+                        ),
+                        url=f"/accreditation/{app.pk}/self-study/",
+                    )
 
         messages.success(request, "تم تأكيد السداد وإصدار سند الإبراء المالي الرسمي.")
         return redirect('operations:invoice_detail', pk=invoice.pk)
 
     if request.method == 'POST' and 'reject_payment' in request.POST:
-        can_manage_finance = (
-            request.user.role in [
-                User.Roles.DG_FINANCE_ADMIN,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
-                User.Roles.COUNCIL_SECRETARY,
-                User.Roles.ADMIN
-            ]
-            or request.user.has_perm_code('can_issue_financial_clearance')
-            or request.user.has_perm_code('can_verify_payment')
-            or request.user.is_superuser
-        )
-        if not can_manage_finance:
-            messages.error(request, "غير مصرح لك: مراجعة ورفض سندات السداد مخصص حصراً لمدير عام الشؤون المالية والإدارية وأمانة المجلس.")
-            return redirect('operations:invoice_detail', pk=invoice.pk)
+        if not is_dg_finance:
+            return HttpResponseForbidden(
+                "غير مصرح لك: مراجعة ورفض سندات السداد مخصص حصراً لمدير عام الشؤون المالية والإدارية."
+            )
 
         public_reason = request.POST.get('rejection_reason', '').strip()
         internal_notes = request.POST.get('internal_notes', '').strip()
@@ -407,10 +411,22 @@ def invoice_detail(request, pk):
                 request=request
             )
 
-            # Trigger Scenario 20: Notify institution officers
-            notify_payment_rejected(invoice, public_reason=public_reason)
+            # Notify University President ONLY to re-upload valid proof
+            from apps.accreditation.phase1_views import get_university_presidents_for_app
+            if invoice.application:
+                for pres in get_university_presidents_for_app(invoice.application):
+                    send_notification(
+                        user=pres,
+                        title=f"ملاحظة مالية على إشعار تسديد الرسوم ({invoice.invoice_number})",
+                        message=f"يرجى مراجعة إشعار تسديد الرسوم للمطالبة ({invoice.invoice_number}). السبب: {public_reason or 'بيانات السند غير مكتملة'}",
+                        url=f"/operations/invoices/{invoice.pk}/",
+                    )
 
-        messages.warning(request, "تم تسجيل رفض إشعار التوريد وإخطار المؤسسة باستدراك السند المطلوب.")
+        messages.warning(request, "تم تسجيل رفض إشعار التوريد وإخطار رئيس الجامعة باستدراك السند المطلوب.")
         return redirect('operations:invoice_detail', pk=invoice.pk)
 
-    return render(request, 'operations/invoice_detail.html', {'invoice': invoice})
+    return render(request, 'operations/invoice_detail.html', {
+        'invoice': invoice,
+        'can_pay_fee': is_owner_president,
+        'can_confirm_payment': is_dg_finance,
+    })

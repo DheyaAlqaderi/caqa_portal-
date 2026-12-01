@@ -42,13 +42,22 @@
               <p class="fw-bold mb-1">{{ grievance.institution.name }}</p>
             </div>
             <div class="col-md-6">
+              {% if is_draft %}
+              <label class="small text-muted">معدّ المسودة</label>
+              <p class="fw-bold mb-1">{{ grievance.prepared_by.get_full_name|default:grievance.prepared_by.username }}</p>
+              {% else %}
               <label class="small text-muted">مقدم العريضة</label>
-              <p class="fw-bold mb-1">{{ grievance.submitted_by.get_full_name }}</p>
+              <p class="fw-bold mb-1">{{ grievance.submitted_by.get_full_name|default:grievance.submitted_by.username }}</p>
+              {% if grievance.prepared_by and grievance.prepared_by != grievance.submitted_by %}
+              <p class="small text-muted mb-0">أعدّها: {{ grievance.prepared_by.get_full_name|default:grievance.prepared_by.username }}</p>
+              {% endif %}
+              {% endif %}
             </div>
             <div class="col-md-6">
               <label class="small text-muted">تصنيف الطعن</label>
               <p class="mb-1">{{ grievance.get_ground_category_display }}</p>
             </div>
+            {% if not is_draft %}
             <div class="col-md-6">
               <label class="small text-muted">تاريخ التقديم</label>
               <p class="mb-1">{{ grievance.submission_date|date:"Y/m/d H:i" }}</p>
@@ -63,6 +72,7 @@
                 {% endif %}
               </p>
             </div>
+            {% endif %}
             <div class="col-12">
               <label class="small text-muted">ملخص أسباب التظلم</label>
               <p class="mb-0">{{ grievance.petition_summary }}</p>
@@ -246,6 +256,35 @@
           <h6 class="mb-0 fw-bold">الإجراءات المتاحة</h6>
         </div>
         <div class="card-body p-3 d-flex flex-column gap-2">
+          {% if is_draft and is_institution %}
+          <div class="small text-muted mb-1">
+            <i class="fa-solid fa-lock me-1"></i>مسودة لا يراها إلا مؤسستكم.
+            {% if not grievance.petition_document or not grievance.fee_receipt_document %}
+            <div class="text-danger mt-1">ينقصها: {% if not grievance.petition_document %}العريضة الموقعة{% endif %}{% if not grievance.petition_document and not grievance.fee_receipt_document %}، {% endif %}{% if not grievance.fee_receipt_document %}سند الرسوم{% endif %}</div>
+            {% endif %}
+          </div>
+          <a href="{% url 'grievances:draft_edit' grievance.pk %}" class="btn btn-secondary fw-bold">
+            <i class="fa-solid fa-file-pen me-2"></i>تعديل المسودة
+          </a>
+          {% if is_president %}
+          <form method="post" action="{% url 'grievances:draft_submit' grievance.pk %}"
+                onsubmit="return confirm('سيتم تقديم العريضة رسمياً باسمكم وإحالتها للفحص القانوني. لا يمكن التراجع. متابعة؟');">
+            {% csrf_token %}
+            <button type="submit" class="btn fw-bold w-100" style="background:#0b6848;color:#fff;">
+              <i class="fa-solid fa-paper-plane me-2"></i>اعتماد وتقديم رسمياً
+            </button>
+          </form>
+          {% else %}
+          <div class="alert alert-light border small mb-0">التقديم الرسمي من صلاحية رئيس الجامعة، وقد أُشعر بالمسودة.</div>
+          {% endif %}
+          <form method="post" action="{% url 'grievances:draft_discard' grievance.pk %}"
+                onsubmit="return confirm('حذف المسودة ومرفقاتها نهائياً؟');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+              <i class="fa-solid fa-trash me-1"></i>حذف المسودة
+            </button>
+          </form>
+          {% endif %}
           {% if is_legal and grievance.status in 'SUBMITTED,UNDER_LEGAL_REVIEW' %}
           <a href="{% url 'grievances:legal_review' grievance.pk %}" class="btn btn-warning fw-bold">
             <i class="fa-solid fa-gavel me-2"></i>الفحص القانوني الشكلي

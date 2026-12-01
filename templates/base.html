@@ -361,7 +361,7 @@
                             {% endif %}
                             {% if user.is_superuser or user|has_perm:'can_view_grievances_committee' %}
                             <li><a class="dropdown-item py-2 fw-bold text-info" href="{% url 'grievances:list' %}"><i class="fa-solid fa-scale-unbalanced me-2 text-danger"></i> لجنة التظلمات والطعون المستقلة</a></li>
-                            {% elif user.role == 'UNIVERSITY_PRESIDENT' %}
+                            {% elif user.role == 'UNIVERSITY_PRESIDENT' or user.role == 'INSTITUTION_OFFICER' %}
                             <li><a class="dropdown-item py-2 fw-bold text-danger" href="{% url 'grievances:list' %}"><i class="fa-solid fa-gavel me-2"></i> تظلمات مؤسستي وتقديم تظلم جديد</a></li>
                             {% endif %}
                             {% if user.is_superuser or user|has_perm:'can_view_field_surveillance_audits' %}

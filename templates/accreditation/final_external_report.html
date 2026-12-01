@@ -1,0 +1,522 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}التقرير النهائي للتقييم الخارجي (المخرج 7) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<!-- Top Header & Action Controls -->
+<div class="d-print-none row mb-4 align-items-center">
+    <div class="col-lg-7">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة التحكم
+            </a>
+            <span class="badge bg-primary text-white font-monospace fs-6">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+            <span class="badge bg-danger text-white"><i class="fa-solid fa-crown text-warning me-1"></i> المخرج رقم (7) - الوثيقة النهائية للفريق</span>
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-file-shield text-success me-2"></i> التقرير النهائي للتقييم الخارجي (Final External Evaluation Report)
+        </h3>
+        <p class="text-muted mb-0">
+            أهم وثيقة فنية ينشئها فريق المراجعين الخارجيين بعد مراجعة الوقائع واستلام رد المؤسسة وتصحيح الأخطاء المادية، وتُرفع للأمانة ومجلس الإدارة للبت في الاعتماد.
+        </p>
+    </div>
+    <div class="col-lg-5 text-lg-end mt-3 mt-lg-0">
+        <div class="d-flex justify-content-lg-end gap-2 flex-wrap">
+            <button onclick="window.print();" class="btn btn-outline-dark fw-bold btn-sm">
+                <i class="fa-solid fa-print me-1"></i> طباعة الوثيقة الرسمية
+            </button>
+            {% if can_access and final_report.workflow_stage == '1_DRAFT' %}
+            <a href="{% url 'accreditation:final_external_report_edit' application.pk %}" class="btn btn-warning text-dark fw-bold btn-sm">
+                <i class="fa-solid fa-pen-to-square me-1"></i> تحرير أقسام التقرير
+            </a>
+            {% endif %}
+            <a href="{% url 'accreditation:reviewer_dossier_registry' application.pk %}" class="btn btn-outline-primary btn-sm">
+                <i class="fa-solid fa-folder-tree me-1"></i> سجل الوثائق والمخرجات
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 5-Step Organizational Workflow Stepper (المسار التنظيمي الخماسي للتقرير النهائي) -->
+<div class="d-print-none card card-custom border-0 shadow-sm p-4 mb-4 bg-white">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h6 class="fw-bold text-dark mb-0">
+            <i class="fa-solid fa-route text-primary me-2"></i> المسار التنظيمي المعتمد للتقرير النهائي (من توقيع الفريق حتى مداولات المجلس)
+        </h6>
+        <span class="badge bg-primary fs-6">{{ final_report.get_workflow_stage_display }}</span>
+    </div>
+
+    <!-- Stepper Line -->
+    <div class="row g-2 text-center small mb-3">
+        <!-- 1. إعداد وتوقيع الفريق -->
+        <div class="col">
+            <div class="p-3 rounded border {% if final_report.workflow_stage != '1_DRAFT' %}bg-success bg-opacity-10 border-success{% else %}bg-warning bg-opacity-10 border-warning{% endif %}">
+                <div class="fw-bold text-dark"><i class="fa-solid fa-signature me-1 text-primary"></i> 1. توقيع رئيس الفريق</div>
+                <small class="text-muted d-block mt-1">
+                    {% if final_report.is_signed_by_chair %}
+                    <span class="text-success fw-bold"><i class="fa-solid fa-check"></i> موقّع في {{ final_report.chair_signature_date|date:"Y-m-d" }}</span>
+                    {% else %}
+                    قيد التوافق والصياغة
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+
+        <!-- 2. إرساله للإدارة الفنية -->
+        <div class="col">
+            <div class="p-3 rounded border {% if final_report.submitted_to_dg_at %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
+                <div class="fw-bold text-dark"><i class="fa-solid fa-paper-plane me-1 text-info"></i> 2. إرساله للإدارة الفنية</div>
+                <small class="text-muted d-block mt-1">
+                    {% if final_report.submitted_to_dg_at %}
+                    <span class="text-success fw-bold"><i class="fa-solid fa-check"></i> تم الإرسال</span>
+                    {% else %}
+                    بانتظار إرسال الرئيس
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+
+        <!-- 3. تسجيل وإحالة للأمانة العامة -->
+        <div class="col">
+            <div class="p-3 rounded border {% if final_report.registered_by_dg_at %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
+                <div class="fw-bold text-dark"><i class="fa-solid fa-inbox me-1 text-secondary"></i> 3. تسجيل وإحالة للأمانة</div>
+                <small class="text-muted d-block mt-1">
+                    {% if final_report.registered_by_dg_at %}
+                    <span class="text-success fw-bold"><i class="fa-solid fa-check"></i> مسجل ومحال</span>
+                    {% else %}
+                    إدارة الاعتماد والترخيص
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+
+        <!-- 4. إدراجه في جدول أعمال المجلس -->
+        <div class="col">
+            <div class="p-3 rounded border {% if final_report.docketed_for_council_at %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
+                <div class="fw-bold text-dark"><i class="fa-solid fa-calendar-check me-1 text-warning"></i> 4. جدول أعمال المجلس</div>
+                <small class="text-muted d-block mt-1">
+                    {% if final_report.docketed_for_council_at %}
+                    <span class="text-success fw-bold"><i class="fa-solid fa-check"></i> مدرج رسمياً</span>
+                    {% else %}
+                    الأمانة العامة للمجلس
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+
+        <!-- 5. مناقشة المجلس والبت -->
+        <div class="col">
+            <div class="p-3 rounded border {% if final_report.workflow_stage == '5_DISCUSSED_IN_COUNCIL' %}bg-success bg-opacity-25 border-success{% else %}bg-light{% endif %}">
+                <div class="fw-bold text-dark"><i class="fa-solid fa-gavel me-1 text-danger"></i> 5. مناقشة المجلس والقرار</div>
+                <small class="text-muted d-block mt-1">
+                    {% if final_report.workflow_stage == '5_DISCUSSED_IN_COUNCIL' %}
+                    <span class="text-success fw-bold"><i class="fa-solid fa-check-double"></i> تمت المناقشة بحضور الفريق</span>
+                    {% else %}
+                    جلسة مجلس الإدارة
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stepper Action Buttons (حسب دور المستخدم في المسار) -->
+    <div class="d-flex justify-content-end gap-2 flex-wrap pt-2 border-top">
+        <!-- خطوة 1 و 2: إرسال رئيس الفريق -->
+        {% if is_chair and final_report.workflow_stage == '1_DRAFT' %}
+        <form method="post" action="{% url 'accreditation:final_external_report_edit' application.pk %}">
+            {% csrf_token %}
+            <button type="submit" name="action" value="sign_and_submit_to_dg" class="btn btn-success fw-bold btn-sm shadow-sm" onclick="return confirm('هل أنت متأكد من توقيع التقرير النهائي وإرساله رسمياً للإدارة العامة للاعتماد والتراخيص؟');">
+                <i class="fa-solid fa-signature me-1"></i> توقيع التقرير وإرساله للإدارة الفنية (خطوة 1 و 2)
+            </button>
+        </form>
+        {% endif %}
+
+        <!-- خطوة 3: تسجيل وإحالة الإدارة الفنية للأمانة -->
+        {% if is_secretariat and final_report.workflow_stage == '2_SUBMITTED_TO_DG' %}
+        <a href="{% url 'accreditation:final_report_dg_register' application.pk %}" class="btn btn-primary fw-bold btn-sm" onclick="return confirm('تأكيد استلام وتسجيل التقرير الفني وإحالته للأمانة العامة؟');">
+            <i class="fa-solid fa-file-import me-1"></i> تسجيل التقرير وإحالته للأمانة العامة (خطوة 3)
+        </a>
+        {% endif %}
+
+        <!-- خطوة 4: إدراج الأمانة في جدول أعمال المجلس -->
+        {% if docketed_item %}
+        <a href="{% url 'decisions:agenda_item_detail' docketed_item.pk %}" class="btn btn-primary fw-bold btn-sm shadow-sm">
+            <i class="fa-solid fa-folder-open me-1"></i> الانتقال لملف البند في قاعة الجلسة (الجلسة {{ docketed_item.meeting.meeting_number }})
+        </a>
+        {% elif is_secretariat and final_report.workflow_stage in '2_SUBMITTED_TO_DG,3_REFERRED_TO_SECRETARIAT,4_PREPARED_FOR_COUNCIL' %}
+        <button type="button" class="btn btn-warning text-dark fw-bold btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#docketCouncilModal">
+            <i class="fa-solid fa-calendar-plus me-1"></i> إدراج في جدول أعمال جلسة المجلس (خطوة 4)
+        </button>
+        {% endif %}
+
+        <!-- خطوة 5: توثيق مناقشة المجلس بحضور الفريق -->
+        {% if is_secretariat and final_report.workflow_stage in '4_PREPARED_FOR_COUNCIL,5_DISCUSSED_IN_COUNCIL' %}
+        <button type="button" class="btn btn-danger fw-bold btn-sm" data-bs-toggle="modal" data-bs-target="#councilDiscussionModal">
+            <i class="fa-solid fa-gavel me-1"></i> توثيق مناقشة المجلس بحضور الفريق (خطوة 5)
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- الوثيقة الرسمية للتقرير النهائي (12 قسماً منصوص عليها)                      -->
+<!-- ======================================================================= -->
+<div class="card card-custom border-0 shadow-lg p-5 bg-white mb-5" id="printableFinalReport">
+    <!-- الغلاف والترويسة الحكومية الرسمية -->
+    <div class="text-center pb-4 mb-4 border-bottom border-2 border-dark">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="text-start small">
+                <strong>الجمهورية اليمنية</strong><br>
+                وزارة التعليم العالي والبحث العلمي<br>
+                مجلس الاعتماد الأكاديمي وضمان الجودة
+            </div>
+            <div class="text-center">
+                <div class="fs-1 text-primary"><i class="fa-solid fa-building-columns"></i></div>
+                <h5 class="fw-black mb-0 text-dark">مجلس الاعتماد الأكاديمي</h5>
+                <small class="text-muted font-monospace">Council for Accreditation and Quality Assurance (CAQA)</small>
+            </div>
+            <div class="text-end small">
+                <strong>رقم الملف:</strong> <span class="font-monospace text-primary fw-bold">{{ application.application_number }}</span><br>
+                <strong>العام الأكاديمي:</strong> {{ final_report.academic_year }}<br>
+                <strong>التاريخ:</strong> {{ final_report.created_at|date:"Y-m-d" }}
+            </div>
+        </div>
+
+        <div class="py-3 bg-light rounded border my-3">
+            <span class="badge bg-secondary mb-1">المخرج الفني رقم (7) - الوثيقة النهائية المعتمدة</span>
+            <h3 class="fw-black text-dark mb-1">{{ final_report.cover_title }}</h3>
+            <h5 class="text-primary fw-bold mb-0">
+                {{ application.institution.name }}
+                {% if application.program %} - {{ application.program.name }} ({{ application.program.get_degree_level_display }}){% endif %}
+            </h5>
+            <div class="text-muted small mt-1">المسار: {{ application.get_track_display }}</div>
+        </div>
+    </div>
+
+    <!-- 1. الغلاف والبيانات الأساسية -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-circle-info text-primary me-2"></i> 1. الغلاف والبيانات الأساسية لطلب الاعتماد
+        </h5>
+        <div class="row g-3 bg-light p-3 rounded border">
+            <div class="col-md-4">
+                <strong>اسم المؤسسة التعليمية:</strong>
+                <div>{{ application.institution.name }}</div>
+            </div>
+            <div class="col-md-4">
+                <strong>المسار المستهدف:</strong>
+                <div>{{ application.get_track_display }}</div>
+            </div>
+            <div class="col-md-4">
+                <strong>البرنامج / الكلية:</strong>
+                <div>{% if application.program %}{{ application.program.name }} - {{ application.program.college.name }}{% else %}الجامعة كاملة (اعتماد مؤسسي){% endif %}</div>
+            </div>
+            <div class="col-md-4">
+                <strong>تاريخ استلام طلب الاعتماد:</strong>
+                <div class="font-monospace">{{ application.created_at|date:"Y-m-d" }}</div>
+            </div>
+            <div class="col-md-4">
+                <strong>قرار وتاريخ تشكيل فريق التحكيم:</strong>
+                <div class="font-monospace">{{ team.decree_number|default:"قرار تشكيل صادر من المجلس" }} ({{ team.formation_date|date:"Y-m-d" }})</div>
+            </div>
+            <div class="col-md-4">
+                <strong>حالة الملف في النظام:</strong>
+                <span class="badge bg-success">{{ application.get_status_display }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. الملخص التنفيذي -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-align-left text-primary me-2"></i> 2. الملخص التنفيذي (Executive Summary)
+        </h5>
+        <div class="p-3 bg-white border rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.executive_summary }}
+        </div>
+    </div>
+
+    <!-- 3. فريق التقييم -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-users text-primary me-2"></i> 3. بيان فريق التقييم وتخصصاتهم وخبراتهم
+        </h5>
+        <div class="p-3 bg-light border rounded" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.team_composition_and_expertise }}
+        </div>
+    </div>
+
+    <!-- 4. منهجية التقييم -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-sitemap text-primary me-2"></i> 4. منهجية التقييم وآلية فحص الأدلة المتبعة
+        </h5>
+        <div class="p-3 bg-white border rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.evaluation_methodology }}
+        </div>
+    </div>
+
+    <!-- 5. نتائج المعايير -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-chart-simple text-primary me-2"></i> 5. نتائج تقييم جميع المعايير والمؤشرات الوطنية
+        </h5>
+        <div class="p-3 bg-white border rounded text-dark mb-3" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.standards_evaluation_results }}
+        </div>
+
+        {% if scores %}
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle small">
+                <thead class="table-light">
+                    <tr>
+                        <th>كود المؤشر</th>
+                        <th>اسم المؤشر والمتطلب الوطني</th>
+                        <th>درجة الاستيفاء المقدرة</th>
+                        <th>المحكّم الراصد</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sc in scores|slice:":15" %}
+                    <tr>
+                        <td class="font-monospace fw-bold">{{ sc.indicator.code }}</td>
+                        <td>{{ sc.indicator.name }}</td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ sc.get_score_level_display }}</span>
+                        </td>
+                        <td>{{ sc.evaluator.get_full_name|default:sc.evaluator.username }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if scores.count > 15 %}
+            <div class="text-center small text-muted">تم استعراض عينة من 15 مؤشراً من أصل ({{ scores.count }}) مؤشراً مقيماً وموثقاً في المصفوفة.</div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 6. تحليل الأدلة -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-magnifying-glass-chart text-primary me-2"></i> 6. تحليل الأدلة والشواهد الثبوتية التي استند إليها الفريق
+        </h5>
+        <div class="p-3 bg-white border rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.evidence_analysis }}
+        </div>
+    </div>
+
+    <!-- 7. نقاط القوة -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-success border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-thumbs-up me-2"></i> 7. نقاط القوة والممارسات الإيجابية المتميزة (Strengths)
+        </h5>
+        <div class="p-3 bg-success bg-opacity-10 border border-success border-opacity-25 rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.key_strengths }}
+        </div>
+    </div>
+
+    <!-- 8. أوجه القصور -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-danger border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i> 8. أوجه القصور والفجوات والملاحظات الحرجة (Deficiencies & Gaps)
+        </h5>
+        <div class="p-3 bg-danger bg-opacity-10 border border-danger border-opacity-25 rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.deficiencies_and_gaps }}
+        </div>
+    </div>
+
+    <!-- 9. التوصيات الفنية -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-list-check text-primary me-2"></i> 9. التوصيات الفنية والإجراءات التطويرية المطلوبة (Recommendations)
+        </h5>
+        <div class="p-3 bg-white border rounded text-dark" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.actionable_recommendations }}
+        </div>
+    </div>
+
+    <!-- 10. الرأي الفني والتوصية الختامية بالاعتماد -->
+    <div class="mb-4 p-4 border border-2 border-primary rounded bg-light">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="fw-bold text-primary mb-0">
+                <i class="fa-solid fa-award me-2"></i> 10. الرأي الفني والتوصية الختامية لفريق التقييم الخارجي بالاعتماد
+            </h5>
+            <div>
+                {% if final_report.final_recommendation == 'FULL_ACCREDITATION' %}
+                <span class="badge bg-success p-2 fs-6"><i class="fa-solid fa-certificate me-1"></i> التوصية بمنح الاعتماد الأكاديمي الكامل (5 سنوات)</span>
+                {% elif final_report.final_recommendation == 'CONDITIONAL_ACCREDITATION' %}
+                <span class="badge bg-warning text-dark p-2 fs-6"><i class="fa-solid fa-clock-rotate-left me-1"></i> التوصية بمنح الاعتماد المشروط (سنتان)</span>
+                {% else %}
+                <span class="badge bg-danger p-2 fs-6"><i class="fa-solid fa-ban me-1"></i> التوصية بحجب أو تأجيل الاعتماد</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="p-3 bg-white border rounded text-dark mb-0" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.technical_opinion }}
+        </div>
+    </div>
+
+    <!-- 11. المرفقات والمحاضر -->
+    <div class="mb-4">
+        <h5 class="fw-bold text-dark border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-paperclip text-primary me-2"></i> 11. فهرس المحاضر والأدلة والنماذج المرفقة
+        </h5>
+        <div class="p-3 bg-light border rounded text-dark mb-2" style="white-space: pre-wrap; line-height: 1.8;">
+            {{ final_report.attachments_index }}
+        </div>
+        {% if final_report.report_pdf_file %}
+        <div class="p-2">
+            <a href="{{ final_report.report_pdf_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-file-pdf me-1"></i> تحميل ملف التقرير النهائي المرفق (PDF)
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 12. التوقيعات والاعتماد الرقمي -->
+    <div class="pt-4 border-top border-2 border-dark">
+        <h5 class="fw-bold text-dark mb-4">
+            <i class="fa-solid fa-signature text-primary me-2"></i> 12. اعتماد ومصادقة أعضاء ورئيس فريق التقييم الخارجي
+        </h5>
+        <div class="row g-4 text-center">
+            <div class="col-6">
+                <div class="p-3 border rounded bg-light">
+                    <div class="text-muted small">إقرار وتوافق أعضاء الفريق:</div>
+                    <div class="fw-bold mt-2">
+                        {% if final_report.team_concurrence_confirmed %}
+                        <span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> تم إقرار التوافق بين كافة أعضاء الفريق</span>
+                        {% else %}
+                        <span class="text-muted">قيد المراجعة الفنية</span>
+                        {% endif %}
+                    </div>
+                    <div class="mt-3 small text-muted">
+                        {% for m in team.members.all %}
+                        <div>د. {{ m.user.get_full_name|default:m.user.username }} ({{ m.get_role_in_team_display }})</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-6">
+                <div class="p-3 border rounded bg-light">
+                    <div class="text-muted small">توقيع واعتماد رئيس فريق التقييم الخارجي:</div>
+                    <div class="fw-bold fs-6 mt-2 text-primary">
+                        د. {{ team.chairperson.get_full_name|default:team.chairperson.username }}
+                    </div>
+                    {% if final_report.is_signed_by_chair %}
+                    <div class="badge bg-success bg-opacity-10 text-success border border-success p-2 mt-2">
+                        <i class="fa-solid fa-stamp me-1"></i> موقّع ومعتمد إلكترونياً
+                    </div>
+                    <div class="small text-muted font-monospace mt-1">تاريخ التوقيع: {{ final_report.chair_signature_date|date:"Y-m-d H:i" }}</div>
+                    {% else %}
+                    <div class="badge bg-warning text-dark p-2 mt-2">
+                        <i class="fa-solid fa-hourglass-start me-1"></i> بانتظار التوقيع والاعتماد الرسمي
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- محضر مناقشة المجلس (إن وجد) -->
+    {% if final_report.council_discussion_notes %}
+    <div class="mt-4 p-3 bg-light rounded border border-info">
+        <h6 class="fw-bold text-dark mb-2">
+            <i class="fa-solid fa-gavel text-info me-2"></i> محضر مناقشة مجلس الإدارة للتقرير النهائي بحضور الفريق (المرحلة 5):
+        </h6>
+        <div class="small text-dark" style="white-space: pre-wrap;">{{ final_report.council_discussion_notes }}</div>
+        <div class="small text-muted font-monospace mt-2">تاريخ المناقشة في المجلس: {{ final_report.council_discussion_date|date:"Y-m-d" }}</div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal for Docketing into Council Agenda (المرحلة 4) -->
+<div class="modal fade" id="docketCouncilModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post" action="{% url 'accreditation:final_report_docket_for_council' application.pk %}">
+                {% csrf_token %}
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-calendar-plus me-2"></i> إدراج التقرير النهائي في جدول أعمال جلسة مجلس الإدارة (المرحلة 4)
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info border-0 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        سيقوم النظام تلقائياً بإنشاء بند مستقل في جدول أعمال الجلسة المختارة، وربط حزمة ملف التقييم الكاملة (الدراسة الذاتية، الشواهد، التقارير السبعة للمقيم الخارجي، وتقرير المقارنة)، وتفويض رئيس فريق التقييم الخارجي لحضور مناقشة البند.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">اختر جلسة مجلس الإدارة المستهدفة <span class="text-danger">*</span></label>
+                        <select name="meeting_id" class="form-select" required>
+                            {% for m in upcoming_meetings %}
+                            <option value="{{ m.pk }}">
+                                الجلسة رقم ({{ m.meeting_number }}) - بتاريخ: {{ m.meeting_date }} ({{ m.get_status_display }})
+                            </option>
+                            {% empty %}
+                            <option value="">-- سيتم ربط التقرير بأول جلسة قادمة مجدولة --</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <h6 class="fw-bold text-dark mb-2">البيانات المقترحة للبند المتولد تلقائياً:</h6>
+                        <ul class="small mb-0 text-muted">
+                            <li><strong>عنوان البند:</strong> النظر في التقرير النهائي للتقييم الخارجي لطلب الاعتماد: {{ application.institution.name }}</li>
+                            <li><strong>التصنيف:</strong> تقارير التقييم والمراجعة الخارجية / طلبات الاعتماد</li>
+                            <li><strong>الإجراء المطلوب:</strong> إقرار واعتماد نهائي (فتح الاقتراع وإصدار القرار)</li>
+                            <li><strong>الخبير المدعو:</strong> د. {{ team.chairperson.get_full_name|default:"رئيس فريق التقييم" }} (رئيس الفريق)</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-warning fw-bold text-dark">
+                        <i class="fa-solid fa-calendar-check me-1"></i> تأكيد إدراج البند وتوليد ملف الجلسة فوراً
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for Council Discussion (المرحلة 5) -->
+<div class="modal fade" id="councilDiscussionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post" action="{% url 'accreditation:final_report_record_council_discussion' application.pk %}">
+                {% csrf_token %}
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-gavel me-2"></i> توثيق مناقشة مجلس الإدارة للتقرير النهائي بحضور الفريق (المرحلة 5)
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">
+                        وفقاً للائحة المجلس، يناقش مجلس الإدارة تقرير المراجعين الخارجيين بحضور رئيس وأعضاء الفريق، ويتم تدوين المداولات واستيضاح النتائج تمهيداً للتصويت وإصدار القرار الوزاري.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">تاريخ جلسة المناقشة في المجلس <span class="text-danger">*</span></label>
+                        <input type="date" name="council_discussion_date" class="form-control" value="{% now 'Y-m-d' %}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">محضر وتوجيهات المجلس وملاحظات المداولة بحضور الفريق <span class="text-danger">*</span></label>
+                        <textarea name="council_discussion_notes" class="form-control" rows="5" placeholder="توثيق حضور رئيس وأعضاء الفريق، الأسئلة المطروحة، إيضاحات الفريق، وتوجيه المجلس تمهيداً لإصدار القرار..." required>{{ final_report.council_discussion_notes }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-danger fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> توثيق المناقشة والجاهزية للقرار
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

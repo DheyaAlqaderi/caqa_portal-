@@ -17,6 +17,58 @@
     {% endif %}
 </div>
 
+<!-- Phase 1 Exclusive Cost Determination Queue for DG Finance & Admin ONLY -->
+{% if is_dg_finance %}
+<div class="card border-warning border-2 shadow-sm mb-4">
+    <div class="card-header bg-warning text-dark fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-coins me-2"></i> المرحلة الأولى: طلبات اعتماد محالة من مدير عام الاعتماد لتحديد التكلفة المالية</span>
+        <span class="badge bg-dark text-warning">{{ pending_cost_apps|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        {% if pending_cost_apps %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المؤسسة التعليمية / الكلية</th>
+                        <th>نوع ومسار الاعتماد</th>
+                        <th>تاريخ الإحالة من الاعتماد</th>
+                        <th class="text-center">الإجراء المالي</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for capp in pending_cost_apps %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ capp.application_number }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ capp.institution.name }}</div>
+                            {% if capp.effective_college %}<small class="text-muted">{{ capp.effective_college.name }}</small>{% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border">{{ capp.get_track_display }}</span>
+                            {% if capp.program %}<div class="small text-muted">{{ capp.program.name }}</div>{% endif %}
+                        </td>
+                        <td class="small text-muted">{{ capp.referred_to_finance_at|date:"Y-m-d H:i"|default:capp.updated_at|date:"Y-m-d H:i" }}</td>
+                        <td class="text-center">
+                            <a href="{% url 'accreditation:application_report' capp.pk %}" class="btn btn-sm btn-warning text-dark fw-bold shadow-sm">
+                                <i class="fa-solid fa-calculator me-1"></i> فتح التقرير وتحديد التكلفة وإرساله للاعتماد
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-3 text-center text-muted small">
+            <i class="fa-solid fa-circle-check text-success me-1"></i> لا توجد طلبات اعتماد محالة حالياً لتحديد التكلفة المالية.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
 <!-- Filter Pills -->
 <div class="d-flex flex-wrap gap-2 mb-3">
     <a href="{% url 'operations:invoices_list' %}" class="btn btn-sm {% if not status_filter %}btn-dark{% else %}btn-outline-secondary{% endif %}">

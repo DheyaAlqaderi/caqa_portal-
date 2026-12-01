@@ -13,24 +13,28 @@
         </button>
     </div>
 
-    <div class="card p-5 shadow-sm border">
+    <div class="card p-5 shadow-sm border bg-white">
         <!-- Official Header -->
         <div class="text-center border-bottom pb-3 mb-4">
             <h5 class="fw-bold mb-1">الجمهورية اليمنية — مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</h5>
             <h4 class="fw-bold text-primary mb-2">محضر اجتماع مجلس الإدارة الرسمي: {{ meeting.meeting_number }}</h4>
             <div class="small text-muted">
-                <span>رقم المحضر: <strong>{{ minutes.minutes_number|default:"مسودة" }}</strong></span> |
-                <span>الإصدار: <strong>v{{ minutes.version_number|default:1 }}</strong></span> |
+                <span>رقم المحضر: <strong>{% if minutes %}{{ minutes.minutes_number }}{% else %}مسودة محضر الجلسة رقم ({{ meeting.meeting_number }}){% endif %}</strong></span> |
+                <span>الإصدار: <strong>{% if minutes %}v{{ minutes.version_number }}{% else %}نسخة تمهيدية{% endif %}</strong></span> |
                 <span>التاريخ: <strong>{{ meeting.meeting_date }}</strong></span> |
                 <span>المكان: <strong>{{ meeting.location }}</strong></span> |
-                <span>الحالة: <strong>{{ minutes.get_status_display|default:meeting.get_status_display }}</strong></span>
+                <span>الحالة: <strong>{% if minutes %}{{ minutes.get_status_display }}{% else %}{{ meeting.get_status_display }}{% endif %}</strong></span>
             </div>
         </div>
 
         <!-- 1. Opening & Quorum -->
         <h6 class="fw-bold text-dark border-bottom pb-1">أولاً: افتتاح الجلسة والتحقق من النصاب القانوني (المادة 6)</h6>
         <p class="small text-dark" style="white-space: pre-line;">
-            {{ minutes.opening_statement|default:meeting.meeting_agenda }}
+            {% if minutes and minutes.opening_statement %}
+                {{ minutes.opening_statement }}
+            {% else %}
+                افتتح رئيس مجلس الإدارة الجلسة بالتحقق من اكتمال النصاب القانوني واستعراض بنود جدول الأعمال والملفات المعروضة للبت والمداولة.
+            {% endif %}
         </p>
 
         <!-- 2. Attendance Table -->
@@ -54,26 +58,92 @@
                     <td>{{ att.get_status_display }}</td>
                     <td>{{ att.remarks|default:"-" }}</td>
                 </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted">لا يوجد كشف حضور مسجل.</td>
+                </tr>
                 {% endfor %}
             </tbody>
         </table>
 
         <!-- 3. Discussions & Reservations -->
         <h6 class="fw-bold text-dark border-bottom pb-1 mt-3">ثالثاً: بنود جدول الأعمال وملخص المداولات والتحفظات</h6>
-        <p class="small text-dark" style="white-space: pre-line;">{{ minutes.discussions_record }}</p>
+        {% if minutes and minutes.discussions_record %}
+            <p class="small text-dark" style="white-space: pre-line;">{{ minutes.discussions_record }}</p>
+        {% elif agenda_items %}
+            <div class="mb-3">
+                {% for item in agenda_items %}
+                <div class="border rounded p-3 mb-2 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-dark">{{ item.item_number }}: {{ item.title }}</strong>
+                        <span class="badge bg-secondary">{{ item.get_item_category_display }}</span>
+                    </div>
+                    {% if item.initial_recommendation %}
+                    <div class="small text-success mb-1"><strong>التوصية المرفوعة:</strong> {{ item.initial_recommendation }}</div>
+                    {% endif %}
+                    {% for d in item.discussions.all %}
+                    <div class="small text-muted ms-3 mt-1">• <strong>{{ d.speaker_name|default:d.speaker.get_full_name }}:</strong> {{ d.content }} ({{ d.get_intervention_type_display }})</div>
+                    {% empty %}
+                    <div class="small text-muted ms-3 mt-1">• استعرض المجلس ملف البند والتقارير الفنية الملحقة تمهيداً لاتخاذ القرار.</div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="small text-muted">لا توجد بنود أو نقاشات مسجلة لهذه الجلسة بعد.</p>
+        {% endif %}
 
         <!-- 4. Voting Results & Resolutions -->
         <h6 class="fw-bold text-dark border-bottom pb-1 mt-3">رابعاً: نتائج التصويت والقرارات والتوصيات والتكليفات الصادرة</h6>
-        <p class="small text-dark" style="white-space: pre-line;">{{ minutes.decisions_record }}</p>
+        {% if minutes and minutes.decisions_record %}
+            <p class="small text-dark" style="white-space: pre-line;">{{ minutes.decisions_record }}</p>
+        {% elif resolutions %}
+            <div class="mb-3">
+                {% for r in resolutions %}
+                <div class="border rounded p-2 mb-2 bg-light small">
+                    <span class="badge bg-success me-1">{{ r.get_resolution_type_display }}</span>
+                    <strong>{{ r.resolution_number }}: {{ r.title }}</strong>
+                    <div class="text-muted mt-1">{{ r.decision_text }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        {% elif ballots %}
+            <div class="mb-3">
+                {% for b in ballots %}
+                <div class="border rounded p-2 mb-2 bg-light small">
+                    <strong>{{ b.title }}</strong> ({{ b.get_voting_mode_display }}):
+                    موافقة ({{ b.votes_approve_count }})، رفض ({{ b.votes_reject_count }}) — النتيجة: {{ b.final_result|default:b.get_status_display }}
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="small text-muted">لم تُسجل قرارات رسمية لهذه الجلسة بعد.</p>
+        {% endif %}
 
         <!-- 5. Closing & Official Signatures -->
         <h6 class="fw-bold text-dark border-bottom pb-1 mt-3">خامساً: اختتام المحضر والتوقيعات الرسمية</h6>
-        <p class="small text-dark">{{ minutes.closing_statement }}</p>
+        <p class="small text-dark">
+            {% if minutes and minutes.closing_statement %}
+                {{ minutes.closing_statement }}
+            {% else %}
+                رُفعت الجلسة بعد استكمال مداولة البنود واتخاذ القرارات والتوصيات اللازمة وإحالتها للجهات المعنية للتنفيذ.
+            {% endif %}
+        </p>
 
         <div class="row text-center mt-5 pt-3 border-top">
             <div class="col-4">
                 <div class="fw-bold">أمين سر الجلسة</div>
-                <div class="small text-muted mt-2">{{ meeting.secretary_name|default:minutes.prepared_by.get_full_name }}</div>
+                <div class="small text-muted mt-2">
+                    {% if meeting.secretary_name %}
+                        {{ meeting.secretary_name }}
+                    {% elif minutes and minutes.prepared_by %}
+                        {{ minutes.prepared_by.get_full_name }}
+                    {% elif meeting.secretary_user %}
+                        {{ meeting.secretary_user.get_full_name }}
+                    {% else %}
+                        أمانة سر المجلس
+                    {% endif %}
+                </div>
             </div>
             <div class="col-4">
                 <div class="fw-bold">الأمين العام للمجلس</div>

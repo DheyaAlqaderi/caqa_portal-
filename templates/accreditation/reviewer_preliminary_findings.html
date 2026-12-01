@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}تقرير النتائج الأولية للتقييم الخارجي (المخرج 5) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة المحكمين
+            </a>
+            <span class="badge bg-primary text-white font-monospace">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+            {% if is_chair %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> رئيس الفريق</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-square-poll-vertical text-info me-2"></i> تقرير النتائج الأولية للتقييم الخارجي (Preliminary External Evaluation Findings Report)
+        </h3>
+        <p class="text-muted mb-0">
+            <strong>المخرج رقم (5) في دورة التقييم:</strong> تقرير تجميعي يوضح النتائج والانطباع العام الأولي الذي توصل إليه الفريق بعد اكتمال المراجعة المكتبية والنزول الميداني، وقبل صياغة المسودة الموحدة والتقرير النهائي.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="card bg-light border-0 p-3 shadow-sm text-center">
+            <span class="text-muted small fw-bold">حالة النتائج الأولية</span>
+            <div class="fs-5 fw-bold mt-1">
+                {% if report.preliminary_submitted_date %}
+                <span class="badge bg-success"><i class="fa-solid fa-check-double me-1"></i> معتمد وموثق</span>
+                {% else %}
+                <span class="badge bg-warning text-dark"><i class="fa-solid fa-pen-ruler me-1"></i> مسودة أولية</span>
+                {% endif %}
+            </div>
+            {% if report.preliminary_submitted_date %}
+            <small class="text-muted font-monospace mt-1">تاريخ الاعتماد: {{ report.preliminary_submitted_date|date:"Y-m-d H:i" }}</small>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card card-custom border-0 shadow-sm p-4">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <!-- 1. الملخص التنفيذي الأولي -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-align-left text-primary me-1"></i> 1. الملخص التنفيذي والانطباع العام الأولي للفريق
+                    </label>
+                    <textarea name="preliminary_summary" class="form-control" rows="5" required placeholder="الانطباع العام لفريق المراجعين الخارجيين بعد اكتمال الزيارة الميدانية وتدقيق الوثائق...">{{ report.preliminary_summary }}</textarea>
+                    <div class="form-text">خلاصة تقييم البيئة التعليمية، الحوكمة، كفاءة البرامج، والتزام المؤسسة بالمعايير.</div>
+                </div>
+
+                <!-- 2. نقاط القوة والممارسات الجيدة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-success">
+                        <i class="fa-solid fa-circle-check me-1"></i> 2. أبرز نقاط القوة والممارسات الإيجابية المرصودة
+                    </label>
+                    <textarea name="preliminary_strengths" class="form-control border-success border-opacity-50" rows="4" required placeholder="حصر نقاط التميز والممارسات الجيدة المؤيدة بالأدلة والشواهد الواقعية...">{{ report.preliminary_strengths }}</textarea>
+                    <div class="form-text">الجوانب التي تفوقت فيها المؤسسة واستوفت معايير الجودة بكفاءة عالية.</div>
+                </div>
+
+                <!-- 3. جوانب القصور والفجوات -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-danger">
+                        <i class="fa-solid fa-circle-xmark me-1"></i> 3. جوانب القصور وأوجه الضعف والفجوات الحرجة
+                    </label>
+                    <textarea name="preliminary_gaps" class="form-control border-danger border-opacity-50" rows="4" required placeholder="المجالات التي لم تستوفِ المعايير، ونقص الشواهد، وحالات عدم الامتثال...">{{ report.preliminary_gaps }}</textarea>
+                    <div class="form-text">المؤشرات التي صُنفت دون المستوى المطلوب وتتطلب تدخلاً أو خطط تحسين.</div>
+                </div>
+
+                <!-- 4. الملاحظات الجوهرية المؤثرة في التوصية -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> 4. الملاحظات الجوهرية التي تؤثر في التوصية النهائية
+                    </label>
+                    <textarea name="preliminary_critical_issues" class="form-control" rows="3" placeholder="المسائل الفاصلة التي قد تحول دون منح الاعتماد الكامل أو تستدعي اعتماداً مشروطاً...">{{ report.preliminary_critical_issues }}</textarea>
+                    <div class="form-text">الاشتراطات الجوهرية غير القابلة للتفاوض التي ستحدد مسار قرار المجلس.</div>
+                </div>
+
+                <!-- مرفق التقرير المبدئي الكامل -->
+                <div class="mb-4 p-3 bg-light rounded border">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-paperclip text-secondary me-1"></i> ملف تقرير النتائج الأولية الكامل (PDF / Word)
+                    </label>
+                    {% if report.preliminary_report_file %}
+                    <div class="mb-2">
+                        <a href="{{ report.preliminary_report_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-solid fa-download me-1"></i> تحميل ملف النتائج الأولية الحالي
+                        </a>
+                    </div>
+                    {% endif %}
+                    <input type="file" name="preliminary_report_file" class="form-control">
+                </div>
+
+                <!-- Actions -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                    <div>
+                        <button type="submit" name="action" value="save_draft" class="btn btn-outline-primary fw-bold px-4">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> حفظ المسودة
+                        </button>
+                    </div>
+                    <div>
+                        <button type="submit" name="action" value="submit_preliminary" class="btn btn-info text-white fw-bold px-4 shadow-sm" onclick="return confirm('هل ترغب في اعتماد وتوثيق تقرير النتائج الأولية للتقييم الخارجي رسمياً؟');">
+                            <i class="fa-solid fa-check-circle me-1"></i> اعتماد النتائج الأولية للفريق
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Side Guidance Panel -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-0 shadow-sm p-3 mb-4">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-lightbulb text-warning me-2"></i> الإطار الإجرائي للنتائج الأولية
+            </h6>
+            <p class="text-muted small mb-0">
+                وفقاً لمنهجية التقييم الخارجي، يُعد تقرير النتائج الأولية قاعدة التوافق بين أعضاء الفريق لتوحيد الرأي الفني، ويُمهد لصياغة <strong>المخرج (6): مسودة التقرير الخارجي</strong> التي تُرسل للمؤسسة لممارسة حق الرد وتصحيح الأخطاء المادية قبل إعداد <strong>المخرج (7): التقرير النهائي</strong>.
+            </p>
+        </div>
+
+        <div class="card card-custom border-0 shadow-sm p-3">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-forward-step text-primary me-2"></i> الخطوات اللاحقة
+            </h6>
+            <div class="d-grid gap-2">
+                <a href="{% url 'accreditation:external_report_manage' application.pk %}" class="btn btn-outline-primary btn-sm fw-bold">
+                    <i class="fa-solid fa-pen-nib me-1"></i> الانتقال لمسودة التقرير وحق الرد (المخرج 6 و 7)
+                </a>
+                <a href="{% url 'accreditation:reviewer_dossier_registry' application.pk %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fa-solid fa-folder-tree me-1"></i> استعراض سجل الوثائق والمخرجات الكامل
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

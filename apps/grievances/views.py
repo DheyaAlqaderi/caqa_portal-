@@ -27,6 +27,9 @@ from apps.grievances.services import (
     get_eligible_committee_members,
     check_statutory_deadline,
     transition_grievance_status,
+    save_grievance_draft,
+    submit_grievance_draft,
+    discard_grievance_draft,
 )
 from apps.grievances.permissions import (
     grievance_access_required,
@@ -48,6 +51,7 @@ _CHAIRMAN_ROLES = ('COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN')
 _BOARD_ROLES = ('BOARD_MEMBER', 'COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN')
 _LEGAL_ROLES = ('LEGAL_DIRECTOR',)
 _SECRETARIAT_ROLES = ('SECRETARY_GENERAL', 'DG_ACCREDITATION', 'TECHNICAL_SECRETARIAT')
+_INSTITUTION_ROLES = ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER')
 
 
 def _user_role(request):
@@ -66,13 +70,17 @@ def grievances_list(request):
         'institution', 'decision', 'submitted_by'
     )
 
-    # Tenant isolation: university roles see only their institution's grievances
-    if role in ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER'):
+    # Tenant isolation: university roles see only their institution's grievances.
+    # Drafts have no legal existence yet, so only the institution sees them.
+    is_institution = role in _INSTITUTION_ROLES
+    if is_institution:
         inst = getattr(request.user, 'institution', None)
         if inst:
             qs = qs.filter(institution=inst)
         else:
             qs = qs.none()
+    else:
+        qs = qs.exclude(status=GrievanceAppeal.AppealStatus.DRAFT)
 
     # Status filter from query param
     status_filter = request.GET.get('status', '')
@@ -89,11 +97,14 @@ def grievances_list(request):
 
     # Stats for header cards
     all_qs = GrievanceAppeal.objects.all()
-    if role in ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER'):
+    if is_institution:
         inst = getattr(request.user, 'institution', None)
         all_qs = all_qs.filter(institution=inst) if inst else all_qs.none()
+    drafts_count = all_qs.filter(status=GrievanceAppeal.AppealStatus.DRAFT).count()
+    all_qs = all_qs.exclude(status=GrievanceAppeal.AppealStatus.DRAFT)
 
     stats = {
+        'drafts': drafts_count,
         'total': all_qs.count(),
         'submitted': all_qs.filter(status='SUBMITTED').count(),
         'under_legal': all_qs.filter(status='UNDER_LEGAL_REVIEW').count(),
@@ -104,22 +115,26 @@ def grievances_list(request):
         'finalized': all_qs.filter(is_closed=True).count(),
     }
 
-    # Decisions the university president may appeal (own institution only)
+    # Decisions the institution may appeal (own institution only)
     appealable_decisions = []
-    if role == 'UNIVERSITY_PRESIDENT':
+    if is_institution:
         inst = getattr(request.user, 'institution', None)
         if inst:
-            appealed_ids = set(
-                GrievanceAppeal.objects.filter(institution=inst)
-                .values_list('decision_id', flat=True)
-            )
+            drafts = {}
+            filed = {}
+            for g in GrievanceAppeal.objects.filter(institution=inst).order_by('pk'):
+                if g.status == GrievanceAppeal.AppealStatus.DRAFT:
+                    drafts[g.decision_id] = g
+                else:
+                    filed[g.decision_id] = g
             for d in (AccreditationDecision.objects
                       .filter(application__institution=inst)
                       .order_by('-decision_date')):
                 appealable_decisions.append({
                     'decision': d,
                     'deadline': check_statutory_deadline(d),
-                    'already_appealed': d.pk in appealed_ids,
+                    'draft': drafts.get(d.pk),
+                    'filed': filed.get(d.pk),
                 })
 
     return render(request, 'grievances/list.html', {
@@ -130,6 +145,8 @@ def grievances_list(request):
         'active_status': status_filter,
         'query': q,
         'role': role,
+        'is_institution': is_institution,
+        'is_president': role == 'UNIVERSITY_PRESIDENT',
         'is_chairman': role in _CHAIRMAN_ROLES,
         'is_legal': role in _LEGAL_ROLES,
         'is_board': role in _BOARD_ROLES,
@@ -190,6 +207,122 @@ def petition_submit(request, decision_pk):
 
 
 # ---------------------------------------------------------------------------
+# View 2b: Petition Drafts (Quality Dean prepares, President submits)
+# ---------------------------------------------------------------------------
+def _institution_role_or_403(request):
+    if _user_role(request) not in _INSTITUTION_ROLES:
+        messages.error(request, 'إعداد مسودات التظلم مقتصر على عميد مركز الجودة ورئيس الجامعة بالمؤسسة.')
+        return False
+    return True
+
+
+def _get_own_draft(request, pk):
+    grievance = get_object_or_404(
+        GrievanceAppeal.objects.select_related('decision', 'institution', 'prepared_by'), pk=pk
+    )
+    if grievance.institution_id != getattr(request.user, 'institution_id', None):
+        raise Http404
+    return grievance
+
+
+@login_required
+def draft_create(request, decision_pk):
+    if not _institution_role_or_403(request):
+        return redirect('grievances:list')
+    decision = get_object_or_404(AccreditationDecision, pk=decision_pk)
+    if decision.application.institution_id != getattr(request.user, 'institution_id', None):
+        raise Http404
+
+    existing = GrievanceAppeal.objects.filter(
+        decision=decision, status=GrievanceAppeal.AppealStatus.DRAFT
+    ).first()
+    if existing:
+        messages.info(request, 'توجد مسودة قائمة على هذا القرار، يمكنكم استكمالها هنا.')
+        return redirect('grievances:draft_edit', pk=existing.pk)
+
+    return _draft_form(request, decision=decision, draft=None)
+
+
+@login_required
+def draft_edit(request, pk):
+    if not _institution_role_or_403(request):
+        return redirect('grievances:list')
+    draft = _get_own_draft(request, pk)
+    if draft.status != GrievanceAppeal.AppealStatus.DRAFT:
+        messages.info(request, 'هذه العريضة مقدمة رسمياً ولا يمكن تعديلها.')
+        return redirect('grievances:detail', pk=draft.pk)
+    return _draft_form(request, decision=draft.decision, draft=draft)
+
+
+def _draft_form(request, *, decision, draft):
+    is_president = _user_role(request) == 'UNIVERSITY_PRESIDENT'
+    if request.method == 'POST':
+        ground_category = request.POST.get('ground_category', '').strip()
+        petition_summary = request.POST.get('petition_summary', '').strip()
+        submit_now = request.POST.get('action') == 'submit' and is_president
+        if not ground_category or not petition_summary:
+            messages.error(request, 'يرجى اختيار تصنيف الطعن وكتابة ملخص الأسباب لحفظ المسودة.')
+        else:
+            try:
+                draft = save_grievance_draft(
+                    author=request.user,
+                    decision=decision,
+                    ground_category=ground_category,
+                    petition_summary=petition_summary,
+                    petition_document=request.FILES.get('petition_document'),
+                    fee_receipt_document=request.FILES.get('fee_receipt_document'),
+                    supporting_evidence_zip=request.FILES.get('supporting_evidence_zip'),
+                    draft=draft,
+                )
+                if submit_now:
+                    submit_grievance_draft(submitter=request.user, grievance=draft)
+                    messages.success(request, f'تم قيد عريضة التظلم رسمياً برقم مرجعي: {draft.grievance_number}')
+                else:
+                    messages.success(request, 'تم حفظ مسودة التظلم. لا يترتب عليها أي أثر قانوني قبل تقديمها رسمياً من رئيس الجامعة.')
+                return redirect('grievances:detail', pk=draft.pk)
+            except (PermissionError, ValueError) as e:
+                messages.error(request, str(e))
+                if draft is not None and draft.pk:
+                    draft.refresh_from_db()
+
+    return render(request, 'grievances/petition_form.html', {
+        'decision': decision,
+        'deadline_data': check_statutory_deadline(decision),
+        'ground_choices': GrievanceAppeal.GroundCategory.choices,
+        'draft_mode': True,
+        'draft': draft,
+        'is_president': is_president,
+    })
+
+
+@login_required
+def draft_submit(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+    draft = _get_own_draft(request, pk)
+    try:
+        submit_grievance_draft(submitter=request.user, grievance=draft)
+        messages.success(request, f'تم قيد عريضة التظلم رسمياً برقم مرجعي: {draft.grievance_number}')
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+    return redirect('grievances:detail', pk=draft.pk)
+
+
+@login_required
+def draft_discard(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+    draft = _get_own_draft(request, pk)
+    try:
+        discard_grievance_draft(user=request.user, grievance=draft)
+        messages.success(request, 'تم حذف مسودة التظلم.')
+        return redirect('grievances:list')
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+        return redirect('grievances:detail', pk=pk)
+
+
+# ---------------------------------------------------------------------------
 # View 3: Grievance Detail (read-only for all authorized roles)
 # ---------------------------------------------------------------------------
 @login_required
@@ -204,9 +337,11 @@ def grievance_detail(request, pk):
 
     role = _user_role(request)
     # Tenant guard
-    if role in ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER'):
+    if role in _INSTITUTION_ROLES:
         if not _tenant_owns_grievance(request.user, grievance):
             raise Http404
+    elif grievance.status == GrievanceAppeal.AppealStatus.DRAFT:
+        raise Http404
 
     legal_review = GrievanceLegalReview.objects.filter(
         grievance=grievance
@@ -245,6 +380,9 @@ def grievance_detail(request, pk):
         'my_membership': my_membership,
         'my_vote': my_vote,
         'role': role,
+        'is_institution': role in _INSTITUTION_ROLES,
+        'is_president': role == 'UNIVERSITY_PRESIDENT',
+        'is_draft': grievance.status == GrievanceAppeal.AppealStatus.DRAFT,
         'is_chairman': role in _CHAIRMAN_ROLES,
         'is_legal': role in _LEGAL_ROLES,
         'is_board': role in _BOARD_ROLES,

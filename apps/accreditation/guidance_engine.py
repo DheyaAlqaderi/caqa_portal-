@@ -45,50 +45,107 @@ def get_contextual_guidance(user, application):
     guidance['stage_number'] = stage_map.get(stage, 1)
 
     # -------------------------------------------------------------------------
-    # STAGE 1: الاستلام والقيد المبدئي (Application Intake & Initial Filing)
+    # STAGE 1: المرحلة الأولى - دورة طلب الاعتماد والتوقيعات وتحديد التكلفة
     # -------------------------------------------------------------------------
     if stage == StageChoices.STAGE_1:
-        if role in [User.Roles.DG_ACCREDITATION, User.Roles.COUNCIL_SECRETARY_GENERAL, User.Roles.COUNCIL_SECRETARY, User.Roles.ADMIN]:
+        if status == ApplicationStatus.DRAFT and role in [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER]:
             guidance['is_my_turn'] = True
             guidance['urgency_level'] = 'ACTION_REQUIRED'
-            guidance['headline'] = 'مطلوب إجراء فوري: فحص الأهلية المبدئية والتراخيص وتحديد التكلفة الرسمية'
+            target_next = 'عميد الكلية' if application.requires_dean_approval else 'رئيس الجامعة'
+            guidance['headline'] = f'مطلوب منك: مراجعة تقرير الطلب وإرساله إلى {target_next} للتوقيع'
             guidance['tasks'] = [
-                {'text': 'التحقق من سريان قرار إنشاء الجامعة وترخيص البرنامج الأكاديمي الصادر عن وزارة التعليم العالي.', 'done': bool(application.establishment_decree_number)},
-                {'text': 'مطابقة الشروط الشكلية والمستندات التأسيسية المرفقة بطلب الاعتماد.', 'done': False},
-                {'text': 'اعتماد قبول الطلب رسمياً وتحديد تكلفة ومصروفات الاعتماد لإصدار أمر السداد للجامعة.', 'done': status != ApplicationStatus.PENDING_REVIEW},
+                {'text': 'التحقق من نوع ومسار الطلب وبيانات الكلية/البرنامج.', 'done': True},
+                {'text': f'إرسال تقرير الطلب إلى {target_next} للتوقيع والاعتماد.', 'done': False},
             ]
-            guidance['improvement_tip'] = 'يساهم الفحص المكتبي المبدئي الدقيق في حماية معايير الجودة ومنع إهدار موارد الجامعات في برامج غير مرخصة قانوناً.'
             guidance['primary_btn'] = {
-                'url': f"/accreditation/board-review/{application.pk}/",
-                'label': 'فحص واعتماد الطلب وتحديد التكلفة',
-                'icon': 'fa-solid fa-clipboard-check',
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': f'فتح تقرير الطلب وإرساله إلى {target_next}',
+                'icon': 'fa-solid fa-paper-plane',
+                'class': 'btn-success'
+            }
+        elif status == ApplicationStatus.PENDING_DEAN_APPROVAL and role == User.Roles.COLLEGE_DEAN:
+            guidance['is_my_turn'] = True
+            guidance['urgency_level'] = 'ACTION_REQUIRED'
+            guidance['headline'] = 'مطلوب إجراء فوري: مراجعة وتوقيع عميد الكلية وإرسال الطلب لرئيس الجامعة'
+            guidance['tasks'] = [
+                {'text': 'تم إنشاء الطلب من مسؤول جودة الكلية.', 'done': True},
+                {'text': 'فتح تقرير الطلب والتوقيع عليه وإرساله إلى رئيس الجامعة.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'فتح تقرير الطلب للتوقيع والإرسال لرئيس الجامعة',
+                'icon': 'fa-solid fa-file-signature',
+                'class': 'btn-success'
+            }
+        elif status == ApplicationStatus.PENDING_PRESIDENT_APPROVAL and role == User.Roles.UNIVERSITY_PRESIDENT:
+            guidance['is_my_turn'] = True
+            guidance['urgency_level'] = 'ACTION_REQUIRED'
+            guidance['headline'] = 'مطلوب إجراء فوري: توقيع رئيس الجامعة والإرسال الرسمي لمدير عام الاعتماد والتراخيص'
+            guidance['tasks'] = [
+                {'text': 'توقيع عميد الكلية (للجامعات متعددة الكليات).', 'done': application.dean_endorsed or not application.requires_dean_approval},
+                {'text': 'فتح تقرير الطلب والتوقيع عليه وإرساله رسمياً إلى مدير عام الاعتماد والتراخيص.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'فتح تقرير الطلب للتوقيع والإرسال الرسمي',
+                'icon': 'fa-solid fa-stamp',
                 'class': 'btn-primary'
             }
-        elif role == User.Roles.INSTITUTION_OFFICER:
-            if status == ApplicationStatus.DRAFT:
-                guidance['is_my_turn'] = True
-                guidance['urgency_level'] = 'ACTION_REQUIRED'
-                guidance['headline'] = 'مطلوب منك: استكمال بيانات المسودة وإرسال الطلب رسمياً للمجلس'
-                guidance['tasks'] = [
-                    {'text': 'التأكد من صحة بيانات الكلية والبرنامج والسنوات الأكاديمية.', 'done': True},
-                    {'text': 'إرفاق قرار إنشاء المؤسسة والترخيص الوزاري المعتمد.', 'done': bool(application.establishment_decree_number)},
-                    {'text': 'الضغط على زر تقديم الطلب رسمياً لإحالته للأمانة العامة لمجلس الاعتماد.', 'done': False},
-                ]
-                guidance['primary_btn'] = {
-                    'url': f"#draftSubmit",
-                    'label': 'إرسال الطلب رسمياً للمجلس',
-                    'icon': 'fa-solid fa-paper-plane',
-                    'class': 'btn-success'
-                }
-            else:
-                guidance['is_my_turn'] = False
-                guidance['urgency_level'] = 'WAITING'
-                guidance['headline'] = 'طلبك قيد الفحص لدى الإدارة العامة للاعتماد والتراخيص'
-                guidance['tasks'] = [
-                    {'text': 'تم تقديم الطلب بنجاح وهو الآن قيد التدقيق لدى أمانة المجلس.', 'done': True},
-                    {'text': 'بانتظار إشعار اعتماد الأهلية وتحديد التكلفة المالية للبدء في إعداد التقييم الذاتي.', 'done': False},
-                ]
-                guidance['improvement_tip'] = 'ابدأ مبكراً بتشكيل فرق العمل الداخلية بالجامعة وتجهيز وثائق ومصفوفات خطة التحسين وضمان الجودة.'
+        elif status == ApplicationStatus.PENDING_REVIEW and role == User.Roles.DG_ACCREDITATION:
+            guidance['is_my_turn'] = True
+            guidance['urgency_level'] = 'ACTION_REQUIRED'
+            guidance['headline'] = 'مطلوب إجراء فوري: التحقق من التوقيعات واستيفاء التقرير وإحالته للشؤون المالية'
+            guidance['tasks'] = [
+                {'text': 'التحقق من توقيع عميد الكلية (إن وجد) وتوقيع رئيس الجامعة.', 'done': application.president_endorsed},
+                {'text': 'إحالة تقرير الطلب إلى مدير عام الشؤون المالية والإدارية لتحديد التكلفة.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'فتح تقرير الطلب والإحالة للشؤون المالية',
+                'icon': 'fa-solid fa-share-from-square',
+                'class': 'btn-primary'
+            }
+        elif status == ApplicationStatus.PENDING_FINANCE_ESTIMATION and role == User.Roles.DG_FINANCE_ADMIN:
+            guidance['is_my_turn'] = True
+            guidance['urgency_level'] = 'ACTION_REQUIRED'
+            guidance['headline'] = 'مطلوب إجراء فوري: تحديد التكلفة المالية وإعادة تقرير الطلب لمدير عام الاعتماد'
+            guidance['tasks'] = [
+                {'text': 'دراسة مسار الطلب وتحديد التكلفة المالية وبنودها.', 'done': False},
+                {'text': 'إعادة إرسال تقرير الطلب مع التكلفة إلى مدير عام الاعتماد والتراخيص.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'فتح تقرير الطلب وتحديد التكلفة المالية',
+                'icon': 'fa-solid fa-coins',
+                'class': 'btn-warning text-dark'
+            }
+        elif status == ApplicationStatus.PENDING_DG_FINAL_DECISION and role == User.Roles.DG_ACCREDITATION:
+            guidance['is_my_turn'] = True
+            guidance['urgency_level'] = 'ACTION_REQUIRED'
+            guidance['headline'] = 'مطلوب إجراء فوري: اتخاذ قرار الموافقة أو الرفض بعد تحديد التكلفة المالية'
+            guidance['tasks'] = [
+                {'text': 'تم تحديد التكلفة المالية من مدير عام الشؤون المالية والإدارية.', 'done': application.finance_cost_determined},
+                {'text': 'إصدار قرار الموافقة (وإرسال الإشعار لرئيس الجامعة وعميد الكلية ومسؤول الجودة) أو الرفض مع تقرير السبب.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'فتح تقرير الطلب واتخاذ قرار الموافقة أو الرفض',
+                'icon': 'fa-solid fa-gavel',
+                'class': 'btn-success'
+            }
+        else:
+            guidance['is_my_turn'] = False
+            guidance['urgency_level'] = 'WAITING'
+            guidance['headline'] = f'حالة الطلب الحالية: {application.get_status_display()}'
+            guidance['tasks'] = [
+                {'text': 'الطلب قيد المعالجة وفق التسلسل الرسمي للمرحلة الأولى.', 'done': False},
+            ]
+            guidance['primary_btn'] = {
+                'url': f"/accreditation/{application.pk}/report/",
+                'label': 'استعراض تقرير طلب الاعتماد',
+                'icon': 'fa-solid fa-file-invoice',
+                'class': 'btn-outline-primary'
+            }
 
     # -------------------------------------------------------------------------
     # STAGE 2: إعداد وتقديم التقييم الذاتي والشواهد (Self-Study Report & Evidences)

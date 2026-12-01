@@ -20,12 +20,12 @@ from apps.decisions.models import (
 
 def _check_ministerial_access(user):
     """
-    Ensures user is the Minister of Higher Education, System Administrator, or Superuser.
+    Ensures user is the Prime Minister, Minister of Higher Education, System Administrator, or Superuser.
     """
     return (
         user.is_authenticated and (
             user.is_superuser or
-            user.role in [User.Roles.MINISTER, User.Roles.ADMIN]
+            user.role in [User.Roles.MINISTER, User.Roles.PRIME_MINISTER, User.Roles.ADMIN]
         )
     )
 
@@ -60,7 +60,7 @@ def minister_dashboard(request):
     """
     if not _check_ministerial_access(request.user):
         messages.error(request, "غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان الوزارة.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان الوزارة.")
 
     # 1. Higher Education Sector Statistics
     total_institutions = Institution.objects.count()

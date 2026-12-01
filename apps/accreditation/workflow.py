@@ -64,251 +64,282 @@ class WorkflowEngine:
             return False, "لا يمكن إتمام هذه المرحلة قبل تسجيل وتوثيق قرار مجلس الإدارة الرسمي."
         return True, ""
 
+    @staticmethod
+    def _guard_dean_signed_if_required(app):
+        if app.requires_dean_approval and not app.dean_endorsed:
+            return False, "يجب توقيع واعتماد عميد الكلية المعنية أولاً قبل رفع الطلب لرئيس الجامعة."
+        return True, ""
+
+    @staticmethod
+    def _guard_all_uni_signatures(app):
+        if app.requires_dean_approval and not app.dean_endorsed:
+            return False, "طلب الاعتماد يفتقر إلى توقيع عميد الكلية المعنية."
+        if not app.president_endorsed:
+            return False, "طلب الاعتماد يفتقر إلى توقيع واعتماد رئيس الجامعة."
+        return True, ""
+
+    @staticmethod
+    def _guard_finance_cost_determined(app):
+        if not app.finance_cost_determined or not app.cost_amount or app.cost_amount <= 0:
+            return False, "لا يمكن الموافقة على الطلب قبل تحديد التكلفة المالية من قِبل مدير عام الشؤون المالية والإدارية."
+        return True, ""
+
     @classmethod
     def get_transition_rule(cls, from_status, to_status):
         rules = {
-            # Application Intake & Council Board Review Transitions
-            (ApplicationStatus.DRAFT, ApplicationStatus.PENDING_REVIEW): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.ADMIN],
+            # =====================================================================
+            # PHASE 1: STRICT STAKEHOLDER WORKFLOW (المرحلة الأولى المعتمدة)
+            # =====================================================================
+            # 1a. Quality Officer -> College Dean (Multi-college universities)
+            (ApplicationStatus.DRAFT, ApplicationStatus.PENDING_DEAN_APPROVAL): {
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'تقديم طلب الاعتماد للمجلس للمراجعة وتحديد التكلفة'
+                'label': 'إرسال تقرير طلب الاعتماد إلى عميد الكلية للتوقيع'
             },
-            (ApplicationStatus.DRAFT, ApplicationStatus.PRESIDENT_ENDORSED): {
-                'allowed_roles': [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.ADMIN],
+            # 1b. Quality Officer -> University President directly (Single-college private universities or university-wide)
+            (ApplicationStatus.DRAFT, ApplicationStatus.PENDING_PRESIDENT_APPROVAL): {
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'اعتماد ومصادقة رئيس الجامعة على طلب الاعتماد'
+                'label': 'إرسال تقرير طلب الاعتماد مباشرة إلى رئيس الجامعة للتوقيع'
             },
-            (ApplicationStatus.PENDING_REVIEW, ApplicationStatus.PRESIDENT_ENDORSED): {
-                'allowed_roles': [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.ADMIN],
+            # 2. College Dean signs & forwards -> University President
+            (ApplicationStatus.PENDING_DEAN_APPROVAL, ApplicationStatus.PENDING_PRESIDENT_APPROVAL): {
+                'allowed_roles': [User.Roles.COLLEGE_DEAN],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'اعتماد ومصادقة رئيس الجامعة على طلب الاعتماد'
+                'label': 'توقيع عميد الكلية وإرسال تقرير الطلب إلى رئيس الجامعة'
             },
-            (ApplicationStatus.PRESIDENT_ENDORSED, ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION): {
-                'allowed_roles': [
-                    User.Roles.COUNCIL_CHAIRMAN,
-                    User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
+            # 3. University President signs & officially submits -> DG Accreditation & Licensing ONLY
+            (ApplicationStatus.PENDING_PRESIDENT_APPROVAL, ApplicationStatus.PENDING_REVIEW): {
+                'allowed_roles': [User.Roles.UNIVERSITY_PRESIDENT],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
-                'guard': None,
-                'label': 'قبول طلب الاعتماد المصدق وتحديد التكلفة والمطالبة بالتقييم الذاتي'
+                'guard': cls._guard_dean_signed_if_required,
+                'label': 'توقيع رئيس الجامعة والإرسال الرسمي إلى مدير عام الاعتماد والتراخيص'
             },
-            (ApplicationStatus.PRESIDENT_ENDORSED, ApplicationStatus.REJECTED): {
-                'allowed_roles': [
-                    User.Roles.COUNCIL_CHAIRMAN,
-                    User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
+            # 4. DG Accreditation verifies signatures & completeness -> refers to DG Finance & Admin
+            (ApplicationStatus.PENDING_REVIEW, ApplicationStatus.PENDING_FINANCE_ESTIMATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
-                'guard': None,
-                'label': 'رفض/إرجاع طلب الاعتماد من قبل المجلس'
+                'guard': cls._guard_all_uni_signatures,
+                'label': 'تحقق مدير عام الاعتماد وإحالة تقرير الطلب إلى مدير عام الشؤون المالية والإدارية لتحديد التكلفة'
             },
-            (ApplicationStatus.PENDING_REVIEW, ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION): {
-                'allowed_roles': [
-                    User.Roles.COUNCIL_CHAIRMAN,
-                    User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
+            # 5. DG Finance determines cost -> sends back to DG Accreditation
+            (ApplicationStatus.PENDING_FINANCE_ESTIMATION, ApplicationStatus.PENDING_DG_FINAL_DECISION): {
+                'allowed_roles': [User.Roles.DG_FINANCE_ADMIN],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_1,
+                'guard': cls._guard_finance_cost_determined,
+                'label': 'تحديد التكلفة المالية وإعادة تقرير الطلب إلى مدير عام الاعتماد والتراخيص'
+            },
+            # 6a. DG Accreditation approves (after Finance cost determination) -> notifies President + Dean + Quality Officer
+            (ApplicationStatus.PENDING_DG_FINAL_DECISION, ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_1,
+                'guard': cls._guard_finance_cost_determined,
+                'label': 'موافقة مدير عام الاعتماد والتراخيص على الطلب مع التكلفة وإرساله للجامعة'
+            },
+            # 6b. DG Accreditation rejects (with Rejection Report) -> notifies President + Dean + Quality Officer
+            (ApplicationStatus.PENDING_DG_FINAL_DECISION, ApplicationStatus.REJECTED): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'قبول طلب الاعتماد وتحديد التكلفة والمطالبة بالتقييم الذاتي'
+                'label': 'رفض طلب الاعتماد مع تقرير أسباب الرفض من مدير عام الاعتماد والتراخيص'
             },
             (ApplicationStatus.PENDING_REVIEW, ApplicationStatus.REJECTED): {
-                'allowed_roles': [
-                    User.Roles.COUNCIL_CHAIRMAN,
-                    User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'رفض طلب الاعتماد من قبل المجلس'
+                'label': 'رفض طلب الاعتماد لعدم الاستيفاء مع تقرير أسباب الرفض من مدير عام الاعتماد والتراخيص'
             },
-            (ApplicationStatus.REJECTED, ApplicationStatus.PENDING_REVIEW): {
-                'allowed_roles': [
-                    User.Roles.INSTITUTION_OFFICER,
-                    User.Roles.UNIVERSITY_PRESIDENT,
-                    User.Roles.ADMIN
-                ],
+            # Resubmission after Phase 1 rejection (Quality Officer restarts Phase 1)
+            (ApplicationStatus.REJECTED, ApplicationStatus.PENDING_DEAN_APPROVAL): {
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
-                'label': 'تعديل وإعادة تقديم طلب الاعتماد للمراجعة'
+                'label': 'تعديل وإعادة إرسال الطلب إلى عميد الكلية'
+            },
+            (ApplicationStatus.REJECTED, ApplicationStatus.PENDING_PRESIDENT_APPROVAL): {
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_1,
+                'guard': None,
+                'label': 'تعديل وإعادة إرسال الطلب إلى رئيس الجامعة'
             },
             (ApplicationStatus.REJECTED, ApplicationStatus.DRAFT): {
-                'allowed_roles': [
-                    User.Roles.INSTITUTION_OFFICER,
-                    User.Roles.UNIVERSITY_PRESIDENT,
-                    User.Roles.ADMIN
-                ],
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
                 'label': 'إعادة فتح الطلب للتعديل كمسودة'
             },
+            # =====================================================================
+            # PHASE 2: STRICT EVALUATION CYCLE WORKFLOW (المرحلة الثانية المعتمدة)
+            # =====================================================================
             (ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION, ApplicationStatus.SELF_EVALUATION_IN_PROGRESS): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.ADMIN],
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_1,
                 'guard': None,
                 'label': 'بدء استكمال التقييم الذاتي'
             },
             (ApplicationStatus.SELF_EVALUATION_IN_PROGRESS, ApplicationStatus.SELF_EVALUATION_SUBMITTED): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.ADMIN],
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_2,
                 'guard': cls._guard_self_study_submitted,
-                'label': 'تسليم تقرير التقييم الذاتي رسمياً للمجلس'
+                'label': 'إرسال التقييم الذاتي والأدلة والشواهد إلى مدير عام الاعتماد وسكرتارية الأمانة'
             },
             (ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION, ApplicationStatus.SELF_EVALUATION_SUBMITTED): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.ADMIN],
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_2,
                 'guard': cls._guard_self_study_submitted,
-                'label': 'تسليم تقرير التقييم الذاتي رسمياً للمجلس'
+                'label': 'إرسال التقييم الذاتي والأدلة والشواهد إلى مدير عام الاعتماد وسكرتارية الأمانة'
             },
             (ApplicationStatus.SELF_EVALUATION_SUBMITTED, ApplicationStatus.DESK_UNDER_REVIEW): {
-                'allowed_roles': [
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_conduct_desk_review',
+                'allowed_roles': [User.Roles.COUNCIL_SECRETARY],
+                'strict_role': True,
                 'target_stage': StageChoices.STAGE_2,
                 'guard': None,
-                'label': 'بدء إجراءات الفحص المكتبي للتقييم الذاتي'
+                'label': 'بدء إجراءات الفحص المكتبي بواسطة سكرتارية الأمانة'
+            },
+            (ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.DESK_DEFICIENCY): {
+                'allowed_roles': [User.Roles.COUNCIL_SECRETARY],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_2,
+                'guard': None,
+                'label': 'إشعار المؤسسة بوجود نواقص في الفحص المكتبي'
+            },
+            (ApplicationStatus.DESK_DEFICIENCY, ApplicationStatus.SELF_EVALUATION_SUBMITTED): {
+                'allowed_roles': [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_2,
+                'guard': None,
+                'label': 'إعادة إرسال التقييم الذاتي والشواهد بعد استكمال النواقص'
+            },
+            (ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.DESK_ACCEPTED): {
+                'allowed_roles': [User.Roles.COUNCIL_SECRETARY],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_2,
+                'guard': cls._guard_desk_accepted,
+                'label': 'اعتماد الفحص المكتبي من سكرتارية الأمانة'
+            },
+            # DG Accreditation sends App Report + SSR + Evidences -> DG Evaluation (2 separate notifications)
+            (ApplicationStatus.SELF_EVALUATION_SUBMITTED, ApplicationStatus.REFERRED_TO_EVALUATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': None,
+                'label': 'إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى مدير عام التقييم والمراجعة الخارجية'
+            },
+            (ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.REFERRED_TO_EVALUATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': None,
+                'label': 'إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى مدير عام التقييم والمراجعة الخارجية'
+            },
+            (ApplicationStatus.DESK_ACCEPTED, ApplicationStatus.REFERRED_TO_EVALUATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': None,
+                'label': 'إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى مدير عام التقييم والمراجعة الخارجية'
+            },
+            (ApplicationStatus.FINANCIAL_CLEARED, ApplicationStatus.REFERRED_TO_EVALUATION): {
+                'allowed_roles': [User.Roles.DG_ACCREDITATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': None,
+                'label': 'إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى مدير عام التقييم والمراجعة الخارجية'
+            },
+            # DG Evaluation ONLY selects Chairperson & Team Members
+            (ApplicationStatus.REFERRED_TO_EVALUATION, ApplicationStatus.PANEL_ASSIGNED): {
+                'allowed_roles': [User.Roles.DG_EVALUATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': cls._guard_panel_assigned,
+                'label': 'اختيار وتكليف رئيس وأعضاء فريق التقييم الخارجي'
+            },
+            (ApplicationStatus.DESK_ACCEPTED, ApplicationStatus.PANEL_ASSIGNED): {
+                'allowed_roles': [User.Roles.DG_EVALUATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': cls._guard_panel_assigned,
+                'label': 'اختيار وتكليف رئيس وأعضاء فريق التقييم الخارجي'
+            },
+            (ApplicationStatus.FINANCIAL_CLEARED, ApplicationStatus.PANEL_ASSIGNED): {
+                'allowed_roles': [User.Roles.DG_EVALUATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_3,
+                'guard': cls._guard_panel_assigned,
+                'label': 'اختيار وتكليف رئيس وأعضاء فريق التقييم الخارجي'
+            },
+            # DG Evaluation ONLY creates Visit Plan & dispatches Visit Plan + SSR & Evidences to Team
+            (ApplicationStatus.PANEL_ASSIGNED, ApplicationStatus.SITE_VISIT_SCHEDULED): {
+                'allowed_roles': [User.Roles.DG_EVALUATION],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_4,
+                'guard': None,
+                'label': 'اعتماد خطة الزيارة وإرسالها مع التقييم الذاتي والشواهد لفريق التقييم الخارجي'
+            },
+            # Final External Evaluation Report submitted by Chairperson to DG Evaluation
+            (ApplicationStatus.SITE_VISIT_SCHEDULED, ApplicationStatus.FINAL_REPORT_READY): {
+                'allowed_roles': [User.Roles.EXTERNAL_REVIEWER],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_5,
+                'guard': None,
+                'label': 'إرسال التقرير النهائي للتقييم الخارجي إلى مدير عام التقييم والمراجعة الخارجية'
+            },
+            (ApplicationStatus.SITE_VISIT_COMPLETED, ApplicationStatus.FINAL_REPORT_READY): {
+                'allowed_roles': [User.Roles.EXTERNAL_REVIEWER],
+                'strict_role': True,
+                'target_stage': StageChoices.STAGE_5,
+                'guard': None,
+                'label': 'إرسال التقرير النهائي للتقييم الخارجي إلى مدير عام التقييم والمراجعة الخارجية'
             },
 
             # Legacy & Direct Transitions (Preserved for backwards compatibility)
             (ApplicationStatus.DRAFT, ApplicationStatus.SUBMITTED): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.ADMIN],
+                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.COLLEGE_QUALITY_OFFICER],
                 'target_stage': StageChoices.STAGE_2,
                 'guard': cls._guard_submitted,
                 'label': 'تسليم التقرير رسمياً للأمانة الفنية'
             },
             (ApplicationStatus.SUBMITTED, ApplicationStatus.DESK_UNDER_REVIEW): {
-                'allowed_roles': [
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_conduct_desk_review',
+                'allowed_roles': [User.Roles.COUNCIL_SECRETARY],
                 'target_stage': StageChoices.STAGE_2,
                 'guard': None,
                 'label': 'بدء إجراءات الفحص المكتبي'
             },
-            (ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.DESK_DEFICIENCY): {
-                'allowed_roles': [
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_conduct_desk_review',
-                'target_stage': StageChoices.STAGE_2,
-                'guard': None,
-                'label': 'إشعار المؤسسة بوجود نواقص واستيفاءات'
-            },
             (ApplicationStatus.DESK_DEFICIENCY, ApplicationStatus.SUBMITTED): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.ADMIN],
+                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.COLLEGE_QUALITY_OFFICER],
                 'target_stage': StageChoices.STAGE_2,
                 'guard': None,
                 'label': 'إعادة إرسال الملف بعد استكمال النواقص'
             },
-            (ApplicationStatus.DESK_DEFICIENCY, ApplicationStatus.SELF_EVALUATION_SUBMITTED): {
-                'allowed_roles': [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.ADMIN],
-                'target_stage': StageChoices.STAGE_2,
-                'guard': None,
-                'label': 'إعادة إرسال تقرير التقييم الذاتي بعد استكمال النواقص'
-            },
             (ApplicationStatus.DESK_DEFICIENCY, ApplicationStatus.DESK_UNDER_REVIEW): {
-                'allowed_roles': [
-                    User.Roles.INSTITUTION_OFFICER,
-                    User.Roles.UNIVERSITY_PRESIDENT,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
+                'allowed_roles': [User.Roles.COUNCIL_SECRETARY],
                 'target_stage': StageChoices.STAGE_2,
                 'guard': None,
                 'label': 'إعادة فحص الملف مكتبياً بعد استكمال النواقص'
             },
-            (ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.DESK_ACCEPTED): {
-                'allowed_roles': [
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_conduct_desk_review',
-                'target_stage': StageChoices.STAGE_3,
-                'guard': cls._guard_desk_accepted,
-                'label': 'اعتماد استيفاء الشروط والأهلية والانتقال للتحكيم'
-            },
             (ApplicationStatus.DESK_ACCEPTED, ApplicationStatus.FINANCIAL_CLEARED): {
-                'allowed_roles': [
-                    User.Roles.DG_FINANCE_ADMIN,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_verify_payment',
+                'allowed_roles': [User.Roles.DG_FINANCE_ADMIN],
                 'target_stage': StageChoices.STAGE_3,
                 'guard': None,
                 'label': 'تأكيد السداد وإصدار سند الإبراء المالي للطلب'
-            },
-            (ApplicationStatus.FINANCIAL_CLEARED, ApplicationStatus.PANEL_ASSIGNED): {
-                'allowed_roles': [
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_nominate_reviewers',
-                'target_stage': StageChoices.STAGE_3,
-                'guard': cls._guard_panel_assigned,
-                'label': 'إصدار قرار تكليف لجنة المحكمين بعد الإبراء المالي'
-            },
-            (ApplicationStatus.DESK_ACCEPTED, ApplicationStatus.PANEL_ASSIGNED): {
-                'allowed_roles': [
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_nominate_reviewers',
-                'target_stage': StageChoices.STAGE_3,
-                'guard': cls._guard_panel_assigned,
-                'label': 'إصدار قرار تكليف لجنة المحكمين'
-            },
-            (ApplicationStatus.PANEL_ASSIGNED, ApplicationStatus.SITE_VISIT_SCHEDULED): {
-                'allowed_roles': [
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.EXTERNAL_REVIEWER,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.ADMIN
-                ],
-                'required_permission': 'can_conduct_site_visit',
-                'target_stage': StageChoices.STAGE_4,
-                'guard': None,
-                'label': 'تأكيد وجدولة الزيارة الميدانية'
             },
             (ApplicationStatus.SITE_VISIT_SCHEDULED, ApplicationStatus.SITE_VISIT_COMPLETED): {
                 'allowed_roles': [
@@ -371,7 +402,8 @@ class WorkflowEngine:
                 'allowed_roles': [
                     User.Roles.COUNCIL_CHAIRMAN,
                     User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
+                    User.Roles.COUNCIL_SECRETARY_GENERAL,
+                    User.Roles.COUNCIL_SECRETARY,
                     User.Roles.ADMIN
                 ],
                 'target_stage': StageChoices.STAGE_7,
@@ -382,7 +414,8 @@ class WorkflowEngine:
                 'allowed_roles': [
                     User.Roles.COUNCIL_CHAIRMAN,
                     User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
+                    User.Roles.COUNCIL_SECRETARY_GENERAL,
+                    User.Roles.COUNCIL_SECRETARY,
                     User.Roles.ADMIN
                 ],
                 'target_stage': StageChoices.STAGE_7,
@@ -393,7 +426,8 @@ class WorkflowEngine:
                 'allowed_roles': [
                     User.Roles.COUNCIL_CHAIRMAN,
                     User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.BOARD_MEMBER,
+                    User.Roles.COUNCIL_SECRETARY_GENERAL,
+                    User.Roles.COUNCIL_SECRETARY,
                     User.Roles.ADMIN
                 ],
                 'target_stage': StageChoices.STAGE_6,
@@ -412,10 +446,25 @@ class WorkflowEngine:
         if not user or not user.is_authenticated:
             return False, "يجب تسجيل الدخول أولاً لتنفيذ هذه العملية."
 
-        # If user is INSTITUTION_OFFICER or UNIVERSITY_PRESIDENT, check tenant isolation
-        if user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]:
+        # If user is university/college stakeholder, check strict institution & college isolation
+        if user.role in [
+            User.Roles.INSTITUTION_OFFICER,
+            User.Roles.UNIVERSITY_PRESIDENT,
+            User.Roles.COLLEGE_DEAN,
+            User.Roles.COLLEGE_QUALITY_OFFICER,
+        ]:
             if application.institution_id != user.institution_id:
                 return False, "غير مصرح لك: هذا الطلب يتبع مؤسسة تعليمية أخرى."
+            if user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+                eff_college = application.effective_college
+                if eff_college and user.college_id and eff_college.id != user.college_id:
+                    # Also allow if user is explicitly designated as dean_user or quality_officer_user of that college
+                    is_designated = (
+                        (user.role == User.Roles.COLLEGE_DEAN and eff_college.dean_user_id == user.id) or
+                        (user.role == User.Roles.COLLEGE_QUALITY_OFFICER and eff_college.quality_officer_user_id == user.id)
+                    )
+                    if not is_designated:
+                        return False, "غير مصرح لك: هذا الطلب يتبع كلية أخرى داخل الجامعة."
 
         # If user is EXTERNAL_REVIEWER, check if assigned to this panel
         if user.role == User.Roles.EXTERNAL_REVIEWER and not user.is_staff:
@@ -428,11 +477,16 @@ class WorkflowEngine:
         if not rule:
             return False, f"الانتقال الإجرائي من حالة ({application.get_status_display()}) إلى ({target_status}) غير مسموح به في دورة العمل."
 
-        # Check role permission
-        if user.role not in rule['allowed_roles'] and not user.is_superuser:
-            req_perm = rule.get('required_permission')
-            if not (req_perm and (user.has_perm_code(req_perm) or user.has_permission(req_perm, resource=application))):
-                return False, "ليس لديك الصلاحية الإدارية المخولة لتنفيذ هذا الانتقال."
+        # Check role permission (strict_role enforces exact role match without superuser bypass)
+        is_strict = rule.get('strict_role', False)
+        if is_strict:
+            if user.role not in rule['allowed_roles']:
+                return False, "ليس لديك الصلاحية الإدارية المخولة لتنفيذ هذه الخطوة؛ هذه العملية مخصصة حصراً للجهة المستهدفة في المرحلة الأولى."
+        else:
+            if user.role not in rule['allowed_roles'] and not user.is_superuser:
+                req_perm = rule.get('required_permission')
+                if not (req_perm and (user.has_perm_code(req_perm) or user.has_permission(req_perm, resource=application))):
+                    return False, "ليس لديك الصلاحية الإدارية المخولة لتنفيذ هذا الانتقال."
 
         # Execute guard check if present
         if rule['guard']:

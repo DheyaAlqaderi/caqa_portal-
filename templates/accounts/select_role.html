@@ -16,33 +16,43 @@
                 {% csrf_token %}
 
                 <div class="row g-3 mb-4">
-                    <!-- Option 1: Institution Officer -->
-                    <div class="col-md-4">
+                    <!-- Option 1: Quality Center Dean -->
+                    <div class="col-md-6 col-lg-3">
                         <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('INSTITUTION_OFFICER')">
-                            <div class="display-5 text-success mb-2"><i class="fa-solid fa-university"></i></div>
-                            <h5 class="fw-bold text-dark">ممثل مؤسسة تعليمية</h5>
-                            <p class="small text-muted mb-3">عميد مركز الجودة، رئيس الجامعة، أو منسق معتمد لتقديم ومتابعة طلبات الاعتماد المؤسسي والبرامجي.</p>
+                            <div class="display-6 text-success mb-2"><i class="fa-solid fa-university"></i></div>
+                            <h6 class="fw-bold text-dark">عميد مركز الجودة بالجامعة</h6>
+                            <p class="small text-muted mb-2">الإشراف المركزي على ملفات الجودة والاعتماد المؤسسي والبرامجي لجامعته.</p>
                             <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_inst" value="INSTITUTION_OFFICER" checked>
                         </div>
                     </div>
 
-                    <!-- Option 2: External Reviewer -->
-                    <div class="col-md-4">
-                        <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('EXTERNAL_REVIEWER')">
-                            <div class="display-5 text-primary mb-2"><i class="fa-solid fa-user-tie"></i></div>
-                            <h5 class="fw-bold text-dark">مُحكّم ومقيم خارجي</h5>
-                            <p class="small text-muted mb-3">خبير أكاديمي معتمد في السجل الوطني للمحكمين للقيام بمهام المراجعة الخارجية والزيارات الميدانية.</p>
-                            <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_rev" value="EXTERNAL_REVIEWER">
+                    <!-- Option 2: College Dean -->
+                    <div class="col-md-6 col-lg-3">
+                        <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('COLLEGE_DEAN')">
+                            <div class="display-6 text-primary mb-2"><i class="fa-solid fa-user-graduate"></i></div>
+                            <h6 class="fw-bold text-dark">عميد الكلية</h6>
+                            <p class="small text-muted mb-2">القيادة الأكاديمية والتنفيذية للكلية، واعتماد دراسات برامجها الذاتية.</p>
+                            <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_cdean" value="COLLEGE_DEAN">
                         </div>
                     </div>
 
-                    <!-- Option 3: Council Staff -->
-                    <div class="col-md-4">
-                        <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('COUNCIL_SECRETARY')">
-                            <div class="display-5 text-warning mb-2"><i class="fa-solid fa-clipboard-check"></i></div>
-                            <h5 class="fw-bold text-dark">أمانة المجلس الفنية</h5>
-                            <p class="small text-muted mb-3">موظف أو عضو بالإدارة الفنية للاعتماد لمراجعة الطلبات، الفحص المكتبي، وتنسيق اللجان.</p>
-                            <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_sec" value="COUNCIL_SECRETARY">
+                    <!-- Option 3: College Quality Officer -->
+                    <div class="col-md-6 col-lg-3">
+                        <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('COLLEGE_QUALITY_OFFICER')">
+                            <div class="display-6 text-info mb-2"><i class="fa-solid fa-award"></i></div>
+                            <h6 class="fw-bold text-dark">مسؤول جودة الكلية</h6>
+                            <p class="small text-muted mb-2">رئيس وحدة الجودة بالكلية؛ جمع الأدلة والشواهد للبرامج الأكاديمية.</p>
+                            <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_cqo" value="COLLEGE_QUALITY_OFFICER">
+                        </div>
+                    </div>
+
+                    <!-- Option 4: External Reviewer -->
+                    <div class="col-md-6 col-lg-3">
+                        <div class="card h-100 border p-3 role-card text-center" onclick="selectRoleRadio('EXTERNAL_REVIEWER')">
+                            <div class="display-6 text-secondary mb-2"><i class="fa-solid fa-user-tie"></i></div>
+                            <h6 class="fw-bold text-dark">مُحكّم ومقيم خارجي</h6>
+                            <p class="small text-muted mb-2">خبير أكاديمي معتمد في السجل الوطني للمحكمين للتقييم والزيارات الميدانية.</p>
+                            <input class="form-check-input mx-auto mt-auto" type="radio" name="requested_role" id="role_rev" value="EXTERNAL_REVIEWER">
                         </div>
                     </div>
                 </div>
@@ -53,14 +63,23 @@
 
                     <!-- Institution Specific -->
                     <div id="inst_fields" class="mb-3">
-                        <label class="form-label fw-bold">المؤسسة التعليمية التي تمثلها رسمياً:</label>
-                        <select name="institution_id" class="form-select form-select-lg">
+                        <label class="form-label fw-bold">المؤسسة التعليمية (الجامعة):</label>
+                        <select name="institution_id" id="institution_select" class="form-select form-select-lg" onchange="fetchCollegesForInstitution(this.value)">
                             <option value="">-- اختر المؤسسة التعليمية (الجامعة / الكلية) --</option>
                             {% for inst in institutions %}
                             <option value="{{ inst.id }}">{{ inst.name }} ({{ inst.get_institution_type_display }})</option>
                             {% endfor %}
                         </select>
                         <small class="text-muted">ملاحظة: سيتم التحقق من تفويض المؤسسة لك قبل تفعيل الصلاحية.</small>
+
+                        <!-- College Sub-selection for College Dean & Quality Officer -->
+                        <div id="college_subselect_div" class="mt-3 d-none">
+                            <label class="form-label fw-bold">الكلية التابع لها:</label>
+                            <select name="college_id" id="college_select" class="form-select">
+                                <option value="">-- اختر الكلية التابع لها --</option>
+                            </select>
+                            <small class="text-muted">اختر الكلية التي تتولى عمادتها أو إدارة وحدة الجودة بها.</small>
+                        </div>
                     </div>
 
                     <!-- Reviewer Specific -->
@@ -117,17 +136,53 @@ function toggleRoleFields() {
     var selected = document.querySelector('input[name="requested_role"]:checked').value;
     var instDiv = document.getElementById('inst_fields');
     var revDiv = document.getElementById('reviewer_fields');
+    var collegeSubDiv = document.getElementById('college_subselect_div');
 
-    if (selected === 'INSTITUTION_OFFICER') {
+    if (selected === 'INSTITUTION_OFFICER' || selected === 'COLLEGE_DEAN' || selected === 'COLLEGE_QUALITY_OFFICER') {
         instDiv.classList.remove('d-none');
         revDiv.classList.add('d-none');
+        if (selected === 'COLLEGE_DEAN' || selected === 'COLLEGE_QUALITY_OFFICER') {
+            collegeSubDiv.classList.remove('d-none');
+            var instVal = document.getElementById('institution_select').value;
+            if (instVal) fetchCollegesForInstitution(instVal);
+        } else {
+            collegeSubDiv.classList.add('d-none');
+        }
     } else if (selected === 'EXTERNAL_REVIEWER') {
         instDiv.classList.add('d-none');
         revDiv.classList.remove('d-none');
+        collegeSubDiv.classList.add('d-none');
     } else {
         instDiv.classList.add('d-none');
         revDiv.classList.add('d-none');
+        collegeSubDiv.classList.add('d-none');
     }
+}
+
+function fetchCollegesForInstitution(instId) {
+    var collegeSelect = document.getElementById('college_select');
+    if (!instId) {
+        collegeSelect.innerHTML = '<option value="">-- اختر الكلية التابع لها --</option>';
+        return;
+    }
+    fetch('/institutions/api/structure/?institution_id=' + instId)
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            collegeSelect.innerHTML = '<option value="">-- اختر الكلية التابع لها --</option>';
+            if (data.colleges && data.colleges.length > 0) {
+                data.colleges.forEach(function(c) {
+                    var opt = document.createElement('option');
+                    opt.value = c.id;
+                    opt.textContent = c.name;
+                    collegeSelect.appendChild(opt);
+                });
+            } else {
+                collegeSelect.innerHTML = '<option value="">-- لا توجد كليات مسجلة لهذه المؤسسة بعد --</option>';
+            }
+        })
+        .catch(function(err) {
+            console.error('Error fetching colleges:', err);
+        });
 }
 
 document.querySelectorAll('input[name="requested_role"]').forEach(function(radio) {

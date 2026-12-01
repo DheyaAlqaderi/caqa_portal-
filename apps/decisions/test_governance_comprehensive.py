@@ -402,6 +402,12 @@ class GovernanceWorkflowsComprehensiveTests(TestCase):
             quorum_required=1
         )
         CouncilMeetingAttendance.objects.create(meeting=meeting, member=self.chairman, status='CONFIRMED')
+        CouncilBallot.objects.create(
+            meeting=meeting, application=self.application, title="اقتراع المجلس على طلب الاعتماد",
+            voting_mode=CouncilBallot.VotingMode.PUBLIC, status=CouncilBallot.BallotStatus.CLOSED,
+            final_result='APPROVED', majority_achieved=True,
+            votes_approve_count=3, votes_full_count=3, closed_at=timezone.now(),
+        )
 
         self.client.login(username="chairman_user", password="password123")
         resp = self.client.post(reverse('decisions:issue_decision', args=[self.application.pk]), {

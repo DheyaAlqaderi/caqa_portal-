@@ -1,0 +1,560 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}بوابة عمادة ووحدة جودة {{ college.name }} | مجلس الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<!-- Top Header for College Dean & Quality Officer -->
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <span class="badge bg-primary text-white px-3 py-1 fw-bold fs-6 shadow-sm">
+                <i class="fa-solid fa-landmark me-1"></i> {{ college.name }}
+            </span>
+            <span class="badge bg-secondary bg-opacity-10 text-secondary border px-3 py-1">
+                <i class="fa-solid fa-building-columns me-1"></i> {{ institution.name }}
+            </span>
+            <span class="badge {% if is_dean %}bg-success text-white{% else %}bg-warning text-dark{% endif %} px-3 py-1 fw-bold">
+                {% if is_dean %}
+                <i class="fa-solid fa-user-graduate me-1"></i> عميد الكلية
+                {% elif is_quality_officer %}
+                <i class="fa-solid fa-award me-1"></i> مسؤول وحدة ضمان الجودة بالكلية
+                {% else %}
+                <i class="fa-solid fa-eye me-1"></i> استعراض إداري
+                {% endif %}
+            </span>
+            {% if institution.is_single_college %}
+            <span class="badge bg-info text-dark">
+                <i class="fa-solid fa-bolt me-1"></i> نمط الكلية التخصصية المدمجة
+            </span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            المنصة التشغيلية لقيادة الكلية ووحدة ضمان الجودة
+        </h3>
+        <p class="text-muted mb-0 small">
+            إدارة البرامج والأقسام الأكاديمية بالكلية، الإشراف على إعداد الشواهد والدراسات الذاتية البرامجية، ومتابعة جاهزية البرامج للاعتماد الأكاديمي الوطني.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="d-flex gap-2 justify-content-lg-end flex-wrap">
+            {% if sister_colleges %}
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary dropdown-toggle btn-sm" type="button" data-bs-toggle="dropdown">
+                    <i class="fa-solid fa-repeat me-1"></i> تبديل الكلية
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow">
+                    <li><h6 class="dropdown-header">كليات {{ institution.name }}</h6></li>
+                    {% for sc in sister_colleges %}
+                    <li><a class="dropdown-item" href="?college_id={{ sc.id }}">{{ sc.name }}</a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            {% if can_create_app %}
+            <a href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC" class="btn btn-success btn-sm fw-bold shadow-sm">
+                <i class="fa-solid fa-file-circle-plus me-1"></i> إنشاء طلب اعتماد جديد
+            </a>
+            {% endif %}
+            {% if can_edit %}
+            <button type="button" class="btn btn-primary btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#addCollegeProgramModal">
+                <i class="fa-solid fa-plus me-1"></i> إضافة برنامج أكاديمي
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#addCollegeDeptModal">
+                <i class="fa-solid fa-folder-plus me-1"></i> إضافة قسم
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Phase 1 Urgent Alert for College Dean ONLY -->
+{% if pending_dean_apps %}
+<div class="card border-primary border-2 shadow-sm mb-4 bg-primary bg-opacity-10">
+    <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <h5 class="fw-bold text-primary mb-0">
+                <i class="fa-solid fa-file-signature me-2"></i>
+                طلبات اعتماد واردة من مسؤول جودة الكلية بانتظار توقيع عميد الكلية ({{ pending_dean_apps|length }})
+            </h5>
+            <span class="badge bg-primary">صلاحية حصرية لعميد الكلية</span>
+        </div>
+        <div class="list-group">
+            {% for papp in pending_dean_apps %}
+            <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <span class="font-monospace fw-bold text-primary me-2">{{ papp.application_number }}</span>
+                    <strong>{{ papp.get_track_display }}</strong>
+                    {% if papp.program %} — <span class="text-dark">{{ papp.program.name }}</span>{% endif %}
+                    <div class="small text-muted">أنشأه مسؤول الجودة: {{ papp.applicant_user.get_full_name|default:papp.applicant_user.username }} • بتاريخ {{ papp.created_at|date:"Y-m-d H:i" }}</div>
+                </div>
+                <a href="{% url 'accreditation:application_report' papp.pk %}" class="btn btn-primary btn-sm fw-bold shadow-sm">
+                    <i class="fa-solid fa-signature me-1"></i> فتح تقرير الطلب للتوقيع والإرسال لرئيس الجامعة
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Leadership Summary Card -->
+<div class="card card-custom p-3 mb-4 bg-light border">
+    <div class="row align-items-center g-2 text-dark small">
+        <div class="col-md-4">
+            <i class="fa-solid fa-user-graduate text-primary me-2 fs-5"></i>
+            عميد الكلية: <strong>{{ college.effective_dean_name }}</strong>
+            {% if college.dean_user %}<span class="badge bg-success ms-1">حساب مرتبط</span>{% endif %}
+        </div>
+        <div class="col-md-4">
+            <i class="fa-solid fa-award text-warning me-2 fs-5"></i>
+            مسؤول وحدة الجودة: <strong>{{ college.effective_quality_officer_name }}</strong>
+            {% if college.quality_officer_user %}<span class="badge bg-success ms-1">حساب مرتبط</span>{% endif %}
+        </div>
+        <div class="col-md-4 text-md-end text-muted">
+            <i class="fa-solid fa-envelope me-1"></i> {{ college.email|default:institution.official_email }}
+            <span class="mx-2">•</span>
+            <i class="fa-solid fa-phone me-1"></i> {{ college.phone|default:institution.official_phone }}
+        </div>
+    </div>
+</div>
+
+<!-- College Scoped Executive KPI Counters -->
+<div class="row g-3 mb-4">
+    <!-- 1. إجمالي البرامج الأكاديمية -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-primary shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">البرامج الأكاديمية بالكلية</div>
+                    <div class="fs-2 fw-black text-primary">{{ total_programs_count }}</div>
+                    <small class="text-muted">موزعة على الأقسام والدرجات</small>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. الأقسام الأكاديمية -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-info shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">الأقسام الأكاديمية</div>
+                    <div class="fs-2 fw-black text-info">{{ total_departments_count }}</div>
+                    <small class="text-muted">الأقسام التخصصية المعتمدة</small>
+                </div>
+                <div class="bg-info bg-opacity-10 text-info p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-diagram-project"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. البرامج قيد الاعتماد النشط -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-warning shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">برامج قيد دورة الاعتماد</div>
+                    <div class="fs-2 fw-black text-warning">{{ active_apps_count }}</div>
+                    <small class="text-warning fw-bold">
+                        <i class="fa-solid fa-spinner fa-spin me-1"></i> مراجعة ودراسة ذاتية وزيارات
+                    </small>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-hourglass-half"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. البرامج المعتمدة رسمياً -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-success shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">البرامج الحاصلة على الاعتماد</div>
+                    <div class="fs-2 fw-black text-success">{{ accredited_programs_count }}</div>
+                    <small class="text-success fw-bold">
+                        <i class="fa-solid fa-certificate me-1"></i> سارية بالشهادات الرسمية
+                    </small>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabs Navigation -->
+<ul class="nav nav-pills mb-4 border-bottom pb-3 gap-2" id="collegeTabs">
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'programs' %}active{% endif %} fw-bold" href="?college_id={{ college.id }}&tab=programs">
+            <i class="fa-solid fa-graduation-cap me-1"></i> البرامج الأكاديمية وجاهزية الاعتماد ({{ total_programs_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'departments' %}active{% endif %} fw-bold" href="?college_id={{ college.id }}&tab=departments">
+            <i class="fa-solid fa-diagram-project me-1"></i> الأقسام الأكاديمية ({{ total_departments_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if active_tab == 'applications' %}active{% endif %} fw-bold" href="?college_id={{ college.id }}&tab=applications">
+            <i class="fa-solid fa-file-shield me-1"></i> محفظة طلبات الاعتماد ({{ apps_qs.count }})
+        </a>
+    </li>
+</ul>
+
+<!-- Tab 1: Programs & Accreditation Readiness -->
+{% if active_tab == 'programs' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h5 class="fw-bold text-dark mb-0">
+            <i class="fa-solid fa-list-check text-primary me-2"></i>
+            جاهزية البرامج الأكاديمية بالكلية للاعتماد البرامجي الوطني:
+        </h5>
+        {% if can_edit %}
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addCollegeProgramModal">
+            <i class="fa-solid fa-plus me-1"></i> إضافة برنامج أكاديمي جديد
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light text-secondary">
+                <tr>
+                    <th>البرنامج الأكاديمي والدرجة</th>
+                    <th>القسم الأكاديمي</th>
+                    <th>نظام الدراسة والمدة</th>
+                    <th>حالة الاعتماد الوطني</th>
+                    <th>إنجاز الدراسة الذاتية</th>
+                    <th>الشواهد المرفوعة</th>
+                    <th class="text-center">الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in programs_status_data %}
+                <tr>
+                    <td>
+                        <div class="fw-bold text-dark fs-6">{{ item.program.name }}</div>
+                        <div class="small text-muted font-monospace">{{ item.program.code|default:"--" }} • {{ item.program.get_degree_level_display }}</div>
+                        {% if item.program.ministry_approval_decree %}
+                        <div class="small text-muted"><i class="fa-solid fa-scroll me-1"></i> {{ item.program.ministry_approval_decree }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if item.program.department %}
+                        <span class="badge bg-light text-dark border">
+                            <i class="fa-solid fa-diagram-project text-secondary me-1"></i> {{ item.program.department.name }}
+                        </span>
+                        {% else %}
+                        <span class="text-muted small">يتبع الكلية مباشرة</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        <div>{{ item.program.get_study_system_display }}</div>
+                        <div class="text-muted">{{ item.program.study_duration_years }} سنوات ({{ item.program.total_credit_hours }} ساعة)</div>
+                    </td>
+                    <td>
+                        {% if item.app %}
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
+                            {{ item.app.get_status_display }}
+                        </span>
+                        <div class="small text-muted mt-1 font-monospace">{{ item.app.tracking_number }}</div>
+                        {% else %}
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">
+                            لم يُقدم طلب اعتماد بعد
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td style="min-width: 140px;">
+                        {% if item.app %}
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="fw-bold text-dark">{{ item.progress_pct }}%</span>
+                            <span class="text-muted">{{ item.answered_inds }}/{{ item.total_inds }} مؤشر</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar {% if item.progress_pct >= 80 %}bg-success{% elif item.progress_pct >= 40 %}bg-warning{% else %}bg-primary{% endif %}" style="width: {{ item.progress_pct }}%;"></div>
+                        </div>
+                        {% else %}
+                        <span class="text-muted small">--</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        {% if item.app %}
+                        <span class="badge bg-light text-dark border">
+                            <i class="fa-solid fa-paperclip text-secondary me-1"></i> {{ item.evidence_count }}
+                        </span>
+                        {% else %}
+                        <span class="text-muted small">0</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        <div class="btn-group">
+                            {% if item.app %}
+                            <a href="{% url 'accreditation:application_report' item.app.pk %}" class="btn btn-sm btn-primary" title="تقرير الطلب الرسمي">
+                                <i class="fa-solid fa-file-invoice me-1"></i> تقرير الطلب
+                            </a>
+                            <a href="{% url 'accreditation:application_detail' item.app.pk %}" class="btn btn-sm btn-outline-primary" title="ملف الطلب">
+                                <i class="fa-solid fa-folder-open me-1"></i> الملف
+                            </a>
+                            {% elif can_create_app %}
+                            <a href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC&program={{ item.program.pk }}" class="btn btn-sm btn-success" title="تقديم طلب اعتماد لهذا البرنامج">
+                                <i class="fa-solid fa-plus me-1"></i> طلب اعتماد
+                            </a>
+                            {% else %}
+                            <span class="text-muted small">ينشئه مسؤول الجودة</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-4 text-muted">
+                        لا توجد برامج أكاديمية مضافة في هذه الكلية حتى الآن.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Tab 2: Departments -->
+{% if active_tab == 'departments' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h5 class="fw-bold text-dark mb-0">
+            <i class="fa-solid fa-diagram-project text-info me-2"></i>
+            الأقسام الأكاديمية التابعة لكلية {{ college.name }} ({{ departments.count }}):
+        </h5>
+        {% if can_edit %}
+        <button type="button" class="btn btn-sm btn-info text-white" data-bs-toggle="modal" data-bs-target="#addCollegeDeptModal">
+            <i class="fa-solid fa-folder-plus me-1"></i> إضافة قسم جديد
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="row g-3">
+        {% for dept in departments %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card p-3 border shadow-sm h-100 bg-white">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-folder text-warning me-1"></i> قسم {{ dept.name }}
+                    </h6>
+                    <span class="badge bg-light text-muted border">
+                        {{ dept.programs.count }} برامج
+                    </span>
+                </div>
+                <div class="small text-muted mb-2">
+                    <i class="fa-solid fa-user-tie me-1"></i> رئيس القسم: <strong>{{ dept.head_name|default:"غير محدد" }}</strong>
+                </div>
+                {% if dept.establishment_year %}
+                <div class="small text-muted mb-2">
+                    <i class="fa-solid fa-calendar me-1"></i> سنة التأسيس: {{ dept.establishment_year }}
+                </div>
+                {% endif %}
+                <div class="border-top pt-2 mt-auto">
+                    <div class="small fw-bold text-secondary mb-1">البرامج التابعة للقسم:</div>
+                    <ul class="list-unstyled mb-0 small">
+                        {% for p in dept.programs.all %}
+                        <li class="py-1 border-bottom border-light">
+                            <i class="fa-solid fa-caret-left text-primary me-1"></i> {{ p.name }} ({{ p.get_degree_level_display }})
+                        </li>
+                        {% empty %}
+                        <li class="text-muted">لا توجد برامج مسجلة تحت هذا القسم.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center py-4 text-muted">
+            لا توجد أقسام مسجلة في هذه الكلية بعد.
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Tab 3: Applications Portfolio -->
+{% if active_tab == 'applications' %}
+<div class="card card-custom p-4 shadow-sm mb-4">
+    <h5 class="fw-bold text-dark mb-3">
+        <i class="fa-solid fa-file-shield text-success me-2"></i>
+        محفظة طلبات الاعتماد الأكاديمي لبرامج كلية {{ college.name }}:
+    </h5>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light text-secondary">
+                <tr>
+                    <th>رقم الطلب والتتبع</th>
+                    <th>البرنامج الأكاديمي</th>
+                    <th>دليل المعايير المطبق</th>
+                    <th>حالة الطلب الإجرائية</th>
+                    <th>تاريخ التقديم</th>
+                    <th class="text-center">الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for app in apps_qs %}
+                <tr>
+                    <td class="font-monospace fw-bold text-dark">
+                        {{ app.tracking_number }}
+                    </td>
+                    <td>
+                        <div class="fw-bold text-dark">{{ app.program.name }}</div>
+                        <small class="text-muted">{{ app.program.get_degree_level_display }}</small>
+                    </td>
+                    <td class="small">
+                        {{ app.standard_version.name|default:"المعايير الوطنية للاعتماد البرامجي" }}
+                    </td>
+                    <td>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
+                            {{ app.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="small text-muted">
+                        {{ app.created_at|date:"Y-m-d" }}
+                    </td>
+                    <td class="text-center">
+                        <div class="btn-group">
+                            <a href="{% url 'accreditation:application_detail' app.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="fa-solid fa-folder-open me-1"></i> استعراض
+                            </a>
+                            <a href="{% url 'accreditation:self_study_edit' app.pk %}" class="btn btn-sm btn-outline-success">
+                                <i class="fa-solid fa-file-pen me-1"></i> الدراسة الذاتية
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">
+                        لا توجد طلبات اعتماد برامجي مسجلة لهذه الكلية حتى الآن.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Modal: Add Department to College -->
+{% if can_edit %}
+<div class="modal fade" id="addCollegeDeptModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:department_create' college.pk %}">
+                {% csrf_token %}
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-folder-plus me-2"></i> إضافة قسم أكاديمي جديد - {{ college.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">اسم القسم الأكاديمي: <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="مثال: قسم العلوم السريرية / قسم الهندسة المعمارية" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">رئيس القسم:</label>
+                        <input type="text" name="head_name" class="form-control" placeholder="د. اسم رئيس القسم">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">سنة التأسيس:</label>
+                        <input type="number" name="establishment_year" class="form-control" placeholder="2018">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary fw-bold">حفظ وإضافة القسم</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Academic Program to College -->
+<div class="modal fade" id="addCollegeProgramModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:program_create' college.pk %}">
+                {% csrf_token %}
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-graduation-cap me-2"></i> إضافة برنامج أكاديمي جديد - {{ college.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">اسم البرنامج الأكاديمي: <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="مثال: دكتور في الصيدلة (Pharm D)" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">رمز البرنامج (الكود):</label>
+                            <input type="text" name="code" class="form-control font-monospace" placeholder="مثال: PROG-PHARM-01">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">قرار فتح البرنامج (الوزارة):</label>
+                            <input type="text" name="ministry_approval_decree" class="form-control" placeholder="قرار وزاري رقم (15)...">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">القسم الأكاديمي التابع له (اختياري):</label>
+                        <select name="department_id" class="form-select">
+                            <option value="">-- يتبع الكلية مباشرة بدون قسم --</option>
+                            {% for d in departments %}
+                            <option value="{{ d.id }}">قسم {{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">الدرجة الممنوحة:</label>
+                            <select name="degree_level" class="form-select">
+                                <option value="BACHELOR">بكالوريوس</option>
+                                <option value="MASTER">ماجستير</option>
+                                <option value="PHD">دكتوراه</option>
+                                <option value="DIPLOMA">دبلوم عالي</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">نظام الدراسة:</label>
+                            <select name="study_system" class="form-select">
+                                <option value="CREDIT_HOURS">ساعات معتمدة</option>
+                                <option value="SEMESTER">فصول دراسية</option>
+                                <option value="YEARLY">سنوي تقليدي</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">مدة الدراسة (سنوات):</label>
+                            <input type="number" step="0.5" name="study_duration_years" value="5.0" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">إجمالي الساعات المعتمدة:</label>
+                            <input type="number" name="total_credit_hours" value="165" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success fw-bold">حفظ وإضافة البرنامج</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

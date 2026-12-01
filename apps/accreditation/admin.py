@@ -13,6 +13,10 @@ from .models import (
     ConflictOfInterestDeclaration,
     GrievanceAppeal,
     SecretariatAssessmentComparisonReport,
+    ReviewerDeskReport,
+    ReviewerClarificationRequest,
+    ReviewerVisitMinutes,
+    FinalExternalEvaluationReport,
 )
 
 class DeskReviewChecklistItemInline(admin.TabularInline):
@@ -100,4 +104,28 @@ class SecretariatAssessmentComparisonReportAdmin(admin.ModelAdmin):
     list_display = ('application', 'title', 'generated_by', 'attached_to_council_briefing', 'created_at')
     list_filter = ('attached_to_council_briefing', 'created_at')
     search_fields = ('application__application_number', 'title', 'secretariat_analytical_summary')
+
+@admin.register(ReviewerDeskReport)
+class ReviewerDeskReportAdmin(admin.ModelAdmin):
+    list_display = ('application', 'author', 'status', 'submitted_at', 'created_at')
+    list_filter = ('status', 'submitted_at')
+    search_fields = ('application__application_number', 'author__username', 'scope_and_basic_data')
+
+@admin.register(ReviewerClarificationRequest)
+class ReviewerClarificationRequestAdmin(admin.ModelAdmin):
+    list_display = ('application', 'document_name', 'requested_by', 'responsible_department', 'deadline', 'status')
+    list_filter = ('status', 'deadline')
+    search_fields = ('application__application_number', 'document_name', 'inquiry_text', 'institution_response_text')
+
+@admin.register(ReviewerVisitMinutes)
+class ReviewerVisitMinutesAdmin(admin.ModelAdmin):
+    list_display = ('application', 'recorded_by', 'is_signed_by_chair', 'is_submitted_to_council', 'created_at')
+    list_filter = ('is_signed_by_chair', 'is_submitted_to_council')
+    search_fields = ('application__application_number', 'interviews_summary', 'field_observations')
+
+@admin.register(FinalExternalEvaluationReport)
+class FinalExternalEvaluationReportAdmin(admin.ModelAdmin):
+    list_display = ('application', 'final_recommendation', 'workflow_stage', 'is_signed_by_chair', 'chair_signature_date', 'created_at')
+    list_filter = ('final_recommendation', 'workflow_stage', 'is_signed_by_chair')
+    search_fields = ('application__application_number', 'cover_title', 'executive_summary', 'technical_opinion')
 

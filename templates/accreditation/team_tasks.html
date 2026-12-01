@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+
+{% block title %}تكليفات أعضاء فريق التقييم الخارجي | {{ app.application_number }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1 mb-1 fw-bold">
+                <i class="fa-solid fa-people-arrows me-1"></i> المرحلة الثانية: تكليفات رئيس الفريق وتقارير أعضاء الفريق
+            </span>
+            <h4 class="fw-bold text-dark mb-1">
+                إدارة وتنفيذ تكليفات فريق التقييم الخارجي — {{ app.institution.name }}
+            </h4>
+            <div class="small text-muted">
+                رقم الطلب: <span class="font-monospace fw-bold text-dark">{{ app.application_number }}</span>
+                • رئيس الفريق: <strong>{{ team.chairperson.get_full_name|default:team.chairperson.username }}</strong>
+            </div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if is_chair %}
+            <a href="{% url 'accreditation:final_external_report_edit' app.pk %}" class="btn btn-success fw-bold shadow-sm">
+                <i class="fa-solid fa-file-contract me-1"></i> تجميع تقارير الفريق في التقرير النهائي
+            </a>
+            {% endif %}
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> لوحة المحكمين
+            </a>
+        </div>
+    </div>
+
+    <!-- Chairperson ONLY: Create & Assign Task Form -->
+    {% if is_chair %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-user-plus me-2"></i>
+            تكليف عضو من فريق التقييم الخارجي بمهمة محددة (صلاحية حصرية لرئيس الفريق)
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                {% csrf_token %}
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">اختر عضو الفريق المكلَّف: <span class="text-danger">*</span></label>
+                        <select name="assigned_to" class="form-select" required>
+                            <option value="">-- اختر عضو الفريق --</option>
+                            {% for m in team_members_users %}
+                            <option value="{{ m.pk }}">{{ m.get_full_name|default:m.username }} {% if m.specialization %}({{ m.specialization }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">المعيار المرتبط (اختياري):</label>
+                        <select name="standard_category" class="form-select">
+                            <option value="">-- تكليف عام / ميداني --</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.pk }}">{{ cat.code }} - {{ cat.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">تاريخ التسليم المطلوب (اختياري):</label>
+                        <input type="date" name="due_date" class="form-control">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold small">عنوان التكليف: <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" required placeholder="مثال: تقييم المختبرات ومصادر التعلم / فحص ملفات أعضاء هيئة التدريس">
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label fw-bold small">تفاصيل ومطلوبات التكليف: <span class="text-danger">*</span></label>
+                        <textarea name="instructions" class="form-control" rows="2" required placeholder="حدد المهام الدقيقة المطلوبة من العضو وتفاصيل التقرير المتوقع تسليمه لرئيس الفريق..."></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
+                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال التكليف مع إشعار لعضو الفريق
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Tasks List (All tasks for Chairperson, Own tasks ONLY for Team Member) -->
+    <div class="card card-custom shadow-sm border-0">
+        <div class="card-header bg-light fw-bold text-dark d-flex justify-content-between align-items-center">
+            <span>
+                <i class="fa-solid fa-tasks text-success me-2"></i>
+                {% if is_chair %}سجل تكليفات أعضاء الفريق وتقارير الإنجاز المستلمة ({{ tasks|length }}){% else %}التكليفات الموكلة إليك من رئيس الفريق ({{ tasks|length }}){% endif %}
+            </span>
+        </div>
+        <div class="card-body">
+            {% for task in tasks %}
+            <div class="border rounded p-3 mb-3 {% if task.status == 'SUBMITTED' or task.status == 'ACCEPTED' %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <h6 class="fw-bold text-dark mb-1">{{ task.title }}</h6>
+                        <div class="small text-muted">
+                            المكلَّف: <strong class="text-primary">{{ task.assigned_to.get_full_name|default:task.assigned_to.username }}</strong>
+                            {% if task.standard_category %} • المعيار: <strong>{{ task.standard_category.title }}</strong>{% endif %}
+                            {% if task.due_date %} • الموعد: <span class="font-monospace">{{ task.due_date }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <span class="badge {% if task.status == 'ASSIGNED' %}bg-warning text-dark{% elif task.status == 'SUBMITTED' %}bg-success{% else %}bg-primary{% endif %} py-2 px-3">
+                        {{ task.get_status_display }}
+                    </span>
+                </div>
+
+                <div class="small text-dark bg-white p-2 rounded border mb-3">
+                    <strong>تفاصيل التكليف من رئيس الفريق:</strong> {{ task.instructions }}
+                </div>
+
+                {% if task.status == 'SUBMITTED' or task.status == 'ACCEPTED' %}
+                <div class="small bg-white p-3 rounded border border-success">
+                    <div class="fw-bold text-success mb-1">
+                        <i class="fa-solid fa-circle-check me-1"></i>
+                        تقرير إنجاز عضو الفريق (سُلّم بتاريخ {{ task.submitted_at|date:"Y-m-d H:i" }}):
+                    </div>
+                    <div style="white-space: pre-line;">{{ task.member_report_content }}</div>
+                    {% if task.member_findings %}
+                    <div class="mt-2 pt-2 border-top">
+                        <strong>الملاحظات والأدلة المرصودة:</strong>
+                        <div style="white-space: pre-line;">{{ task.member_findings }}</div>
+                    </div>
+                    {% endif %}
+                    {% if task.member_attachment %}
+                    <div class="mt-2">
+                        <a href="{{ task.member_attachment.url }}" target="_blank" class="btn btn-sm btn-outline-success">
+                            <i class="fa-solid fa-paperclip me-1"></i> تحميل المرفق
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+                {% elif request.user.id == task.assigned_to_id %}
+                <!-- Assigned Team Member Submission Form -->
+                <form method="POST" action="{% url 'accreditation:team_task_submit' task.pk %}" enctype="multipart/form-data" class="bg-white p-3 rounded border">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small text-success">تقرير إنجاز التكليف: <span class="text-danger">*</span></label>
+                        <textarea name="member_report_content" class="form-control" rows="4" required placeholder="اكتب تقريرك التفصيلي ونتائج التقييم للمهمة الموكلة إليك..."></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small">الملاحظات ونقاط القوة والقصور والأدلة المرصودة:</label>
+                        <textarea name="member_findings" class="form-control" rows="2" placeholder="أبرز الملاحظات والأدلة الميدانية..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">مرفق داعم (اختياري):</label>
+                        <input type="file" name="member_attachment" class="form-control form-control-sm">
+                    </div>
+                    <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                        <i class="fa-solid fa-paper-plane me-1"></i> إرسال تقرير التكليف إلى رئيس فريق التقييم الخارجي
+                    </button>
+                </form>
+                {% else %}
+                <div class="small text-muted">
+                    <i class="fa-solid fa-hourglass-half me-1"></i> بانتظار تنفيذ العضو المكلّف وإرسال تقريره.
+                </div>
+                {% endif %}
+            </div>
+            {% empty %}
+            <div class="text-center py-4 text-muted">لا توجد تكليفات مسجلة حالياً لهذا الفريق.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

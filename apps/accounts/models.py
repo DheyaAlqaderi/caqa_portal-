@@ -30,6 +30,8 @@ class User(AbstractUser):
         # 3. الأطراف الشريكة والهيئات المستقلة والرقابة
         UNIVERSITY_PRESIDENT = 'UNIVERSITY_PRESIDENT', 'رئيس الجامعة / المفوض القانوني'
         INSTITUTION_OFFICER = 'INSTITUTION_OFFICER', 'عميد مركز ضمان الجودة بالمؤسسة'
+        COLLEGE_DEAN = 'COLLEGE_DEAN', 'عميد الكلية'
+        COLLEGE_QUALITY_OFFICER = 'COLLEGE_QUALITY_OFFICER', 'مسؤول وحدة ضمان الجودة بالكلية'
         EXTERNAL_REVIEWER = 'EXTERNAL_REVIEWER', 'مُحكّم وخبير تقييم خارجي'
         GRIEVANCE_COMMITTEE_MEMBER = 'GRIEVANCE_COMMITTEE_MEMBER', 'عضو لجنة التظلمات والطعون المستقلة'
         SURVEILLANCE_AUDITOR = 'SURVEILLANCE_AUDITOR', 'مفتش ومراجع الرقابة الميدانية الدورية'
@@ -89,6 +91,14 @@ class User(AbstractUser):
         blank=True,
         related_name='staff_members',
         verbose_name='المؤسسة التعليمية التابع لها'
+    )
+    college = models.ForeignKey(
+        'institutions.College',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='staff_members',
+        verbose_name='الكلية التابع لها'
     )
     is_certified_evaluator = models.BooleanField(
         default=False,
@@ -196,7 +206,12 @@ class User(AbstractUser):
 
     @property
     def is_institution_rep(self):
-        return self.role in [self.Roles.INSTITUTION_OFFICER, self.Roles.UNIVERSITY_PRESIDENT]
+        return self.role in [
+            self.Roles.INSTITUTION_OFFICER,
+            self.Roles.UNIVERSITY_PRESIDENT,
+            self.Roles.COLLEGE_DEAN,
+            self.Roles.COLLEGE_QUALITY_OFFICER,
+        ]
 
     @property
     def is_reviewer(self):

@@ -1,0 +1,804 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}منصة قيادة ومداولات مجلس الإدارة | مجلس الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<!-- Top Header & Sovereign Board Banner -->
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <span class="badge bg-warning text-dark px-3 py-1 fw-bold">
+                <i class="fa-solid fa-building-columns me-1"></i> السلطة العليا لمنح الاعتماد الأكاديمي
+            </span>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-1 fw-bold">
+                {{ user.get_role_display }}
+            </span>
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            منصة قيادة ومداولات مجلس إدارة مجلس الاعتماد الأكاديمي
+        </h3>
+        <p class="text-muted mb-0">
+            إدارة الجلسات الرسمية، والبت في طلبات الاعتماد المؤسسي والبرامجي، والاقتراع السري المشفر، وترجيح كفة التعادل، وإصدار القرارات والشهادات الرقمية الوطنية.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="btn-group">
+            {% if is_chairman_user %}
+            <a href="{% url 'decisions:phase3_meeting_create' %}" class="btn btn-primary fw-bold shadow-sm">
+                <i class="fa-solid fa-plus-circle me-1"></i> إنشاء جلسة وإدراج ملف التقييم الجامع
+            </a>
+            {% endif %}
+            <a href="{% url 'decisions:meetings_list' %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-calendar-days me-1"></i> سجل الجلسات
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Phase 3 Exclusive Governance Section for Chairman & Invited Board Members -->
+{% if is_chairman_user and chairman_incoming_dossiers %}
+<div class="card border-primary border-2 shadow-sm mb-4">
+    <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-folder-open me-2"></i> المرحلة الثالثة: ملفات التقييم الجامعة الواردة من أمين عام المجلس (لإنشاء جلسة وإدراجها)</span>
+        <span class="badge bg-white text-primary">{{ chairman_incoming_dossiers|length }}</span>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for d in chairman_incoming_dossiers %}
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <span class="font-monospace fw-bold text-primary">{{ d.dossier_number }}</span>
+                <strong class="ms-2">{{ d.application.institution.name }}</strong>
+                <span class="badge bg-light text-dark border ms-1">{{ d.application.get_track_display }}</span>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{% url 'decisions:phase3_dossier_detail' d.application.pk %}" class="btn btn-sm btn-outline-primary fw-bold">اطلاع على الملف</a>
+                <a href="{% url 'decisions:phase3_meeting_create' %}?dossier_id={{ d.pk }}" class="btn btn-sm btn-primary fw-bold">إنشاء جلسة وإدراجه</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if phase3_meetings %}
+<div class="card border-success shadow-sm mb-4">
+    <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-gavel me-2"></i> {% if is_chairman_user %}جلسات مجلس الإدارة (الدعوة، النصاب، بدء الجلسة، التصويت، وإصدار القرار){% else %}الجلسات المدعوّ إليها (الاطلاع على الملف الجامع، الموافقة، والتصويت){% endif %}</span>
+        <span class="badge bg-white text-success">{{ phase3_meetings|length }}</span>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for pm in phase3_meetings %}
+        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <span class="font-monospace fw-bold text-primary">{{ pm.meeting_number }}</span>
+                <span class="text-muted small mx-2">{{ pm.meeting_date }}</span>
+                <span class="badge {% if pm.status == 'IN_SESSION' %}bg-success{% elif pm.status == 'COMPLETED' %}bg-dark{% else %}bg-warning text-dark{% endif %}">{{ pm.get_status_display }}</span>
+            </div>
+            <a href="{% url 'decisions:phase3_meeting_room' pm.pk %}" class="btn btn-sm btn-success fw-bold">
+                <i class="fa-solid fa-door-open me-1"></i> فتح غرفة الجلسة
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Active Session or Upcoming Meeting Alert -->
+{% if in_session_meeting %}
+<div class="card border-0 mb-4 shadow-sm text-white" style="background: linear-gradient(135deg, #0b6848 0%, #064e3b 100%);">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="p-3 bg-white bg-opacity-20 rounded-circle fs-2">
+                    <i class="fa-solid fa-gavel fa-bounce"></i>
+                </div>
+                <div>
+                    <span class="badge bg-warning text-dark px-3 py-1 fw-bold mb-1">جلسة رسمية منعقدة حالياً</span>
+                    <h4 class="fw-bold mb-1 text-white">
+                        الجلسة الرسمية لمجلس الإدارة رقم ({{ in_session_meeting.meeting_number }})
+                    </h4>
+                    <small class="text-white-50">
+                        <i class="fa-solid fa-clock me-1"></i> المنعقدة بتاريخ: {{ in_session_meeting.meeting_date }} | المقر: {{ in_session_meeting.location|default:"قاعة المداولات الكبرى بمجلس الاعتماد" }}
+                    </small>
+                </div>
+            </div>
+            <div>
+                <a href="{% url 'decisions:meeting_detail' in_session_meeting.pk %}" class="btn btn-warning btn-lg fw-bold px-4 shadow">
+                    <i class="fa-solid fa-door-open me-1"></i> دخول قاعة المداولات الآن
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% elif upcoming_meeting %}
+<div class="alert alert-info border-0 shadow-sm p-3 mb-4">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="fa-solid fa-calendar-check fs-4 text-info"></i>
+            <div>
+                <strong class="d-block text-dark">الجلسة القادمة لمجلس الإدارة: رقم ({{ upcoming_meeting.meeting_number }})</strong>
+                <small class="text-muted">مجدولة بتاريخ: {{ upcoming_meeting.meeting_date }} الساعة {{ upcoming_meeting.meeting_time }} | {{ upcoming_meeting.location }}</small>
+            </div>
+        </div>
+        <a href="{% url 'decisions:meeting_detail' upcoming_meeting.pk %}" class="btn btn-sm btn-outline-info">
+            استعراض جدول الأعمال والملفات المعروضة
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- Tie-breaking Emergency Alert for Chairman (المادة 6) -->
+{% if tie_ballots_count > 0 %}
+<div class="alert alert-danger border-0 shadow-sm p-4 mb-4" style="border-right: 6px solid #dc3545 !important;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="fs-1 text-danger">
+                <i class="fa-solid fa-scale-unbalanced-flip"></i>
+            </div>
+            <div>
+                <h5 class="fw-bold mb-1 text-danger">تصويت متعادل بانتظار ترجيح رئيس المجلس (المادة 6 من لائحة المجلس)!</h5>
+                <p class="mb-0 text-dark small">
+                    تعادلت أصوات أعضاء مجلس الإدارة حول البت في عدد (<strong>{{ tie_ballots_count }}</strong>) من طلبات الاعتماد. وبموجب القانون يرجح الجانب الذي صوّت معه رئيس المجلس للبت النهائي في القرار.
+                </p>
+            </div>
+        </div>
+        <div>
+            <a href="?tab=ballots" class="btn btn-danger fw-bold px-4 py-2 shadow-sm">
+                <i class="fa-solid fa-gavel me-1"></i> ممارسة صوت الترجيح والبت
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Board Executive KPI Counters -->
+<div class="row g-3 mb-4">
+    <!-- 1. جلسات الاقتراع المفتوحة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-warning shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">جلسات تصويت سرية نشطة</div>
+                    <div class="fs-2 fw-black text-warning">{{ open_ballots_count }}</div>
+                    <small class="text-secondary fw-bold">
+                        {% if tie_ballots_count > 0 %}
+                        <span class="text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> {{ tie_ballots_count }} تعادل أصوات</span>
+                        {% else %}
+                        <i class="fa-solid fa-check-to-slot me-1"></i> اقتراع سري مباشر
+                        {% endif %}
+                    </small>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-check-to-slot"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=ballots" class="small text-decoration-none fw-bold text-warning">
+                    غرفة التصويت السري <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. ملفات الاعتماد المعروضة للبت -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-primary shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">ملفات معروضة للبت</div>
+                    <div class="fs-2 fw-black text-primary">{{ pending_apps_count }}</div>
+                    <small class="text-primary fw-bold">
+                        <i class="fa-solid fa-folder-tree me-1"></i> مستوفية للتقارير النهائية
+                    </small>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-file-signature"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=docket" class="small text-decoration-none fw-bold text-primary">
+                    جدول الملفات المعروضة <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. قرارات الاعتماد الصادرة -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-success shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">قرارات الاعتماد الصادرة</div>
+                    <div class="fs-2 fw-black text-success">{{ total_decisions_count }}</div>
+                    <small class="text-success fw-bold">
+                        {{ full_accredited_count }} كامل | {{ conditional_accredited_count }} مشروط
+                    </small>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-award"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=decisions" class="small text-decoration-none fw-bold text-success">
+                    سجل القرارات والشهادات <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. طعون وتظلمات المجلس -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-danger shadow-sm h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-bold">تظلمات وطعون المجلس</div>
+                    <div class="fs-2 fw-black text-danger">{{ pending_grievances_count }}</div>
+                    <small class="text-danger fw-bold">
+                        <i class="fa-solid fa-scale-balanced me-1"></i> الفصل الإداري النهائي
+                    </small>
+                </div>
+                <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-circle fs-3">
+                    <i class="fa-solid fa-gavel"></i>
+                </div>
+            </div>
+            <div class="mt-2 pt-2 border-top">
+                <a href="?tab=appeals" class="small text-decoration-none fw-bold text-danger">
+                    جدول طعون المجلس <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Board Navigation Tabs -->
+<div class="card card-custom border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom p-0">
+        <ul class="nav nav-tabs card-header-tabs m-0 border-0" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'ballots' %}active border-bottom border-warning border-3 text-warning{% else %}text-muted{% endif %}" href="?tab=ballots">
+                    <i class="fa-solid fa-check-to-slot me-2"></i> 1. قاعة التصويت السري الإلكتروني
+                    {% if open_ballots_count > 0 %}
+                    <span class="badge bg-warning text-dark ms-2">{{ open_ballots_count }} نشط</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'docket' %}active border-bottom border-primary border-3 text-primary{% else %}text-muted{% endif %}" href="?tab=docket">
+                    <i class="fa-solid fa-folder-tree me-2"></i> 2. الملفات المعروضة للبت والمداولة
+                    <span class="badge bg-primary ms-2">{{ pending_apps_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'meetings' %}active border-bottom border-dark border-3 text-dark{% else %}text-muted{% endif %}" href="?tab=meetings">
+                    <i class="fa-solid fa-landmark me-2"></i> 3. جلسات المجلس والمحاضر الرسمية
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'decisions' %}active border-bottom border-success border-3 text-success{% else %}text-muted{% endif %}" href="?tab=decisions">
+                    <i class="fa-solid fa-stamp me-2"></i> 4. قرارات الاعتماد والشهادات الصادرة
+                    <span class="badge bg-success ms-2">{{ total_decisions_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'appeals' %}active border-bottom border-danger border-3 text-danger{% else %}text-muted{% endif %}" href="?tab=appeals">
+                    <i class="fa-solid fa-scale-balanced me-2"></i> 5. الطعون المعروضة على المجلس
+                    <span class="badge bg-danger ms-2">{{ pending_grievances_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-3 px-4 fw-bold {% if active_tab == 'resolutions' %}active border-bottom border-secondary border-3 text-secondary{% else %}text-muted{% endif %}" href="?tab=resolutions">
+                    <i class="fa-solid fa-clipboard-list me-2"></i> 6. التكليفات والقرارات التنظيمية
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card-body p-4">
+        <!-- TAB 1: قاعة التصويت السري -->
+        {% if active_tab == 'ballots' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-check-to-slot text-warning me-2"></i> قاعة الاقتراع والتصويت السري المشفر لمجلس الإدارة
+                </h5>
+                <p class="text-muted small mb-0">وفقاً للمادة 6 من لائحة المجلس: تصويت أعضاء المجلس سري ومشفر، ويُحسب القرار بالأغلبية المطلقة.</p>
+            </div>
+            <div>
+                <span class="badge bg-light text-muted border p-2">
+                    <i class="fa-solid fa-shield-halved text-success me-1"></i> اقتراع إلكتروني محمي بسيادة المجلس
+                </span>
+            </div>
+        </div>
+
+        <!-- Tie-break Section -->
+        {% if tie_ballots %}
+        <div class="card border-danger mb-4 shadow-sm">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> حالات تعادل أصوات تتطلب ترجيح رئيس المجلس (المادة 6)
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>رقم الاقتراع</th>
+                                <th>الملف المستهدف</th>
+                                <th>نتيجة التعادل</th>
+                                <th>نص القرار المقترح</th>
+                                <th class="text-center">إجراء الترجيح</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in tie_ballots %}
+                            <tr>
+                                <td class="font-monospace fw-bold text-danger">#{{ b.id }}</td>
+                                <td>
+                                    <div class="fw-bold">{{ b.application.institution.name }}</div>
+                                    {% if b.application.program %}<small class="text-muted">{{ b.application.program.name }}</small>{% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-danger">تعادل أصوات: {{ b.votes_approve_count }} مقابل {{ b.votes_reject_count }}</span>
+                                </td>
+                                <td><small class="text-muted">{{ b.proposed_decision_text|truncatechars:45 }}</small></td>
+                                <td class="text-center">
+                                    {% if is_chairman_user %}
+                                    <a href="{% url 'decisions:ballot_close_and_tally' b.pk %}" class="btn btn-sm btn-danger fw-bold">
+                                        <i class="fa-solid fa-gavel me-1"></i> ترجيح الكفة وإصدار القرار
+                                    </a>
+                                    {% else %}
+                                    <span class="badge bg-secondary">بانتظار ترجيح رئيس المجلس</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Open Ballots -->
+        {% if open_ballots %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الاقتراع</th>
+                        <th>موضوع الاقتراع والملف</th>
+                        <th>الجلسة المنعقدة</th>
+                        <th>حالة صوتك السري</th>
+                        <th>نمط التصويت</th>
+                        <th class="text-center">إجراء العضو / المجلس</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in open_ballots %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">#{{ item.ballot.id }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ item.ballot.title }}</div>
+                            {% if item.ballot.application %}
+                            <small class="text-muted d-block">
+                                <i class="fa-solid fa-university me-1"></i> {{ item.ballot.application.institution.name }}
+                                {% if item.ballot.application.program %} - {{ item.ballot.application.program.name }}{% endif %}
+                            </small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                الجلسة رقم {{ item.ballot.meeting.meeting_number }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if item.has_voted %}
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 p-2">
+                                <i class="fa-solid fa-check-circle me-1"></i> تم الإدلاء بصوتك السري
+                            </span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark p-2 animate__animated animate__pulse animate__infinite">
+                                <i class="fa-solid fa-fingerprint me-1"></i> بانتظار تصويتك السري
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary">{{ item.ballot.get_voting_mode_display|default:"اقتراع سري" }}</span>
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group">
+                                {% if not item.has_voted %}
+                                <a href="{% url 'decisions:ballot_cast_vote' item.ballot.pk %}" class="btn btn-sm btn-warning fw-bold">
+                                    <i class="fa-solid fa-fingerprint me-1"></i> التصويت السري الآن
+                                </a>
+                                {% else %}
+                                <button class="btn btn-sm btn-outline-success" disabled>
+                                    <i class="fa-solid fa-check me-1"></i> تم التصويت
+                                </button>
+                                {% endif %}
+                                {% if is_chairman_user or user.role == 'COUNCIL_SECRETARY' %}
+                                <a href="{% url 'decisions:ballot_close_and_tally' item.ballot.pk %}" class="btn btn-sm btn-outline-danger" title="إغلاق وفرز الأصوات">
+                                    <i class="fa-solid fa-lock me-1"></i> فرز وإغلاق
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-5 text-center my-3">
+            <i class="fa-solid fa-check-to-slot display-4 text-secondary mb-3"></i>
+            <h5 class="fw-bold text-dark">لا توجد جلسات تصويت مفتوحة في هذه اللحظة.</h5>
+            <p class="text-muted mb-0">يتم فتح جلسات الاقتراع السري عند انعقاد جلسات المجلس الرسمية وعرض الملفات للبت.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 2: الملفات المعروضة للبت -->
+        {% if active_tab == 'docket' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-folder-tree text-primary me-2"></i> جدول الملفات والطلبات المكتملة المعروضة على المجلس للبت
+                </h5>
+                <p class="text-muted small mb-0">استعراض ملف الدوسيه الشامل، وتقرير فريق الخبراء، والتقرير المقارن، وحق رد المؤسسة لاتخاذ القرار.</p>
+            </div>
+        </div>
+
+        {% if pending_applications %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الطلب</th>
+                        <th>المسار</th>
+                        <th>المؤسسة والبرنامج</th>
+                        <th>رئيس فريق التحكيم</th>
+                        <th>التحليل المقارن</th>
+                        <th class="text-center">إجراءات المداولة والبت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for app in pending_applications %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ app.application_number }}</td>
+                        <td>
+                            {% if app.is_institutional %}
+                            <span class="badge bg-success bg-opacity-10 text-success border">مؤسسي</span>
+                            {% else %}
+                            <span class="badge bg-primary bg-opacity-10 text-primary border">برامجي</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold">{{ app.institution.name }}</div>
+                            {% if app.program %}<small class="text-muted">{{ app.program.name }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if app.review_team and app.review_team.chairperson %}
+                            <small class="fw-bold"><i class="fa-solid fa-user-tie me-1 text-success"></i> د. {{ app.review_team.chairperson.get_full_name }}</small>
+                            {% else %}
+                            <span class="text-muted small">غير محدد</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{% url 'accreditation:secretariat_comparison_export' app.pk %}" class="btn btn-sm btn-outline-info">
+                                <i class="fa-solid fa-file-word me-1"></i> التقرير المقارن
+                            </a>
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group">
+                                <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" class="btn btn-sm btn-outline-dark fw-bold" title="التقرير النهائي للمراجعين الخارجيين (12 قسماً)">
+                                    <i class="fa-solid fa-file-shield me-1"></i> التقرير النهائي (12 قسماً)
+                                </a>
+                                {% with agenda_it=app.agenda_items.first %}
+                                {% if agenda_it %}
+                                <a href="{% url 'decisions:agenda_item_detail' agenda_it.pk %}" class="btn btn-sm btn-primary fw-bold" title="الملف الكامل للبند في الجلسة والمداولات">
+                                    <i class="fa-solid fa-folder-open me-1"></i> ملف الجلسة ({{ agenda_it.meeting.meeting_number }})
+                                </a>
+                                {% else %}
+                                <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" class="btn btn-sm btn-warning text-dark fw-bold" title="إدراج في جدول أعمال جلسة قادمة">
+                                    <i class="fa-solid fa-calendar-plus me-1"></i> إدراج بجلسة
+                                </a>
+                                {% endif %}
+                                {% endwith %}
+                                {% if is_chairman_user or user.role == 'COUNCIL_SECRETARY' %}
+                                <a href="{% url 'decisions:issue_decision' app.pk %}" class="btn btn-sm btn-success fw-bold" title="إصدار قرار الاعتماد الرسمي">
+                                    <i class="fa-solid fa-stamp me-1"></i> إصدار القرار
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد ملفات جديدة معروضة بانتظار البت حالياً.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 3: جلسات المجلس والمحاضر -->
+        {% if active_tab == 'meetings' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-landmark text-dark me-2"></i> سجل جلسات مجلس الإدارة والمحاضر الرسمية
+                </h5>
+                <p class="text-muted small mb-0">جدول الجلسات المجدولة والمنعقدة، وحضور الأعضاء، ومحاضر الجلسات المعتمدة.</p>
+            </div>
+            <div>
+                {% if is_chairman_user or user.role == 'COUNCIL_SECRETARY_GENERAL' %}
+                <a href="{% url 'decisions:meeting_create' %}" class="btn btn-sm btn-primary fw-bold">
+                    <i class="fa-solid fa-plus me-1"></i> جدولة جلسة جديدة
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if all_meetings %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الجلسة</th>
+                        <th>نوع الجلسة</th>
+                        <th>تاريخ ووقت الانعقاد</th>
+                        <th>المقر والقاعة</th>
+                        <th>الحالة</th>
+                        <th class="text-center">إدارة الجلسة والمحضر</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in all_meetings %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">جلسة رقم {{ m.meeting_number }}</td>
+                        <td><span class="badge bg-secondary">{{ m.get_meeting_type_display }}</span></td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ m.meeting_date|date:"Y-m-d" }}</div>
+                            <small class="text-muted">{{ m.meeting_time }}</small>
+                        </td>
+                        <td><small class="text-muted">{{ m.location|default:"المقر الرئيسي" }}</small></td>
+                        <td>
+                            {% if m.status == 'IN_SESSION' %}
+                            <span class="badge bg-success p-2"><i class="fa-solid fa-spinner fa-spin me-1"></i> منعقدة حالياً</span>
+                            {% elif m.status == 'CLOSED' %}
+                            <span class="badge bg-light text-dark border">مختتمة ومعتمدة</span>
+                            {% else %}
+                            <span class="badge bg-info text-white">{{ m.get_status_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group">
+                                <a href="{% url 'decisions:meeting_detail' m.pk %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="fa-solid fa-folder-open me-1"></i> جدول الأعمال
+                                </a>
+                                <a href="{% url 'decisions:meeting_minutes_manage' m.pk %}" class="btn btn-sm btn-outline-secondary" title="محضر الجلسة">
+                                    <i class="fa-solid fa-file-signature"></i>
+                                </a>
+                                <a href="{% url 'decisions:meeting_minutes_print' m.pk %}" class="btn btn-sm btn-outline-dark" target="_blank" title="طباعة المحضر الرسمي">
+                                    <i class="fa-solid fa-print"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 4: قرارات الاعتماد والشهادات الصادرة -->
+        {% if active_tab == 'decisions' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-stamp text-success me-2"></i> سجل قرارات الاعتماد والشهادات الرقمية الوطنية الصادرة
+                </h5>
+                <p class="text-muted small mb-0">توثيق قرارات الاعتماد (كامل / مشروط)، أرقام القرارات الرسمية، وصلاحية الشهادات ورموز QR.</p>
+            </div>
+        </div>
+
+        {% if recent_decisions %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم القرار</th>
+                        <th>المؤسسة / البرنامج</th>
+                        <th>نوع الاعتماد الصادر</th>
+                        <th>تاريخ القرار</th>
+                        <th>مدة الصلاحية</th>
+                        <th class="text-center">الشهادة والوثائق</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in recent_decisions %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ d.decree_number|default:"قرار معتمد" }}</td>
+                        <td>
+                            <div class="fw-bold">{{ d.application.institution.name }}</div>
+                            {% if d.application.program %}<small class="text-muted">{{ d.application.program.name }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if d.decision_type == 'FULL_ACCREDITATION' %}
+                            <span class="badge bg-success p-2"><i class="fa-solid fa-award me-1"></i> اعتماد كامل 5 سنوات</span>
+                            {% elif d.decision_type == 'CONDITIONAL_ACCREDITATION' %}
+                            <span class="badge bg-warning text-dark p-2"><i class="fa-solid fa-clock-rotate-left me-1"></i> اعتماد مشروط سنتين</span>
+                            {% else %}
+                            <span class="badge bg-danger p-2"><i class="fa-solid fa-ban me-1"></i> رفض الاعتماد</span>
+                            {% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ d.decision_date|date:"Y-m-d" }}</small></td>
+                        <td><span class="badge bg-light text-dark border">{{ d.validity_years }} سنوات</span></td>
+                        <td class="text-center">
+                            {% if d.certificate %}
+                            <div class="btn-group">
+                                <a href="{% url 'decisions:certificate_detail' d.certificate.pk %}" class="btn btn-sm btn-outline-success">
+                                    <i class="fa-solid fa-qrcode me-1"></i> السجل الوطني
+                                </a>
+                                <a href="{% url 'decisions:certificate_pdf_export' d.certificate.pk %}" class="btn btn-sm btn-success" target="_blank">
+                                    <i class="fa-solid fa-file-pdf me-1"></i> طباعة الشهادة
+                                </a>
+                            </div>
+                            {% else %}
+                            <span class="text-muted small">لم تُصدر شهادة</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <p class="text-muted mb-0">لا توجد قرارات اعتماد صادرة مسجلة حديثاً.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 5: الطعون والتظلمات المعروضة على المجلس -->
+        {% if active_tab == 'appeals' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-scale-balanced text-danger me-2"></i> الطعون والتظلمات المنظورة أمام مجلس الإدارة للفصل النهائي
+                </h5>
+                <p class="text-muted small mb-0">تظلمات الجامعات المحالة من لجنة التظلمات المستقلة للبت النهائي غير القابل للطعن الإداري.</p>
+            </div>
+            <a href="{% url 'accreditation:grievances_list' %}" class="btn btn-sm btn-outline-secondary">
+                سجل كافة التظلمات
+            </a>
+        </div>
+
+        {% if pending_board_grievances %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم التظلم</th>
+                        <th>المؤسسة والبرنامج الطاعن</th>
+                        <th>تاريخ التقديم</th>
+                        <th>تقرير لجنة التظلمات</th>
+                        <th>الحالة</th>
+                        <th class="text-center">النظر والبت</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in pending_board_grievances %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-danger">#{{ g.id }}</td>
+                        <td>
+                            <div class="fw-bold">{{ g.application.institution.name }}</div>
+                            {% if g.application.program %}<small class="text-muted">{{ g.application.program.name }}</small>{% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ g.submission_date|date:"Y-m-d" }}</small></td>
+                        <td>
+                            {% if g.committee_chair_report %}
+                            <a href="{{ g.committee_chair_report.url }}" class="badge bg-info text-white text-decoration-none" target="_blank">
+                                <i class="fa-solid fa-file-lines me-1"></i> تقرير لجنة التظلمات
+                            </a>
+                            {% else %}
+                            <span class="text-muted small">قيد إعداد تقرير اللجنة</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge bg-warning text-dark">{{ g.get_status_display }}</span></td>
+                        <td class="text-center">
+                            <a href="{% url 'accreditation:grievances_list' %}" class="btn btn-sm btn-danger fw-bold">
+                                <i class="fa-solid fa-gavel me-1"></i> فصل المجلس في التظلم
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-light border p-4 text-center my-3">
+            <i class="fa-solid fa-scale-balanced fs-2 text-muted mb-2"></i>
+            <p class="text-muted mb-0">لا توجد طعون أو تظلمات معلقة أمام مجلس الإدارة حالياً.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <!-- TAB 6: القرارات والتكليفات الصادرة -->
+        {% if active_tab == 'resolutions' %}
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-clipboard-list text-secondary me-2"></i> القرارات والتكليفات الإدارية والتنظيمية الصادرة عن المجلس
+                </h5>
+                <p class="text-muted small mb-0">متابعة تنفيذ قرارات وتكليفات جلسات المجلس مع الإدارات والأمانة العامة.</p>
+            </div>
+        </div>
+
+        {% if resolutions %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle border">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم التكليف</th>
+                        <th>موضوع القرار / التكليف</th>
+                        <th>الجلسة المصدرة</th>
+                        <th>الجهة المسؤولة عن التنفيذ</th>
+                        <th>حالة التنفيذ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in resolutions %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ r.resolution_number }}</td>
+                        <td>
+                            <div class="fw-bold">{{ r.title }}</div>
+                            <small class="text-muted">{{ r.decision_text|truncatechars:50 }}</small>
+                        </td>
+                        <td>الجلسة {{ r.meeting.meeting_number }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ r.responsible_entity|default:"الأمانة العامة" }}</span></td>
+                        <td>
+                            {% if r.implementation_status == 'COMPLETED' %}
+                            <span class="badge bg-success">تم التنفيذ بنجاح</span>
+                            {% elif r.implementation_status == 'IN_PROGRESS' %}
+                            <span class="badge bg-warning text-dark">قيد التنفيذ والمتابعة</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ r.get_implementation_status_display|default:"صادر" }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+
+<!-- Bottom Quick Tools for Board Members -->
+<div class="card border-0 bg-light p-4 shadow-sm">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="p-3 bg-white rounded shadow-sm text-primary fs-3">
+                <i class="fa-solid fa-landmark-flag"></i>
+            </div>
+            <div>
+                <h6 class="fw-bold text-dark mb-1">غرفة المعاملات السيادية والمذكرات الرسمية</h6>
+                <p class="text-muted small mb-0">المذكرات الوزارية، الترشيحات، والمراسلات بين ديوان الوزارة ومجلس الاعتماد الأكاديمي.</p>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'decisions:sovereign_transactions_list' %}" class="btn btn-outline-primary fw-bold">
+                <i class="fa-solid fa-envelopes-bulk me-1"></i> المعاملات السيادية
+            </a>
+            <a href="{% url 'accounts:institutional_documents_hub' %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-folder-tree me-1"></i> مستودع اللوائح والسياسات
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

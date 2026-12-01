@@ -1,9 +1,23 @@
 from django.urls import path
-from . import views, pdf_services, minister_views
+from . import views, pdf_services, minister_views, phase3_views
 
 app_name = 'decisions'
 
 urlpatterns = [
+    # Phase 3 Strict Council Governance & Decision Cycle Endpoints
+    path('phase3/send-final-to-secgen/<int:app_pk>/', phase3_views.dg_eval_send_final_to_secgen, name='phase3_dg_eval_send_secgen'),
+    path('phase3/send-acc-to-secgen/<int:app_pk>/', phase3_views.dg_acc_send_reports_to_secgen, name='phase3_dg_acc_send_secgen'),
+    path('phase3/dossier/<int:app_pk>/', phase3_views.phase3_dossier_detail, name='phase3_dossier_detail'),
+    path('phase3/compile-dossier/<int:app_pk>/', phase3_views.secgen_compile_and_send_dossier, name='phase3_secgen_compile_dossier'),
+    path('phase3/meetings/create/', phase3_views.chairman_create_meeting_with_dossier, name='phase3_meeting_create'),
+    path('phase3/meetings/<int:meeting_pk>/', phase3_views.phase3_meeting_room, name='phase3_meeting_room'),
+    path('phase3/meetings/<int:meeting_pk>/invite/', phase3_views.chairman_invite_board_members, name='phase3_invite_members'),
+    path('phase3/meetings/<int:meeting_pk>/accept/', phase3_views.board_member_accept_invitation, name='phase3_accept_invite'),
+    path('phase3/meetings/<int:meeting_pk>/start/', phase3_views.chairman_start_session, name='phase3_start_session'),
+    path('phase3/meetings/<int:meeting_pk>/end/', phase3_views.chairman_end_session, name='phase3_end_session'),
+    path('phase3/ballots/<int:ballot_pk>/vote/', phase3_views.board_member_cast_vote, name='phase3_cast_vote'),
+    path('phase3/issue-decision/<int:app_pk>/', phase3_views.chairman_issue_final_decision, name='phase3_issue_decision'),
+
     path('workspace/', views.council_governance_dashboard, name='council_workspace'),
     path('meetings/', views.council_meetings_list, name='meetings_list'),
     path('meetings/create/', views.council_meeting_create, name='meeting_create'),

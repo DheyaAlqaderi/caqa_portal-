@@ -16,6 +16,42 @@
     </div>
 </div>
 
+<!-- Phase 2 Exclusive Action Card for DG Evaluation ONLY: Create Visit Plan & Dispatch Visit Plan + SSR/Evidences to Team -->
+{% if request.user.role == 'DG_EVALUATION' %}
+<div class="card border-success border-2 shadow-sm mb-4">
+    <div class="card-header bg-success text-white fw-bold">
+        <i class="fa-solid fa-paper-plane me-2"></i>
+        إجراء مدير عام التقييم والمراجعة الخارجية: اعتماد خطة الزيارة وإرسالها مع التقييم الذاتي والشواهد لفريق التقييم الخارجي
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{% url 'accreditation:dg_dispatch_visit_plan' app.pk %}">
+            {% csrf_token %}
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">تاريخ بدء الزيارة:</label>
+                    <input type="date" name="start_date" class="form-control" value="{{ visit.start_date|date:'Y-m-d' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold small">تاريخ انتهاء الزيارة:</label>
+                    <input type="date" name="end_date" class="form-control" value="{{ visit.end_date|date:'Y-m-d' }}" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold small">موقع الزيارة الميدانية:</label>
+                    <input type="text" name="visit_location" class="form-control" value="{{ visit.visit_location }}" required>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-bold small">تفاصيل وخطة الزيارة الميدانية:</label>
+                    <textarea name="agenda_details" class="form-control" rows="3">{{ visit.agenda_details }}</textarea>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                <i class="fa-solid fa-paper-plane me-1"></i> اعتماد خطة الزيارة وإرسالها مع التقييم الذاتي والشواهد لرئيس وأعضاء الفريق
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <!-- Visit Master Schedule & Status Card -->
 <div class="card card-custom p-4 mb-4">
     <form method="POST">

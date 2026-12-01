@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}تقرير المراجعة المكتبية الأولي (المخرج 2) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة لبوابة المحكمين
+            </a>
+            <span class="badge bg-primary text-white font-monospace">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+            {% if is_chair %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> رئيس فريق التحكيم</span>
+            {% else %}
+            <span class="badge bg-info text-white"><i class="fa-solid fa-user-check me-1"></i> عضو فريق التحكيم</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-file-lines text-primary me-2"></i> تقرير المراجعة المكتبية الأولي (Preliminary Desk Review Report)
+        </h3>
+        <p class="text-muted mb-0">
+            <strong>المخرج رقم (2) في دورة التقييم الخارجي:</strong> يتم إعداده بعد فحص الدراسة الذاتية والشواهد لتحديد مدى كفاية الأدلة، والنواقص، والمسائل الحرجة المطلوب التحقق منها أثناء النزول الميداني.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="card bg-light border-0 p-3 shadow-sm text-center">
+            <span class="text-muted small fw-bold">حالة التقرير المكتبي</span>
+            <div class="fs-5 fw-bold mt-1">
+                {% if desk_report.status == 'SUBMITTED' %}
+                <span class="badge bg-success"><i class="fa-solid fa-check-circle me-1"></i> مرفوع للأمانة العامة</span>
+                {% elif desk_report.status == 'APPROVED' %}
+                <span class="badge bg-primary"><i class="fa-solid fa-stamp me-1"></i> معتمد للنزول الميداني</span>
+                {% else %}
+                <span class="badge bg-warning text-dark"><i class="fa-solid fa-pen me-1"></i> مسودة قيد الإعداد</span>
+                {% endif %}
+            </div>
+            {% if desk_report.submitted_at %}
+            <small class="text-muted font-monospace mt-1">تاريخ الرفع: {{ desk_report.submitted_at|date:"Y-m-d H:i" }}</small>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Main Report Form -->
+    <div class="col-lg-8">
+        <div class="card card-custom border-0 shadow-sm p-4">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <!-- القسم 1: البيانات الأساسية ونطاق المراجعة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-circle-info text-primary me-1"></i> 1. البيانات الأساسية ونطاق المراجعة
+                    </label>
+                    <textarea name="scope_and_basic_data" class="form-control" rows="3" required>{{ desk_report.scope_and_basic_data }}</textarea>
+                    <div class="form-text">بيانات المؤسسة، الكلية أو البرنامج الأكاديمي، المعايير المطبقة، ونطاق المراجعة التخصصية.</div>
+                </div>
+
+                <!-- القسم 2: الوثائق المستلمة وتحليل كفايتها -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-folder-open text-success me-1"></i> 2. قائمة الوثائق المستلمة ومدى كفايتها لكل معيار
+                    </label>
+                    <textarea name="received_documents_analysis" class="form-control" rows="4" required>{{ desk_report.received_documents_analysis }}</textarea>
+                    <div class="form-text">تقييم مدى اكتمال وثائق الدراسة الذاتية وبنك الشواهد المرفوع من الجامعة ومطابقتها للمتطلبات.</div>
+                </div>
+
+                <!-- القسم 3: نتائج الفحص المكتبي المبدئي -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-clipboard-check text-info me-1"></i> 3. نتائج الفحص المكتبي المبدئي للمعايير والمؤشرات
+                    </label>
+                    <textarea name="desk_findings" class="form-control" rows="5" required>{{ desk_report.desk_findings }}</textarea>
+                    <div class="form-text">خلاصة استيفاء المؤشرات استناداً إلى الشواهد المكتوبة والبيانات الرقمية المرفوعة.</div>
+                </div>
+
+                <!-- القسم 4: النواقص والوثائق غير المتوفرة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-danger">
+                        <i class="fa-solid fa-triangle-exclamation me-1"></i> 4. النواقص والوثائق والمعلومات غير المتوفرة
+                    </label>
+                    <textarea name="identified_deficiencies" class="form-control border-danger border-opacity-50" rows="3">{{ desk_report.identified_deficiencies }}</textarea>
+                    <div class="form-text">حصر الوثائق أو الأدلة الناقصة التي لم تقدمها الجامعة ويلزم استيفاؤها.</div>
+                </div>
+
+                <!-- القسم 5: الاستفسارات والأسئلة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-circle-question text-warning me-1"></i> 5. الاستفسارات والأسئلة الفنية التي تحتاج إلى إجابات
+                    </label>
+                    <textarea name="clarification_inquiries" class="form-control" rows="3">{{ desk_report.clarification_inquiries }}</textarea>
+                    <div class="form-text">أسئلة الفريق الموجهة للمؤسسة لتوضيح غموض أو تضارب في الدراسة الذاتية.</div>
+                </div>
+
+                <!-- القسم 6: الموضوعات الحرجة للتحقق الميداني -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-magnifying-glass-location text-primary me-1"></i> 6. الموضوعات الحرجة التي تحتاج إلى تحقق ميداني
+                    </label>
+                    <textarea name="critical_issues_for_visit" class="form-control" rows="3">{{ desk_report.critical_issues_for_visit }}</textarea>
+                    <div class="form-text">نقاط الاشتباه أو المعامل أو السياسات التي تتطلب معاينة واقعية ومطابقة على أرض الواقع.</div>
+                </div>
+
+                <!-- القسم 7: توصيات الزيارة الميدانية -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-calendar-check text-success me-1"></i> 7. توصيات الزيارة الميدانية (المقابلات والمرافق المطلوب معاينتها)
+                    </label>
+                    <textarea name="visit_recommendations" class="form-control" rows="3">{{ desk_report.visit_recommendations }}</textarea>
+                    <div class="form-text">قائمة الفئات المستهدفة بالمقابلات (طلبة، تدريس، خريجون، أرباب عمل) والمعامل والمستشفيات الميدانية.</div>
+                </div>
+
+                <!-- مرفق التقرير المكتبي الكامل (إن وجد) -->
+                <div class="mb-4 p-3 bg-light rounded border">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-paperclip text-secondary me-1"></i> ملف التقرير المكتبي الكامل (PDF / Word)
+                    </label>
+                    {% if desk_report.report_file %}
+                    <div class="mb-2 d-flex align-items-center gap-2">
+                        <a href="{{ desk_report.report_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-solid fa-download me-1"></i> تحميل الملف الحالي: {{ desk_report.report_file.name }}
+                        </a>
+                    </div>
+                    {% endif %}
+                    <input type="file" name="report_file" class="form-control">
+                </div>
+
+                <!-- Actions -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                    <div>
+                        <button type="submit" name="action" value="save_draft" class="btn btn-outline-primary fw-bold px-4">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> حفظ المسودة
+                        </button>
+                    </div>
+                    <div>
+                        {% if is_chair %}
+                        <button type="submit" name="action" value="submit_to_secretariat" class="btn btn-success fw-bold px-4 shadow-sm" onclick="return confirm('هل أنت متأكد من اعتماد ورفع تقرير المراجعة المكتبية الأولي رسمياً للأمانة العامة والإدارة الفنية؟');">
+                            <i class="fa-solid fa-paper-plane me-1"></i> اعتماد ورفع التقرير للأمانة العامة
+                        </button>
+                        {% else %}
+                        <span class="badge bg-light text-muted border p-2">
+                            <i class="fa-solid fa-lock me-1"></i> الرفع الرسمي للأمانة العامة محصور برئيس الفريق
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Side Guidance Panel -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-0 shadow-sm p-3 mb-4">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-book-bookmark text-primary me-2"></i> دليل وضوابط التقرير المكتبي
+            </h6>
+            <p class="text-muted small mb-2">
+                يمثل هذا التقرير الوثيقة الفنية التجميعية الأولى التي ينشئها فريق التحكيم. يرسله رئيس الفريق إلى <strong>الإدارة العامة للاعتماد والترخيص / الإدارة العامة للتقييم</strong> للتنسيق مع الجامعة واستكمال النواقص قبل تحديد موعد النزول الميداني.
+            </p>
+            <hr class="my-2">
+            <div class="small">
+                <strong>المخرجات المرتبطة:</strong>
+                <ul class="text-muted ps-3 mb-0 mt-1">
+                    <li>المخرج (1): نموذج التقييم الفردي للمؤشرات.</li>
+                    <li>المخرج (3): طلبات الأدلة والاستفسارات الإضافية.</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Team Members Card -->
+        <div class="card card-custom border-0 shadow-sm p-3">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-users text-success me-2"></i> فريق التحكيم المعتمد
+            </h6>
+            {% if review_team %}
+            <div class="small mb-2">
+                <strong>رئيس الفريق:</strong>
+                <div class="text-primary fw-bold"><i class="fa-solid fa-crown text-warning me-1"></i> {{ review_team.chairperson.get_full_name|default:review_team.chairperson.username }}</div>
+            </div>
+            <div class="small">
+                <strong>أعضاء الفريق:</strong>
+                <ul class="list-unstyled mt-1 mb-0">
+                    {% for m in review_team.members.all %}
+                    <li class="py-1 border-bottom">
+                        <i class="fa-solid fa-user-check text-muted me-1"></i> {{ m.user.get_full_name|default:m.user.username }}
+                        <span class="badge bg-light text-secondary border float-end">{{ m.get_role_in_team_display }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

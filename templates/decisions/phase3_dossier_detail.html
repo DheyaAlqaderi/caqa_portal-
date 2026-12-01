@@ -1,0 +1,228 @@
+{% extends 'base.html' %}
+
+{% block title %}ملف التقييم الجامع | {{ dossier.dossier_number }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Header -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-1 mb-1 fw-bold">
+                <i class="fa-solid fa-folder-open me-1"></i> المرحلة الثالثة: ملف التقييم الجامع المرفوع لمجلس الاعتماد
+            </span>
+            <h4 class="fw-bold text-dark mb-1">
+                {{ dossier.title }}
+            </h4>
+            <div class="small text-muted">
+                رقم الملف الجامع: <span class="font-monospace fw-bold text-primary">{{ dossier.dossier_number }}</span>
+                • حالة الملف: <span class="badge bg-dark">{{ dossier.get_status_display }}</span>
+            </div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if dossier.docketed_meeting %}
+            <a href="{% url 'decisions:phase3_meeting_room' dossier.docketed_meeting.pk %}" class="btn btn-primary fw-bold shadow-sm">
+                <i class="fa-solid fa-gavel me-1"></i> الانتقال لغرفة الجلسة ({{ dossier.docketed_meeting.meeting_number }})
+            </a>
+            {% endif %}
+            <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة التحكم
+            </a>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- STRICT ROLE-BASED ACTION CARDS (ONLY VISIBLE TO AUTHORIZED STAKEHOLDER)  -->
+    <!-- ========================================================================= -->
+
+    <!-- 1. DG Evaluation ONLY: Send Final External Report -> Secretary General -->
+    {% if can_dg_eval_send %}
+    <div class="card border-primary border-2 shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-paper-plane me-2"></i> إجراء مدير عام التقييم والمراجعة الخارجية: إرسال التقرير النهائي للتقييم الخارجي إلى أمين عام المجلس
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{% url 'decisions:phase3_dg_eval_send_secgen' app.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">ملاحظات مدير عام التقييم والمراجعة الخارجية (اختياري):</label>
+                    <textarea name="dg_eval_notes" class="form-control" rows="2" placeholder="تم استلام ومراجعة التقرير النهائي للتقييم الخارجي، ويُرفع للأمين العام..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
+                    <i class="fa-solid fa-share-from-square me-1"></i> إرسال التقرير النهائي للتقييم الخارجي إلى أمين عام المجلس
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 2. DG Accreditation ONLY: Send Application Report + SSR & Evidences -> Secretary General (2 Notifications) -->
+    {% if can_dg_acc_send %}
+    <div class="card border-success border-2 shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-paper-plane me-2"></i> إجراء مدير عام الاعتماد والتراخيص: إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى أمين عام المجلس
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{% url 'decisions:phase3_dg_acc_send_secgen' app.pk %}">
+                {% csrf_token %}
+                <div class="alert alert-light border small mb-3">
+                    سيُرسل إشعاران منفصلان إلى <strong>أمين عام المجلس</strong>: (1) تقرير طلب الاعتماد بالتوقيعات والتكلفة، و(2) التقييم الذاتي والأدلة والشواهد (أحدث نسخة معدّلة أو أصلية).
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">ملاحظات مدير عام الاعتماد والتراخيص (اختياري):</label>
+                    <textarea name="dg_acc_notes" class="form-control" rows="2" placeholder="تقرير الطلب بالتوقيعات والتكلفة وملف التقييم الذاتي والشواهد مكتملة..."></textarea>
+                </div>
+                <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                    <i class="fa-solid fa-share-from-square me-1"></i> إرسال تقرير الطلب والتقييم الذاتي والشواهد إلى أمين عام المجلس
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 3. Secretary General ONLY: Compile Comprehensive Dossier & Send to Council Chairman -->
+    {% if can_secgen_compile %}
+    <div class="card border-warning border-2 shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-layer-group me-2"></i> إجراء أمين عام المجلس: تجميع ملف التقييم الجامع وإرساله إلى رئيس مجلس الاعتماد
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{% url 'decisions:phase3_secgen_compile_dossier' app.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">مذكرة وخلاصة أمين عام المجلس المرفوعة لرئيس مجلس الاعتماد:</label>
+                    <textarea name="secgen_executive_memo" class="form-control" rows="3" required placeholder="ملخص تنفيذي يجمع نتائج التقييم الخارجي النهائي وتقرير الطلب والتقييم الذاتي والإخلاء المالي للعرض على المجلس..."></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">ملخص إشعار وسند الإخلاء المالي:</label>
+                    <input type="text" name="financial_clearance_summary" class="form-control" value="{% if latest_invoice %}المطالبة ({{ latest_invoice.invoice_number }}) بمبلغ {{ latest_invoice.total_amount|floatformat:2 }} — {{ latest_invoice.get_status_display }} (سند: {{ latest_invoice.payment_reference|default:'موثق' }}){% else %}تم استيفاء الإخلاء المالي{% endif %}">
+                </div>
+                <button type="submit" class="btn btn-warning text-dark fw-bold px-4 shadow-sm">
+                    <i class="fa-solid fa-paper-plane me-1"></i> اعتماد تجميع الملف الجامع وإرساله إلى رئيس مجلس الاعتماد
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 4. Council Chairman ONLY: Create Meeting & Embed this Comprehensive Dossier -->
+    {% if can_chairman_create_meeting %}
+    <div class="card border-dark border-2 shadow-sm mb-4 bg-light">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1"><i class="fa-solid fa-gavel text-primary me-2"></i> إجراء رئيس مجلس الاعتماد: إنشاء جلسة وإدراج هذا الملف الجامع</h5>
+                <div class="small text-muted">يمكنك إنشاء جلسة جديدة وتحديد نصابها وإدراج هذا الملف الجامع (وأي تظلمات أو تقارير أخرى) ثم دعوة أعضاء المجلس.</div>
+            </div>
+            <a href="{% url 'decisions:phase3_meeting_create' %}?dossier_id={{ dossier.pk }}" class="btn btn-primary fw-bold px-4 py-2 shadow-sm">
+                <i class="fa-solid fa-calendar-plus me-1"></i> إنشاء جلسة وإدراج الملف الجامع فيها
+            </a>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- THE 4 BUNDLED REPORTS INSIDE THE COMPREHENSIVE EVALUATION DOSSIER         -->
+    <!-- ========================================================================= -->
+    <div class="row g-4 mb-4">
+        <!-- Component 1: Application Report (Signatures + Cost) -->
+        <div class="col-md-6">
+            <div class="card card-custom h-100 border {% if dossier.dg_acc_sent %}border-success{% else %}border-warning{% endif %} shadow-sm">
+                <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-file-invoice text-primary me-1"></i> 1. تقرير طلب الاعتماد (بالتوقيعات والتكلفة)</span>
+                    {% if dossier.dg_acc_sent %}<span class="badge bg-success">وارد من مدير عام الاعتماد</span>{% else %}<span class="badge bg-warning text-dark">بانتظار الإرسال</span>{% endif %}
+                </div>
+                <div class="card-body small">
+                    <div><strong>المؤسسة:</strong> {{ app.institution.name }}</div>
+                    {% if app.effective_college %}<div><strong>الكلية:</strong> {{ app.effective_college.name }}</div>{% endif %}
+                    {% if app.program %}<div><strong>البرنامج:</strong> {{ app.program.name }}</div>{% endif %}
+                    <div><strong>المسار:</strong> {{ app.get_track_display }}</div>
+                    <div><strong>التوقيعات:</strong> رئيس الجامعة ({% if app.president_endorsed %}موقّع{% else %}غير موقع{% endif %}){% if app.requires_dean_approval %} | عميد الكلية ({% if app.dean_endorsed %}موقّع{% else %}غير موقع{% endif %}){% endif %}</div>
+                    <div><strong>التكلفة المعتمدة:</strong> <span class="fw-bold text-success">{{ app.cost_amount|default:"0"|floatformat:2 }} {{ app.cost_currency }}</span></div>
+                    <div class="mt-3">
+                        <a href="{% url 'accreditation:application_report' app.pk %}" class="btn btn-sm btn-outline-primary fw-bold">
+                            <i class="fa-solid fa-eye me-1"></i> فتح تقرير الطلب الكامل
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Component 2: Self-Study Report & Evidences (Modified or Original) -->
+        <div class="col-md-6">
+            <div class="card card-custom h-100 border {% if dossier.dg_acc_sent %}border-success{% else %}border-warning{% endif %} shadow-sm">
+                <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-book-open text-info me-1"></i> 2. التقييم الذاتي والأدلة والشواهد</span>
+                    {% if dossier.dg_acc_sent %}<span class="badge bg-success">وارد من مدير عام الاعتماد</span>{% else %}<span class="badge bg-warning text-dark">بانتظار الإرسال</span>{% endif %}
+                </div>
+                <div class="card-body small">
+                    <div><strong>عدد الأدلة والشواهد المرفوعة:</strong> <span class="badge bg-info text-dark">{{ evidences_count }} شاهد</span></div>
+                    {% if ssr %}
+                    <div class="mt-2"><strong>ملخص التقييم الذاتي (آخر نسخة):</strong> {{ ssr.executive_summary|truncatechars:180 }}</div>
+                    <div class="text-muted mt-1">آخر تحديث: {{ ssr.updated_at|date:"Y-m-d H:i" }}</div>
+                    {% endif %}
+                    <div class="mt-3">
+                        <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-sm btn-outline-info text-dark fw-bold">
+                            <i class="fa-solid fa-eye me-1"></i> فتح التقييم الذاتي والشواهد
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Component 3: Final External Evaluation Report -->
+        <div class="col-md-6">
+            <div class="card card-custom h-100 border {% if dossier.dg_eval_sent %}border-success{% else %}border-warning{% endif %} shadow-sm">
+                <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-file-contract text-success me-1"></i> 3. التقرير النهائي للتقييم الخارجي</span>
+                    {% if dossier.dg_eval_sent %}<span class="badge bg-success">وارد من مدير عام التقييم</span>{% else %}<span class="badge bg-warning text-dark">بانتظار الإرسال</span>{% endif %}
+                </div>
+                <div class="card-body small">
+                    {% if final_report %}
+                    <div><strong>التوصية الفنية لفريق المحكمين:</strong> <span class="badge bg-primary">{{ final_report.get_final_recommendation_display }}</span></div>
+                    <div class="mt-2"><strong>الملخص التنفيذي:</strong> {{ final_report.executive_summary|truncatechars:180 }}</div>
+                    <div class="mt-1"><strong>الرأي الفني:</strong> {{ final_report.technical_opinion|truncatechars:140 }}</div>
+                    <div class="mt-3">
+                        <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" class="btn btn-sm btn-outline-success fw-bold">
+                            <i class="fa-solid fa-eye me-1"></i> فتح التقرير النهائي الكامل
+                        </a>
+                    </div>
+                    {% else %}
+                    <div class="text-muted">لم يُسلّم التقرير النهائي للتقييم الخارجي بعد.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Component 4: Financial Clearance Notice -->
+        <div class="col-md-6">
+            <div class="card card-custom h-100 border {% if dossier.is_financially_cleared %}border-success{% else %}border-secondary{% endif %} shadow-sm">
+                <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-file-invoice-dollar text-warning me-1"></i> 4. إشعار وسند الإخلاء المالي</span>
+                    {% if dossier.is_financially_cleared %}<span class="badge bg-success">مخلى مالياً (مسدد)</span>{% else %}<span class="badge bg-secondary">قيد المتابعة</span>{% endif %}
+                </div>
+                <div class="card-body small">
+                    {% if latest_invoice %}
+                    <div><strong>رقم المطالبة المالية:</strong> <span class="font-monospace fw-bold">{{ latest_invoice.invoice_number }}</span></div>
+                    <div><strong>المبلغ المسدد:</strong> <span class="fw-bold text-success">{{ latest_invoice.total_amount|floatformat:2 }}</span></div>
+                    <div><strong>رقم إشعار التوريد:</strong> {{ latest_invoice.payment_reference|default:"--" }}</div>
+                    <div><strong>حالة السداد:</strong> {{ latest_invoice.get_status_display }}</div>
+                    {% endif %}
+                    {% if dossier.financial_clearance_summary %}
+                    <div class="mt-2 p-2 bg-light rounded border"><strong>ملخص الإخلاء المالي المعتمد:</strong> {{ dossier.financial_clearance_summary }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Secretary General Memo -->
+    {% if dossier.secgen_executive_memo %}
+    <div class="card card-custom border-0 shadow-sm p-4">
+        <h6 class="fw-bold text-dark mb-2">
+            <i class="fa-solid fa-pen-nib text-warning me-2"></i>
+            مذكرة وخلاصة أمين عام المجلس ({{ dossier.compiled_by.get_full_name|default:"أمين عام المجلس" }} — {{ dossier.compiled_at|date:"Y-m-d H:i" }}):
+        </h6>
+        <div class="text-dark" style="white-space: pre-line;">{{ dossier.secgen_executive_memo }}</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -113,6 +113,7 @@ def submit_grievance_petition(
         institution=institution,
         decision=decision,
         submitted_by=submitter,
+        prepared_by=submitter,
         submission_date=timezone.now(),
         is_within_statutory_deadline=deadline_data['within_deadline'],
         days_elapsed_at_submission=deadline_data['days_elapsed'],
@@ -142,6 +143,187 @@ def submit_grievance_petition(
     _notify_grievance_stakeholders(grievance, event='SUBMITTED')
 
     return grievance
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 3b. PETITION DRAFTS  (Quality Dean prepares → University President submits)
+# ──────────────────────────────────────────────────────────────────────────────
+
+DRAFT_AUTHOR_ROLES = (User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT)
+
+
+def _assert_institution_owns_decision(user, decision):
+    institution = getattr(user, 'institution', None)
+    if not institution:
+        raise ValueError("حسابكم غير مرتبط بأي مؤسسة تعليمية في النظام.")
+    if decision.application.institution_id != institution.pk:
+        raise PermissionError("لا يمكن إعداد تظلم على قرار لا يخص مؤسستكم التعليمية.")
+    return institution
+
+
+def _display_name(user):
+    if not user:
+        return 'غير محدد'
+    return user.get_full_name() or user.username
+
+
+@transaction.atomic
+def save_grievance_draft(
+    *,
+    author,
+    decision,
+    ground_category: str,
+    petition_summary: str,
+    petition_document=None,
+    fee_receipt_document=None,
+    supporting_evidence_zip=None,
+    draft=None,
+) -> 'apps.grievances.models.GrievanceAppeal':
+    """
+    Creates or updates a petition DRAFT. Allowed for the institution's Quality
+    Dean (INSTITUTION_OFFICER) and the University President. A draft has no
+    legal effect: it is visible only to the institution and carries a
+    temporary reference until the President submits it officially.
+    """
+    import uuid
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import send_notification, record_audit_log
+
+    if author.role not in DRAFT_AUTHOR_ROLES:
+        raise PermissionError("إعداد مسودات التظلم مقتصر على عميد مركز الجودة ورئيس الجامعة بالمؤسسة.")
+
+    institution = _assert_institution_owns_decision(author, decision)
+    is_new = draft is None
+
+    if is_new:
+        if GrievanceAppeal.objects.filter(
+            decision=decision, status=GrievanceAppeal.AppealStatus.DRAFT
+        ).exists():
+            raise ValueError("توجد مسودة تظلم قائمة على هذا القرار. يرجى تعديلها بدلاً من إنشاء مسودة جديدة.")
+        draft = GrievanceAppeal(
+            grievance_number=f"DRAFT-{uuid.uuid4().hex[:10].upper()}",
+            institution=institution,
+            decision=decision,
+            submitted_by=author,
+            prepared_by=author,
+            status=GrievanceAppeal.AppealStatus.DRAFT,
+        )
+    else:
+        if draft.status != GrievanceAppeal.AppealStatus.DRAFT:
+            raise ValueError("لا يمكن تعديل العريضة بعد تقديمها رسمياً.")
+        if draft.institution_id != institution.pk:
+            raise PermissionError("هذه المسودة لا تخص مؤسستكم.")
+
+    draft.ground_category = ground_category
+    draft.petition_summary = petition_summary
+    if petition_document:
+        draft.petition_document = petition_document
+    if fee_receipt_document:
+        draft.fee_receipt_document = fee_receipt_document
+    if supporting_evidence_zip:
+        draft.supporting_evidence_zip = supporting_evidence_zip
+    draft.save()
+
+    record_audit_log(
+        user=author,
+        action='GRIEVANCE_DRAFT_SAVED',
+        target_model='GrievanceAppeal',
+        target_id=draft.pk,
+        details=(
+            f"{'إنشاء' if is_new else 'تحديث'} مسودة تظلم ({draft.grievance_number}) "
+            f"لمؤسسة ({institution.name}) على القرار ({decision.decree_number}) "
+            f"بواسطة ({_display_name(author)})."
+        ),
+    )
+
+    if is_new and author.role == User.Roles.INSTITUTION_OFFICER:
+        for president in User.objects.filter(
+            role=User.Roles.UNIVERSITY_PRESIDENT, institution=institution, is_active=True
+        ):
+            send_notification(
+                user=president,
+                title="مسودة تظلم بانتظار مراجعتكم واعتمادكم",
+                message=(
+                    f"أعدّ عميد مركز الجودة ({_display_name(author)}) مسودة تظلم "
+                    f"على القرار ({decision.decree_number}). التقديم الرسمي من صلاحيتكم حصراً."
+                ),
+                url=f"/grievances/{draft.pk}/",
+            )
+    return draft
+
+
+@transaction.atomic
+def submit_grievance_draft(*, submitter, grievance) -> 'apps.grievances.models.GrievanceAppeal':
+    """
+    The University President reviews a draft and files it officially:
+    assigns the official reference, stamps the submission date and the
+    statutory-deadline check, and moves DRAFT -> SUBMITTED.
+    """
+    from apps.grievances.models import GrievanceAppeal
+
+    if submitter.role != User.Roles.UNIVERSITY_PRESIDENT:
+        raise PermissionError(
+            "يقتصر حق التقديم الرسمي لعرائض التظلمات على رئيس الجامعة بصفته الممثل القانوني للمؤسسة."
+        )
+    _assert_institution_owns_decision(submitter, grievance.decision)
+    if grievance.status != GrievanceAppeal.AppealStatus.DRAFT:
+        raise ValueError("هذه العريضة مقدمة رسمياً بالفعل.")
+
+    missing = []
+    if not grievance.ground_category:
+        missing.append('تصنيف الطعن')
+    if not (grievance.petition_summary or '').strip():
+        missing.append('ملخص الأسباب')
+    if not grievance.petition_document:
+        missing.append('العريضة الموقعة')
+    if not grievance.fee_receipt_document:
+        missing.append('سند سداد الرسوم')
+    if missing:
+        raise ValueError("لا يمكن التقديم الرسمي قبل استكمال: " + '، '.join(missing) + '.')
+
+    deadline_data = check_statutory_deadline(grievance.decision)
+    grievance.grievance_number = generate_grievance_number()
+    grievance.submitted_by = submitter
+    grievance.submission_date = timezone.now()
+    grievance.is_within_statutory_deadline = deadline_data['within_deadline']
+    grievance.days_elapsed_at_submission = deadline_data['days_elapsed']
+    grievance.save()
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.SUBMITTED,
+        actor=submitter,
+        notes=(
+            f"تقديم رسمي من رئيس الجامعة لمسودة أعدّها ({_display_name(grievance.prepared_by)}). "
+            f"الأيام المنقضية منذ القرار: {deadline_data['days_elapsed']} يوماً."
+        ),
+    )
+    return grievance
+
+
+@transaction.atomic
+def discard_grievance_draft(*, user, grievance) -> None:
+    """Deletes a DRAFT petition and its uploaded files. Institution roles only."""
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    if user.role not in DRAFT_AUTHOR_ROLES or user.institution_id != grievance.institution_id:
+        raise PermissionError("لا تملكون صلاحية حذف هذه المسودة.")
+    if grievance.status != GrievanceAppeal.AppealStatus.DRAFT:
+        raise ValueError("لا يمكن حذف عريضة مقدمة رسمياً.")
+
+    number, pk = grievance.grievance_number, grievance.pk
+    for f in (grievance.petition_document, grievance.fee_receipt_document, grievance.supporting_evidence_zip):
+        if f:
+            f.delete(save=False)
+    grievance.delete()
+    record_audit_log(
+        user=user,
+        action='GRIEVANCE_DRAFT_DISCARDED',
+        target_model='GrievanceAppeal',
+        target_id=pk,
+        details=f"حذف مسودة التظلم ({number}) قبل تقديمها.",
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────

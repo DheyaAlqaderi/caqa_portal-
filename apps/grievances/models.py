@@ -72,6 +72,14 @@ class GrievanceAppeal(models.Model):
         related_name='submitted_grievance_petitions',
         verbose_name='مقدم العريضة (رئيس الجامعة / المفوض القانوني)'
     )
+    prepared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='prepared_grievance_drafts',
+        verbose_name='معدّ مسودة العريضة (عميد مركز الجودة أو رئيس الجامعة)'
+    )
     submission_date = models.DateTimeField(
         default=timezone.now,
         db_index=True,

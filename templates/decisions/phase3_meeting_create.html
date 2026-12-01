@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+
+{% block title %}إنشاء جلسة مجلس الاعتماد وإدراج ملف التقييم الجامع{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="card card-custom p-4 shadow-sm border-0">
+                <div class="border-bottom pb-3 mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="badge bg-primary mb-1">صلاحية حصرية لرئيس مجلس الاعتماد</span>
+                        <h4 class="fw-bold text-dark mb-1">
+                            <i class="fa-solid fa-calendar-plus text-primary me-2"></i>
+                            إنشاء جلسة لمجلس الإدارة وإدراج ملف التقييم الجامع (والملفات الإضافية)
+                        </h4>
+                        <p class="text-muted small mb-0">تحتفظ الجلسة بكافة الملفات المدرجة فيها لإطلاع أعضاء المجلس عليها عند دعوتهم والتصويت عليها عند انعقاد الجلسة.</p>
+                    </div>
+                    <a href="{% url 'portal:council_dashboard' %}" class="btn btn-outline-secondary btn-sm">عودة لغرفة المجلس</a>
+                </div>
+
+                <form method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">رقم الجلسة: <span class="text-danger">*</span></label>
+                            <input type="text" name="meeting_number" class="form-control" required placeholder="مثال: الجلسة-2026-01">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">نوع الجلسة:</label>
+                            <select name="meeting_type" class="form-select">
+                                <option value="ORDINARY">جلسة دورية عادية</option>
+                                <option value="EXTRAORDINARY">جلسة طارئة / استثنائية</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">النصاب القانوني المطلوب (عدد الأعضاء): <span class="text-danger">*</span></label>
+                            <input type="number" name="quorum_required" class="form-control fw-bold" min="1" value="3" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">تاريخ الانعقاد: <span class="text-danger">*</span></label>
+                            <input type="date" name="meeting_date" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">وقت الانعقاد:</label>
+                            <input type="time" name="meeting_time" class="form-control" value="10:00">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">مكان الانعقاد:</label>
+                            <input type="text" name="location" class="form-control" value="مقر مجلس الاعتماد الأكاديمي - قاعة الاجتماعات الرئيسية">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small">جدول أعمال الجلسة المختصر:</label>
+                            <textarea name="meeting_agenda" class="form-control" rows="2" placeholder="مناقشة ملفات التقييم الجامعة والتصويت على قرارات الاعتماد..."></textarea>
+                        </div>
+                    </div>
+
+                    <!-- 1. Select Comprehensive Evaluation Dossiers from Secretary General -->
+                    <div class="card border-primary mb-4">
+                        <div class="card-header bg-primary text-white fw-bold">
+                            <i class="fa-solid fa-folder-open me-2"></i> 1. إدراج ملفات التقييم الجامعة الواردة من أمين عام المجلس
+                        </div>
+                        <div class="card-body">
+                            {% for d in available_dossiers %}
+                            <div class="form-check p-3 border rounded mb-2 bg-light">
+                                <input class="form-check-input" type="checkbox" name="dossier_ids" value="{{ d.pk }}" id="doss_{{ d.pk }}" {% if preselected_dossier_id == d.pk|stringformat:"s" %}checked{% endif %}>
+                                <label class="form-check-label d-block" for="doss_{{ d.pk }}">
+                                    <span class="font-monospace fw-bold text-primary">{{ d.dossier_number }}</span> —
+                                    <strong>{{ d.application.institution.name }}</strong>
+                                    ({{ d.application.get_track_display }}{% if d.application.program %} — {{ d.application.program.name }}{% endif %})
+                                    <div class="small text-muted mt-1">{{ d.secgen_executive_memo|truncatechars:140 }}</div>
+                                </label>
+                            </div>
+                            {% empty %}
+                            <div class="text-muted small">لا توجد ملفات تقييم جامعة جديدة واردة من أمين عام المجلس حالياً.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2. Optional Grievances requiring Board Vote -->
+                    {% if available_grievances %}
+                    <div class="card border-warning mb-4">
+                        <div class="card-header bg-warning text-dark fw-bold">
+                            <i class="fa-solid fa-scale-balanced me-2"></i> 2. إدراج تظلمات تتطلب تصويت الأعضاء (اختياري)
+                        </div>
+                        <div class="card-body">
+                            {% for gr in available_grievances %}
+                            <div class="form-check p-2 border rounded mb-2">
+                                <input class="form-check-input" type="checkbox" name="grievance_ids" value="{{ gr.pk }}" id="gr_{{ gr.pk }}">
+                                <label class="form-check-label small" for="gr_{{ gr.pk }}">
+                                    <strong>تظلم ({{ gr.appeal_number }})</strong> — {{ gr.application.institution.name }}: {{ gr.subject|default:gr.grounds_for_appeal|truncatechars:120 }}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- 3. Optional Extra Report / File requiring Board Vote -->
+                    <div class="card border-secondary mb-4">
+                        <div class="card-header bg-light fw-bold text-dark">
+                            <i class="fa-solid fa-file-circle-plus me-2"></i> 3. إدراج تقرير أو ملف إضافي يحتاج تصويت الأعضاء (اختياري)
+                        </div>
+                        <div class="card-body row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">عنوان التقرير / البند الإضافي:</label>
+                                <input type="text" name="extra_item_title" class="form-control" placeholder="مثال: اعتماد لائحة تنظيمية أو تقرير لجنة خاصة">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">إرفاق ملف التقرير (PDF/Word):</label>
+                                <input type="file" name="extra_item_attachment" class="form-control">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold small">ملخص وتفاصيل البند الإضافي:</label>
+                                <textarea name="extra_item_description" class="form-control" rows="2"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'portal:council_dashboard' %}" class="btn btn-outline-secondary">إلغاء</a>
+                        <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
+                            <i class="fa-solid fa-check-circle me-1"></i> حفظ وإنشاء الجلسة مع الملفات المدرجة
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

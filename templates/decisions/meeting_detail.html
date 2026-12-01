@@ -194,6 +194,13 @@
                         <td>
                             <div class="fw-bold text-dark">{{ item.item_number }}: {{ item.title }}</div>
                             <div class="small text-muted">{{ item.description|truncatechars:95 }}</div>
+                            {% if item.final_external_report %}
+                            <div class="mt-1">
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 small">
+                                    <i class="fa-solid fa-file-shield me-1"></i> التقرير النهائي (12 قسماً معتمد)
+                                </span>
+                            </div>
+                            {% endif %}
                             {% if item.initial_recommendation %}
                             <div class="small text-success mt-1"><i class="fa-solid fa-lightbulb me-1"></i> التوصية الأولية: {{ item.initial_recommendation|truncatechars:80 }}</div>
                             {% endif %}
@@ -628,7 +635,7 @@
                     </div>
                     <div class="col-md-5">
                         <label class="form-label fw-bold small">تصنيف البند (12 تصنيفاً لائحياً)</label>
-                        <select name="item_category" class="form-select form-select-sm">
+                        <select name="item_category" id="agendaItemCategory" class="form-select form-select-sm">
                             {% for cat_code, cat_label in item_categories %}
                             <option value="{{ cat_code }}">{{ cat_label }}</option>
                             {% endfor %}
@@ -644,18 +651,36 @@
                     </div>
                     <div class="col-md-12">
                         <label class="form-label fw-bold small">عنوان وموضوع البند</label>
-                        <input type="text" name="title" class="form-control form-control-sm" required placeholder="عنوان الموضوع المعروض على المجلس...">
+                        <input type="text" name="title" id="agendaItemTitle" class="form-control form-control-sm" required placeholder="عنوان الموضوع المعروض على المجلس...">
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold small">ربط بطلب اعتماد أكاديمي (اختياري - يفعّل الملف الكامل المكون من 17 جزءاً)</label>
-                        <select name="application_id" class="form-select form-select-sm">
+                    <div class="col-md-12" id="agendaAppBlock">
+                        <label class="form-label fw-bold small" for="agendaItemApplication">
+                            طلب الاعتماد المعروض على المجلس
+                            <span class="text-muted fw-normal">(يُنشئ ملف البند الكامل المكون من 17 جزءاً تلقائياً: الدراسة الذاتية، الشواهد، تقارير الفحص والزيارة والمحكمين، رد المؤسسة، تقرير المقارنة)</span>
+                        </label>
+                        <select name="application_id" id="agendaItemApplication" class="form-select form-select-sm">
                             <option value="">-- بدون طلب اعتماد --</option>
-                            {% for app in eligible_applications %}
-                            <option value="{{ app.pk }}">[{{ app.application_number }}] {{ app.institution.name }}</option>
+                            {% for c in eligible_applications %}
+                            <option value="{{ c.app.pk }}" data-track="{{ c.track }}"
+                                    data-title="النظر في ملف اعتماد: {{ c.app.institution.name }}{% if c.app.program %} - {{ c.app.program.name }}{% endif %} ({{ c.app.application_number }})"
+                                    {% if not c.selectable %}disabled{% endif %}>
+                                [{{ c.app.application_number }}] {{ c.app.institution.name }}{% if c.app.program %} — {{ c.app.program.name }}{% endif %}
+                                · {{ c.app.get_track_display }}
+                                · {% if c.has_final_report %}تقرير نهائي ✓ ({{ c.recommendation }}){% else %}تقرير نهائي ✗{% endif %}
+                                · {% if c.has_comparison %}تقرير مقارنة ✓{% else %}تقرير مقارنة ✗{% endif %}
+                                {% if not c.selectable %} — غير متاح: {{ c.blocked_reason }}{% endif %}
+                            </option>
                             {% endfor %}
                         </select>
+                        <div class="form-text" id="agendaAppHint">
+                            {% if eligible_applications %}
+                            تظهر الطلبات التي أنهت دورة التقييم ولم يصدر فيها قرار. الطلب القابل للإدراج هو الذي أحالته الأمانة العامة للمجلس بتقرير المقارنة.
+                            {% else %}
+                            <span class="text-danger">لا توجد حالياً طلبات أنهت دورة التقييم (التقرير النهائي للمحكمين + إحالة الأمانة العامة بتقرير المقارنة).</span>
+                            {% endif %}
+                        </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-12">
                         <label class="form-label fw-bold small">الجهة المحيلة / الإدارة العارضة</label>
                         <input type="text" name="referring_entity" class="form-control form-control-sm" value="الأمانة العامة للمجلس">
                     </div>
@@ -676,6 +701,43 @@
         </form>
     </div>
 </div>
+
+{{ category_tracks|json_script:"agenda-category-tracks" }}
+{{ application_categories|json_script:"agenda-application-categories" }}
+<script>
+(function () {
+    var category = document.getElementById('agendaItemCategory');
+    var appSelect = document.getElementById('agendaItemApplication');
+    var block = document.getElementById('agendaAppBlock');
+    var title = document.getElementById('agendaItemTitle');
+    if (!category || !appSelect) return;
+    var tracks = JSON.parse(document.getElementById('agenda-category-tracks').textContent);
+    var appCategories = JSON.parse(document.getElementById('agenda-application-categories').textContent);
+    var autoTitle = '';
+
+    function filterApplications() {
+        var cat = category.value;
+        var allowed = tracks[cat] || null;
+        block.hidden = appCategories.indexOf(cat) === -1;
+        Array.prototype.forEach.call(appSelect.options, function (opt) {
+            if (!opt.value) return;
+            opt.hidden = !!(allowed && allowed.indexOf(opt.dataset.track) === -1);
+        });
+        var current = appSelect.options[appSelect.selectedIndex];
+        if (block.hidden || (current && current.hidden)) { appSelect.value = ''; }
+    }
+
+    appSelect.addEventListener('change', function () {
+        var opt = appSelect.options[appSelect.selectedIndex];
+        if (opt && opt.value && (!title.value || title.value === autoTitle)) {
+            autoTitle = opt.dataset.title;
+            title.value = autoTitle;
+        }
+    });
+    category.addEventListener('change', filterApplications);
+    filterApplications();
+})();
+</script>
 
 <!-- Modal: Add Participant / Expert / Guest -->
 <div class="modal fade" id="addParticipantModal" tabindex="-1" aria-hidden="true">

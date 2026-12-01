@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}طلبات الأدلة والاستفسارات الإضافية (المخرج 3) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة المحكمين
+            </a>
+            <span class="badge bg-primary text-white font-monospace">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-file-circle-question text-warning me-2"></i> طلبات الأدلة والاستفسارات الإضافية (Additional Evidence & Clarification Request)
+        </h3>
+        <p class="text-muted mb-0">
+            <strong>المخرج رقم (3) في دورة التقييم:</strong> يوثق ما يطلبه فريق التحكيم من وثائق وشواهد إضافية وإيضاحات فنية من المؤسسة التعليمية عبر قنوات المجلس الرسمية، مع تتبع حالة الرد والمرفقات.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        {% if not is_inst_rep %}
+        <button type="button" class="btn btn-warning text-dark fw-bold px-3 py-2 shadow-sm" data-bs-toggle="collapse" data-bs-target="#newClarificationCollapse">
+            <i class="fa-solid fa-plus me-1"></i> إنشاء طلب دليل / استفسار جديد
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- New Clarification Form (Collapse) -->
+{% if not is_inst_rep %}
+<div class="collapse mb-4" id="newClarificationCollapse">
+    <div class="card card-custom border-warning border-2 shadow-sm p-4">
+        <h5 class="fw-bold text-dark mb-3">
+            <i class="fa-solid fa-plus-circle text-warning me-2"></i> تحرير مذكرة طلب دليل / استفسار إضافي جديد
+        </h5>
+        <form method="post" action="{% url 'accreditation:reviewer_clarification_create' application.pk %}">
+            {% csrf_token %}
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-bold text-dark">اسم الوثيقة أو الإيضاح المطلوب <span class="text-danger">*</span></label>
+                    <input type="text" name="document_name" class="form-control" placeholder="مثلاً: تقارير قياس مخرجات التعلم للأعوام الثلاثة الأخيرة" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold text-dark">الجهة المسؤولة عن الرد بالجامعة</label>
+                    <input type="text" name="responsible_department" class="form-control" placeholder="مثلاً: عمادة التطوير وضمان الجودة">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold text-dark">الموعد النهائي لتقديم المطلوب</label>
+                    <input type="date" name="deadline" class="form-control">
+                </div>
+                <div class="col-md-12">
+                    <label class="form-label fw-bold text-dark">سبب وضرورة طلب الوثيقة <span class="text-danger">*</span></label>
+                    <textarea name="request_reason" class="form-control" rows="2" placeholder="بيان عدم كفاية الشواهد المرفوعة في الدراسة الذاتية ومبرر طلب هذه الوثيقة..." required></textarea>
+                </div>
+                <div class="col-md-12">
+                    <label class="form-label fw-bold text-dark">تفاصيل السؤال أو الاستفسار المطلوب إيضاحه <span class="text-danger">*</span></label>
+                    <textarea name="inquiry_text" class="form-control" rows="3" placeholder="اكتب الاستفسار الفني الدقيق الموجه لممثلي المؤسسة..." required></textarea>
+                </div>
+                <div class="col-md-12 text-end">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#newClarificationCollapse">إلغاء</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i> إرسال الطلب واعتماده
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Clarifications List -->
+<div class="card card-custom border-0 shadow-sm p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold text-dark mb-0">
+            <i class="fa-solid fa-list-check text-primary me-2"></i> سجل طلبات الأدلة والاستفسارات المقيدة ({{ clarifications|length }})
+        </h5>
+        <span class="badge bg-light text-muted border">قناة رسمية موثقة</span>
+    </div>
+
+    {% if clarifications %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle border">
+            <thead class="table-light">
+                <tr>
+                    <th>الوثيقة / الاستفسار المطلوب</th>
+                    <th>سبب الطلب</th>
+                    <th>المحكّم مقدم الطلب</th>
+                    <th>الجهة المسؤولة والمهلة</th>
+                    <th>الحالة</th>
+                    <th>رد المؤسسة والمرفقات</th>
+                    {% if is_inst_rep %}
+                    <th class="text-center">إجراء الرد</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in clarifications %}
+                <tr>
+                    <td>
+                        <div class="fw-bold text-primary">{{ item.document_name }}</div>
+                        <small class="text-muted">{{ item.inquiry_text|truncatewords:15 }}</small>
+                    </td>
+                    <td>
+                        <small class="text-dark">{{ item.request_reason|truncatewords:12 }}</small>
+                    </td>
+                    <td>
+                        <div class="small fw-bold">{{ item.requested_by.get_full_name|default:item.requested_by.username }}</div>
+                        <small class="text-muted font-monospace">{{ item.created_at|date:"Y-m-d" }}</small>
+                    </td>
+                    <td>
+                        <div class="small fw-bold">{{ item.responsible_department|default:"عمادة الجودة" }}</div>
+                        {% if item.deadline %}
+                        <small class="text-danger font-monospace"><i class="fa-solid fa-clock me-1"></i> حتى: {{ item.deadline|date:"Y-m-d" }}</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if item.status == 'REPLIED' %}
+                        <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> تم تقديم الرد</span>
+                        {% elif item.status == 'SATISFIED' %}
+                        <span class="badge bg-primary"><i class="fa-solid fa-circle-check me-1"></i> مستوفى ومغلق</span>
+                        {% else %}
+                        <span class="badge bg-warning text-dark"><i class="fa-solid fa-hourglass-half me-1"></i> بانتظار رد المؤسسة</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if item.institution_response_text %}
+                        <div class="small text-dark p-2 bg-light rounded border mb-1">
+                            {{ item.institution_response_text|truncatewords:12 }}
+                        </div>
+                        {% if item.response_attachment %}
+                        <a href="{{ item.response_attachment.url }}" target="_blank" class="badge bg-primary text-decoration-none">
+                            <i class="fa-solid fa-paperclip me-1"></i> تحميل الوثيقة المرفقة
+                        </a>
+                        {% endif %}
+                        <div class="small text-muted font-monospace">بتاريخ: {{ item.replied_at|date:"Y-m-d H:i" }}</div>
+                        {% else %}
+                        <span class="text-muted small">لم تقدم الجامعة ردها بعد.</span>
+                        {% endif %}
+                    </td>
+                    {% if is_inst_rep %}
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-outline-success fw-bold" data-bs-toggle="modal" data-bs-target="#replyModal{{ item.pk }}">
+                            <i class="fa-solid fa-reply me-1"></i> تسجيل الرد
+                        </button>
+                    </td>
+                    {% endif %}
+                </tr>
+
+                <!-- Reply Modal for Institution Rep -->
+                {% if is_inst_rep %}
+                <div class="modal fade" id="replyModal{{ item.pk }}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content">
+                            <form method="post" action="{% url 'accreditation:reviewer_clarification_respond' item.pk %}" enctype="multipart/form-data">
+                                {% csrf_token %}
+                                <div class="modal-header bg-success text-white">
+                                    <h5 class="modal-title fw-bold">
+                                        <i class="fa-solid fa-reply me-2"></i> تسجيل رد الجامعة على الاستفسار: {{ item.document_name }}
+                                    </h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="alert alert-light border mb-3">
+                                        <strong>نص الاستفسار الفني للمحكّم:</strong>
+                                        <p class="mb-1 text-dark">{{ item.inquiry_text }}</p>
+                                        <small class="text-muted">سبب الطلب: {{ item.request_reason }}</small>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">نص الرد والتوضيح الرسمي للمؤسسة <span class="text-danger">*</span></label>
+                                        <textarea name="institution_response_text" class="form-control" rows="4" required>{{ item.institution_response_text }}</textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">إرفاق الوثيقة أو الدليل المطلوب (PDF / Zip / Word)</label>
+                                        <input type="file" name="response_attachment" class="form-control">
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+                                    <button type="submit" class="btn btn-success fw-bold">
+                                        <i class="fa-solid fa-paper-plane me-1"></i> إرسال الرد لفريق التقييم
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+        <i class="fa-solid fa-file-circle-check display-4 mb-3 text-secondary"></i>
+        <h5 class="fw-bold">لا توجد طلبات أدلة أو استفسارات مقيدة حتى الآن.</h5>
+        <p class="text-muted">يمكن لأعضاء فريق التحكيم إنشاء استفسارات رسمية كلما دعت الحاجة أثناء فحص الدراسة الذاتية.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

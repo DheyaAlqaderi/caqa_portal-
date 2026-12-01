@@ -204,6 +204,8 @@ def select_role_view(request):
 
         allowed_roles = [
             User.Roles.INSTITUTION_OFFICER,
+            User.Roles.COLLEGE_DEAN,
+            User.Roles.COLLEGE_QUALITY_OFFICER,
             User.Roles.EXTERNAL_REVIEWER,
             User.Roles.COUNCIL_SECRETARY,
         ]
@@ -218,9 +220,12 @@ def select_role_view(request):
         user.specialization = specialization
         user.approval_status = User.ApprovalStatus.PENDING_APPROVAL
 
-        if requested_role == User.Roles.INSTITUTION_OFFICER:
+        if requested_role in [User.Roles.INSTITUTION_OFFICER, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
             if institution_id:
                 user.institution = get_object_or_404(Institution, pk=institution_id)
+                college_id = request.POST.get('college_id')
+                if college_id:
+                    user.college = College.objects.filter(pk=college_id, institution=user.institution).first()
             else:
                 messages.error(request, "يرجى اختيار المؤسسة التعليمية التي تمثلها.")
                 return render(request, 'accounts/select_role.html', {'institutions': institutions})
@@ -370,8 +375,24 @@ def admin_approve_user(request, user_id):
         if institution_id:
             target_user.institution = Institution.objects.filter(pk=institution_id).first()
         else:
-            if assigned_role not in [User.Roles.INSTITUTION_OFFICER]:
+            if assigned_role not in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
                 target_user.institution = None
+
+        college_id = request.POST.get('college_id')
+        if college_id:
+            target_col = College.objects.filter(pk=college_id).first()
+            if target_col:
+                target_user.college = target_col
+                target_user.institution = target_col.institution
+                if assigned_role == User.Roles.COLLEGE_DEAN:
+                    target_col.dean_user = target_user
+                    target_col.dean_name = target_user.get_full_name() or target_user.username
+                    target_col.save()
+                elif assigned_role == User.Roles.COLLEGE_QUALITY_OFFICER:
+                    target_col.quality_officer_user = target_user
+                    target_col.save()
+        elif assigned_role not in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+            target_user.college = None
 
         is_certified = request.POST.get('is_certified_evaluator')
         if is_certified is not None:
@@ -593,12 +614,51 @@ def notifications_clear_all(request):
 @login_required
 def dashboard_view(request):
     user = request.user
+    if not user.is_authenticated:
+        return redirect('accounts:login')
     if not user.is_approved:
         return redirect('accounts:pending_approval')
 
-    # Minister of Higher Education direct access to Ministerial Strategic Dashboard
-    if user.role == User.Roles.MINISTER:
+    # Central Role-Based Portal Dispatcher (Full Redirect Option B)
+    if user.role in [
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+    ]:
+        return redirect('portal:secretariat_dashboard')
+
+    if user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+        return redirect('portal:college_dashboard')
+
+    if user.role == User.Roles.INSTITUTION_OFFICER or (user.is_institution_rep and user.role not in [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]):
+        return redirect('portal:institution_dashboard')
+
+    if user.role == User.Roles.UNIVERSITY_PRESIDENT:
+        return redirect('portal:president_dashboard')
+
+    if user.role == User.Roles.EXTERNAL_REVIEWER or user.is_reviewer:
+        return redirect('portal:reviewer_dashboard')
+
+    if user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.BOARD_MEMBER]:
+        return redirect('portal:council_dashboard')
+
+    if user.role in [User.Roles.MINISTER, User.Roles.PRIME_MINISTER]:
         return redirect('decisions:minister_dashboard')
+
+    if user.role == User.Roles.ADMIN:
+        return redirect('accounts:sysadmin_dashboard')
+
+    if user.role == User.Roles.DG_FINANCE_ADMIN:
+        return redirect('portal:finance_dashboard')
+
+    if user.role in [User.Roles.LEGAL_DIRECTOR, User.Roles.GRIEVANCE_COMMITTEE_MEMBER]:
+        return redirect('portal:legal_dashboard')
+
+    if user.role == User.Roles.SURVEILLANCE_AUDITOR:
+        return redirect('portal:surveillance_dashboard')
+
+    # Fallback for generic or unassigned accounts
     
     # Base QuerySet
     if user.is_institution_rep and user.institution:

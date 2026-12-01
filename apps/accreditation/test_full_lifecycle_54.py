@@ -813,6 +813,9 @@ class FullAccreditationAndCouncilLifecycle54Tests(TestCase):
             formation_date=timezone.now().date(),
             chairperson=self.reviewer_chair,
         )
+        ConflictOfInterestDeclaration.objects.create(
+            application=app, reviewer=self.reviewer_chair, is_conflict_acknowledged=False,
+        )
         self.client.login(username="rev_chair", password="password123")
         resp = self.client.post(reverse('accreditation:external_report_manage', args=[app.pk]), {
             'action': 'save_draft',
@@ -861,6 +864,9 @@ class FullAccreditationAndCouncilLifecycle54Tests(TestCase):
             decree_number="قرار (95)",
             formation_date=timezone.now().date(),
             chairperson=self.reviewer_chair,
+        )
+        ConflictOfInterestDeclaration.objects.create(
+            application=app, reviewer=self.reviewer_chair, is_conflict_acknowledged=False,
         )
         ExternalReviewReport.objects.create(
             application=app,
@@ -963,6 +969,13 @@ class FullAccreditationAndCouncilLifecycle54Tests(TestCase):
                 attendee_category=CouncilMeetingAttendance.AttendeeCategory.VOTING_MEMBER,
                 status=CouncilMeetingAttendance.RSVPStatus.CONFIRMED,
             )
+
+        CouncilBallot.objects.create(
+            meeting=meeting, application=app, title="اقتراع المجلس على طلب الاعتماد",
+            voting_mode=CouncilBallot.VotingMode.PUBLIC, status=CouncilBallot.BallotStatus.CLOSED,
+            final_result='APPROVED', majority_achieved=True,
+            votes_approve_count=3, votes_full_count=3, closed_at=timezone.now(),
+        )
 
         self.client.login(username="council_chair", password="password123")
         resp = self.client.post(reverse('decisions:issue_decision', args=[app.pk]), {

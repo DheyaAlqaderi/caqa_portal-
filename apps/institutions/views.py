@@ -109,16 +109,24 @@ def institution_create(request):
 
 def institution_detail_view(request, pk):
     institution = get_object_or_404(
-        Institution.objects.prefetch_related('colleges__programs', 'colleges__departments__programs'),
+        Institution.objects.prefetch_related(
+            'colleges__programs',
+            'colleges__departments__programs',
+            'colleges__dean_user',
+            'colleges__quality_officer_user',
+        ),
         pk=pk
     )
     is_owner_or_authorized = (
         is_licensing_authorized(request.user) or
-        (request.user.is_authenticated and request.user.role == User.Roles.INSTITUTION_OFFICER and request.user.institution_id == institution.id)
+        (request.user.is_authenticated and request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id == institution.id)
     )
+    institution_users = User.objects.filter(institution=institution).order_by('first_name', 'username') if request.user.is_authenticated else User.objects.none()
     return render(request, 'institutions/detail.html', {
         'institution': institution,
         'can_manage': is_owner_or_authorized,
+        'institution_users': institution_users,
+        'structure_types': Institution.StructureType.choices,
     })
 
 @login_required
@@ -131,7 +139,7 @@ def college_create(request, inst_pk):
 
     is_sec_or_admin = is_licensing_authorized(request.user)
     is_owner_officer = (
-        request.user.role == User.Roles.INSTITUTION_OFFICER and
+        request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and
         request.user.institution_id == institution.id
     )
     if not (is_sec_or_admin or is_owner_officer):
@@ -145,6 +153,8 @@ def college_create(request, inst_pk):
         phone = request.POST.get('phone', '').strip()
         year_str = request.POST.get('establishment_year', '').strip()
         year = int(year_str) if year_str.isdigit() else None
+        dean_user_id = request.POST.get('dean_user_id')
+        quality_officer_user_id = request.POST.get('quality_officer_user_id')
 
         if not name:
             messages.error(request, "اسم الكلية حقل إلزامي.")
@@ -154,14 +164,30 @@ def college_create(request, inst_pk):
             messages.error(request, f"الكلية ({name}) مسجلة مسبقاً في هذه المؤسسة.")
             return redirect('institutions:detail', pk=institution.pk)
 
+        dean_user = User.objects.filter(pk=dean_user_id, institution=institution).first() if dean_user_id else None
+        quality_officer_user = User.objects.filter(pk=quality_officer_user_id, institution=institution).first() if quality_officer_user_id else None
+
         college = College.objects.create(
             institution=institution,
             name=name,
-            dean_name=dean_name,
+            dean_user=dean_user,
+            dean_name=dean_user.get_full_name() if dean_user else dean_name,
+            quality_officer_user=quality_officer_user,
             email=email,
             phone=phone,
             establishment_year=year
         )
+
+        if dean_user:
+            dean_user.role = User.Roles.COLLEGE_DEAN
+            dean_user.college = college
+            dean_user.save(update_fields=['role', 'college'])
+
+        if quality_officer_user:
+            quality_officer_user.role = User.Roles.COLLEGE_QUALITY_OFFICER
+            quality_officer_user.college = college
+            quality_officer_user.save(update_fields=['role', 'college'])
+
         record_audit_log(
             user=request.user,
             action='COLLEGE_CREATED',
@@ -184,8 +210,8 @@ def department_create(request, college_pk):
 
     is_sec_or_admin = is_licensing_authorized(request.user)
     is_owner_officer = (
-        request.user.role == User.Roles.INSTITUTION_OFFICER and
-        request.user.institution_id == institution.id
+        (request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id == institution.id) or
+        (request.user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] and request.user.college_id == college.id)
     )
     if not (is_sec_or_admin or is_owner_officer):
         messages.error(request, "غير مصرح لك بإدارة أقسام هذه الكلية.")
@@ -233,8 +259,8 @@ def program_create(request, college_pk):
 
     is_sec_or_admin = is_licensing_authorized(request.user)
     is_owner_officer = (
-        request.user.role == User.Roles.INSTITUTION_OFFICER and
-        request.user.institution_id == institution.id
+        (request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id == institution.id) or
+        (request.user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] and request.user.college_id == college.id)
     )
     if not (is_sec_or_admin or is_owner_officer):
         messages.error(request, "غير مصرح لك بإضافة برامج لهذه الكلية.")
@@ -317,3 +343,106 @@ def api_dependent_structure(request):
             'programs': list(programs),
         })
     return JsonResponse({'error': 'Missing parameters'}, status=400)
+
+
+@login_required
+def college_assign_leaders(request, college_pk):
+    """
+    Allows University President or Quality Center Dean to appoint and link
+    the College Dean (عميد الكلية) and Quality Assurance Officer (مسؤول الجودة بالكلية)
+    to a specific college.
+    """
+    college = get_object_or_404(College.objects.select_related('institution'), pk=college_pk)
+    institution = college.institution
+
+    is_authorized = (
+        is_licensing_authorized(request.user) or
+        (request.user.role in [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER] and request.user.institution_id == institution.id)
+    )
+    if not is_authorized:
+        return HttpResponseForbidden("غير مصرح لك بتعيين قيادات الكلية ومسؤولي جودتها.")
+
+    if request.method == 'POST':
+        dean_user_id = request.POST.get('dean_user_id')
+        dean_name = request.POST.get('dean_name', '').strip()
+        quality_officer_user_id = request.POST.get('quality_officer_user_id')
+
+        # 1. Update Dean
+        if dean_user_id:
+            dean_user = User.objects.filter(pk=dean_user_id, institution=institution).first()
+            if dean_user:
+                dean_user.role = User.Roles.COLLEGE_DEAN
+                dean_user.college = college
+                dean_user.save(update_fields=['role', 'college'])
+                college.dean_user = dean_user
+                college.dean_name = dean_user.get_full_name() or dean_user.username
+        elif dean_name:
+            college.dean_name = dean_name
+
+        # 2. Update Quality Officer
+        if quality_officer_user_id:
+            qo_user = User.objects.filter(pk=quality_officer_user_id, institution=institution).first()
+            if qo_user:
+                qo_user.role = User.Roles.COLLEGE_QUALITY_OFFICER
+                qo_user.college = college
+                qo_user.save(update_fields=['role', 'college'])
+                college.quality_officer_user = qo_user
+
+        college.save()
+
+        record_audit_log(
+            user=request.user,
+            action='COLLEGE_LEADERS_ASSIGNED',
+            target_model='College',
+            target_id=college.pk,
+            details=f"تعيين قيادات كلية ({college.name}): العميد ({college.effective_dean_name})، مسؤول الجودة ({college.effective_quality_officer_name})",
+            request=request
+        )
+        messages.success(request, f"تم بنجاح تحديث وتعيين قيادات كلية ({college.name}).")
+
+    return redirect('institutions:detail', pk=institution.pk)
+
+
+@login_required
+def institution_structure_toggle(request, pk):
+    """
+    Toggles institution structure between MULTI_COLLEGE (full university)
+    and SINGLE_COLLEGE (specialized single-faculty college).
+    """
+    institution = get_object_or_404(Institution, pk=pk)
+
+    is_authorized = (
+        is_licensing_authorized(request.user) or
+        (request.user.role in [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER] and request.user.institution_id == institution.id)
+    )
+    if not is_authorized:
+        return HttpResponseForbidden("غير مصرح لك بتغيير الهيكل التنظيمي للمؤسسة.")
+
+    if request.method == 'POST':
+        new_structure = request.POST.get('structure_type')
+        if new_structure in [c[0] for c in Institution.StructureType.choices]:
+            institution.structure_type = new_structure
+            
+            # If switched to single college and no colleges exist, create default primary college
+            if new_structure == Institution.StructureType.SINGLE_COLLEGE and institution.colleges.count() == 0:
+                col = College.objects.create(
+                    institution=institution,
+                    name=f"الكلية التخصصية - {institution.name}",
+                    dean_name=institution.president_name,
+                    establishment_year=institution.establishment_year
+                )
+                messages.info(request, f"تم إنشاء الكلية التخصصية المدمجة ({col.name}) تلقائياً لتوافق نموذج الكلية الواحدة.")
+
+            institution.save(update_fields=['structure_type'])
+
+            record_audit_log(
+                user=request.user,
+                action='INSTITUTION_STRUCTURE_CHANGED',
+                target_model='Institution',
+                target_id=institution.pk,
+                details=f"تغيير الهيكل التنظيمي للمؤسسة ({institution.name}) إلى ({institution.get_structure_type_display()})",
+                request=request
+            )
+            messages.success(request, f"تم تغيير الهيكل التنظيمي إلى ({institution.get_structure_type_display()}) بنجاح.")
+
+    return redirect('institutions:detail', pk=institution.pk)

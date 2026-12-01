@@ -17,6 +17,10 @@ User = get_user_model()
 
 GRIEVANCE_INITIATOR_ROLES = [User.Roles.UNIVERSITY_PRESIDENT]
 
+# Institution roles: see only their own institution's grievances and drafts.
+# The Quality Dean may prepare drafts but never files a petition officially.
+INSTITUTION_ROLES = [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER]
+
 LEGAL_REVIEW_ROLES = [User.Roles.LEGAL_DIRECTOR]
 
 COMMITTEE_FORMATION_ROLES = [
@@ -58,7 +62,7 @@ ADMIN_ROLES = [User.Roles.ADMIN]
 def _can_view_any_grievance(user) -> bool:
     """Returns True for any role that may read grievance records."""
     privileged = (
-        GRIEVANCE_INITIATOR_ROLES
+        INSTITUTION_ROLES
         + LEGAL_REVIEW_ROLES
         + COMMITTEE_FORMATION_ROLES
         + COMMITTEE_MEMBER_ROLES

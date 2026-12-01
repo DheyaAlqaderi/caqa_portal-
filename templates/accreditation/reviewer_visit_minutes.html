@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}محضر ونتائج الزيارة الميدانية (المخرج 4) | {{ application.application_number }}{% endblock %}
+
+{% block content %}
+<div class="row mb-4 align-items-center">
+    <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة المحكمين
+            </a>
+            <span class="badge bg-primary text-white font-monospace">{{ application.application_number }}</span>
+            <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
+            <span class="badge bg-secondary">{{ application.get_track_display }}</span>
+            {% if is_chair %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-crown me-1"></i> رئيس الفريق</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-building-flag text-warning me-2"></i> محضر ونتائج الزيارة الميدانية (Site Visit Findings & Minutes)
+        </h3>
+        <p class="text-muted mb-0">
+            <strong>المخرج رقم (4) في دورة التقييم:</strong> يوثق ما تم فعلياً أثناء الزيارة الميدانية للمؤسسة من مقابلات، ومعاينات للمرافق، وفحص السجلات، وتدوين الملاحظات والأحداث التي أثرت في التقييم.
+        </p>
+    </div>
+    <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <div class="card bg-light border-0 p-3 shadow-sm text-center">
+            <span class="text-muted small fw-bold">حالة المحضر الميداني</span>
+            <div class="fs-5 fw-bold mt-1">
+                {% if visit_minutes.is_signed_by_chair %}
+                <span class="badge bg-success"><i class="fa-solid fa-signature me-1"></i> موقع ومعتمد من رئيس الفريق</span>
+                {% else %}
+                <span class="badge bg-warning text-dark"><i class="fa-solid fa-pen-nib me-1"></i> مسودة قيد التدوين</span>
+                {% endif %}
+            </div>
+            {% if visit_minutes.submitted_at %}
+            <small class="text-muted font-monospace mt-1">تاريخ الرفع: {{ visit_minutes.submitted_at|date:"Y-m-d H:i" }}</small>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card card-custom border-0 shadow-sm p-4">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <!-- 1. المقابلات المنفذة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-users text-primary me-1"></i> 1. المقابلات المنفذة وأسماء الفئات المستهدفة
+                    </label>
+                    <textarea name="interviews_summary" class="form-control" rows="4" required>{{ visit_minutes.interviews_summary }}</textarea>
+                    <div class="form-text">توثيق وقائع المقابلات مع قيادة الجامعة، العمداء، رؤساء الأقسام، أعضاء هيئة التدريس، الطلبة، الخريجين، وأرباب العمل.</div>
+                </div>
+
+                <!-- 2. المرافق والمعامل المفحوصة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-building-columns text-success me-1"></i> 2. المرافق والمعامل والمكتبات التي تمت معاينتها ميدانياً
+                    </label>
+                    <textarea name="facilities_inspected_summary" class="form-control" rows="4" required>{{ visit_minutes.facilities_inspected_summary }}</textarea>
+                    <div class="form-text">نتائج المعاينة الواقعية للقاعات، المعامل، المستشفيات التعليمية، تجهيزات السلامة، والمكتبة.</div>
+                </div>
+
+                <!-- 3. السجلات الأكاديمية المفحوصة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-file-invoice text-info me-1"></i> 3. السجلات الأكاديمية ونماذج التقييم التي تم تدقيقها
+                    </label>
+                    <textarea name="audited_records_summary" class="form-control" rows="4" required>{{ visit_minutes.audited_records_summary }}</textarea>
+                    <div class="form-text">عينات أوراق الإجابات، كشوف الدرجات، خطط المقررات، محاضر اللجان الأكاديمية ومجلس الكلية.</div>
+                </div>
+
+                <!-- 4. الملاحظات والنتائج الميدانية المباشرة -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-clipboard-check text-warning me-1"></i> 4. الملاحظات والنتائج الميدانية المباشرة
+                    </label>
+                    <textarea name="field_observations" class="form-control" rows="4" required>{{ visit_minutes.field_observations }}</textarea>
+                    <div class="form-text">المطابقة الواقعية بين ما ورد في تقرير الدراسة الذاتية والواقع الفعلي المشاهد على الأرض.</div>
+                </div>
+
+                <!-- 5. المسائل التي تحتاج إلى تحقق إضافي -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-circle-exclamation text-danger me-1"></i> 5. المسائل والنتائج التي تحتاج إلى تحقق إضافي
+                    </label>
+                    <textarea name="critical_findings_needing_verification" class="form-control" rows="3">{{ visit_minutes.critical_findings_needing_verification }}</textarea>
+                    <div class="form-text">أي نقاط لم يتمكن الفريق من حسمها ميدانياً وتتطلب إيضاحاً خطياً أو وثائق لاحقة.</div>
+                </div>
+
+                <!-- 6. الأحداث والعوائق -->
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-shield-virus text-secondary me-1"></i> 6. أي أحداث أو عوائق أثرت في سير عملية التقييم
+                    </label>
+                    <textarea name="incidents_or_obstacles" class="form-control" rows="3">{{ visit_minutes.incidents_or_obstacles }}</textarea>
+                    <div class="form-text">توثيق أي امتناع عن تقديم معلومات، تأخير، أو ظروف قاهرة أثناء الزيارة.</div>
+                </div>
+
+                <!-- مرفق المحضر الميداني الموقع -->
+                <div class="mb-4 p-3 bg-light rounded border">
+                    <label class="form-label fw-bold text-dark">
+                        <i class="fa-solid fa-paperclip text-secondary me-1"></i> ملف المحضر الورقي الموقع من الفريق (PDF Scan)
+                    </label>
+                    {% if visit_minutes.minutes_document_file %}
+                    <div class="mb-2">
+                        <a href="{{ visit_minutes.minutes_document_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-solid fa-download me-1"></i> تحميل ملف المحضر الحالي
+                        </a>
+                    </div>
+                    {% endif %}
+                    <input type="file" name="minutes_document_file" class="form-control">
+                </div>
+
+                <!-- Actions -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                    <div>
+                        <button type="submit" name="action" value="save_draft" class="btn btn-outline-primary fw-bold px-4">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> حفظ مسودة المحضر
+                        </button>
+                    </div>
+                    <div>
+                        {% if is_chair %}
+                        <button type="submit" name="action" value="sign_and_submit" class="btn btn-warning text-dark fw-bold px-4 shadow-sm" onclick="return confirm('هل أنت متأكد من توقيع واعتماد محضر الزيارة الميدانية ورفعه رسمياً للمجلس؟');">
+                            <i class="fa-solid fa-signature me-1"></i> توقيع واعتماد المحضر ورفعه للمجلس
+                        </button>
+                        {% else %}
+                        <span class="badge bg-light text-muted border p-2">
+                            <i class="fa-solid fa-lock me-1"></i> اعتماد وتوقيع المحضر محصور برئيس الفريق
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Side Guidance Panel -->
+    <div class="col-lg-4">
+        <div class="card card-custom border-0 shadow-sm p-3 mb-4">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-info-circle text-primary me-2"></i> جدول الزيارة الميدانية المعتمد
+            </h6>
+            {% if schedule %}
+            <div class="small mb-2">
+                <strong>تاريخ الزيارة:</strong> من <span class="font-monospace text-primary fw-bold">{{ schedule.start_date|date:"Y-m-d" }}</span> إلى <span class="font-monospace text-primary fw-bold">{{ schedule.end_date|date:"Y-m-d" }}</span>
+            </div>
+            <div class="small mb-2">
+                <strong>حالة الزيارة:</strong> <span class="badge bg-light text-dark border">{{ schedule.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                {{ schedule.notes|default:"النزول الميداني المعتمد من الأمانة العامة للمجلس." }}
+            </div>
+            {% else %}
+            <p class="text-muted small mb-0">لم يتم ربط جدول زيارة رسمي بهذا الملف بعد.</p>
+            {% endif %}
+        </div>
+
+        <div class="card card-custom border-0 shadow-sm p-3">
+            <h6 class="fw-bold text-dark mb-2">
+                <i class="fa-solid fa-sitemap text-success me-2"></i> موقع المحضر في دورة التقييم
+            </h6>
+            <p class="text-muted small mb-0">
+                يُعد محضر الزيارة الميدانية السند الواقعي المعتمد الذي تبنى عليه <strong>النتائج الأولية (المخرج 5)</strong> و<strong>مسودة التقرير الخارجي (المخرج 6)</strong>، ويوثق قانونياً كافة الشواهد العينية المستقاة من المقابلات والمعاينات.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
