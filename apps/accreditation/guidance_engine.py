@@ -273,7 +273,7 @@ def get_contextual_guidance(user, application):
                     {'text': 'توقيع إقرار عدم تعارض المصالح إلكترونياً لفتح صلاحية استعراض الشواهد.', 'done': False},
                 ]
                 guidance['primary_btn'] = {
-                    'url': f"/accreditation/{application.pk}/coi-declare/",
+                    'url': f"/accreditation/{application.pk}/coi/",
                     'label': 'توقيع إقرار النزاهة وعدم تعارض المصالح',
                     'icon': 'fa-solid fa-signature',
                     'class': 'btn-warning'
@@ -286,7 +286,7 @@ def get_contextual_guidance(user, application):
                     {'text': 'صياغة التقرير الخارجي النهائي وتحديد التوصيات وفرص التحسين.', 'done': False},
                 ]
                 guidance['primary_btn'] = {
-                    'url': f"/accreditation/{application.pk}/evaluation/rubric/",
+                    'url': f"/accreditation/{application.pk}/evaluation-rubrics/",
                     'label': 'رصد درجات التحكيم الميداني المستقل',
                     'icon': 'fa-solid fa-star-half-stroke',
                     'class': 'btn-success'
@@ -358,8 +358,8 @@ def get_contextual_guidance(user, application):
                 {'text': 'إصدار القرار الرسمي، ورقم القيد الوطني، وتوليد وثيقة شهادة الاعتماد (QR).', 'done': hasattr(application, 'council_decision')},
             ]
             guidance['primary_btn'] = {
-                'url': f"/decisions/issue-decision/{application.pk}/",
-                'label': 'جلسة التصويت وإصدار قرار الاعتماد والشهادة',
+                'url': f"/decisions/phase3/dossier/{application.pk}/",
+                'label': 'استعراض ملف التقييم الجامع وجلسة القرار',
                 'icon': 'fa-solid fa-stamp',
                 'class': 'btn-danger'
             }
@@ -389,7 +389,7 @@ def get_contextual_guidance(user, application):
                     {'text': 'يحق للجامعة قيد تظلم رسمي إلى لجنة التظلمات المستقلة خلال 30 يوماً.', 'done': False},
                 ]
                 guidance['primary_btn'] = {
-                    'url': f"/accreditation/{application.pk}/grievance/new/",
+                    'url': f"/accreditation/{application.pk}/grievance/create/",
                     'label': 'قيد تظلم وطعن رسمي في قرار المجلس',
                     'icon': 'fa-solid fa-scale-unbalanced-flip',
                     'class': 'btn-danger'

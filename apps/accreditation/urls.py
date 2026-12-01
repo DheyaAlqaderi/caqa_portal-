@@ -46,6 +46,7 @@ urlpatterns = [
     path('<int:pk>/assign-team/', views.assign_review_team, name='assign_review_team_alias'),
     path('<int:pk>/evaluation-rubrics/', views.external_rubrics_evaluation, name='external_rubrics_evaluation'),
     path('<int:pk>/coi/', views.coi_declare, name='coi_declare'),
+    path('<int:pk>/coi-declare/', views.coi_declare, name='coi_declare_alias'),
     path('<int:pk>/external-report/', views.external_report_manage, name='external_report_manage'),
     
     # مخرجات وتقارير التقييم الخارجي السبعة وسجل الوثائق
