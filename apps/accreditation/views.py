@@ -1062,7 +1062,7 @@ def coi_declare(request, pk):
                         f"لملف ({application.institution.name}) رقم ({application.application_number}). "
                         f"اضغط لإنشاء وتحديد خطة الزيارة وإرسالها مع التقييم الذاتي والشواهد للفريق."
                     ),
-                    url=f"/site-visits/{application.pk}/",
+                    url=f"/site-visits/app/{application.pk}/",
                 )
             messages.success(
                 request,
