@@ -253,6 +253,22 @@ def reviewer_clarification_respond(request, pk):
         clarification.replied_at = timezone.now()
         clarification.save()
 
+        # Sync University reply into Secretariat Central Hub Section 2 (إدارة تقارير الجامعات)
+        from .models import SecretariatHubState
+        from .phase2_views import get_council_secretary_users
+        from apps.accounts.models import send_notification
+        hub = SecretariatHubState.for_app(app)
+        hub.uni_reply_received_at = timezone.now()
+        hub.uni_reply_notes = f"[{clarification.document_name}]: {response_text[:400]}"
+        hub.save(update_fields=['uni_reply_received_at', 'uni_reply_notes', 'updated_at'])
+        for sec in get_council_secretary_users():
+            send_notification(
+                user=sec,
+                title=f"وصول رد وملاحظات من الجامعة: {app.institution.name} ({app.application_number})",
+                message=f"أرسلت مؤسسة ({app.institution.name}) رداً وإيضاحاً رسمياً على ({clarification.document_name}). يُعرض في القسم الثاني (إدارة تقارير الجامعات).",
+                url="/accreditation/secretariat-hub/?section=2",
+            )
+
         record_audit_log(
             user=request.user,
             action='CLARIFICATION_REPLIED',
@@ -320,6 +336,24 @@ def reviewer_visit_minutes_manage(request, pk):
             visit_minutes.is_submitted_to_council = True
             visit_minutes.submitted_at = timezone.now()
             visit_minutes.save()
+
+            # Sync Stage 4 Site Visit Minutes & Evidences into Secretariat Central Hub Section 3
+            from .models import SecretariatHubState
+            from .phase2_views import get_council_secretary_users
+            from apps.accounts.models import send_notification
+            hub = SecretariatHubState.for_app(application)
+            hub.site_visit_evidence_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
+            hub.save(update_fields=['site_visit_evidence_status', 'updated_at'])
+            for sec in get_council_secretary_users():
+                send_notification(
+                    user=sec,
+                    title=f"وصول شواهد ومحضر الزيارة الميدانية (المرحلة 4): {application.institution.name}",
+                    message=(
+                        f"رفع رئيس فريق التقييم الخارجي شواهد ومحضر الزيارة الميدانية (المرحلة 4) "
+                        f"للطلب ({application.application_number}). يُعرض في القسم الثالث لحفظه أو إرساله لمدير عام التقييم."
+                    ),
+                    url="/accreditation/secretariat-hub/?section=3",
+                )
 
             record_audit_log(
                 user=request.user,

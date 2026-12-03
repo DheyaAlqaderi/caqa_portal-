@@ -1,9 +1,58 @@
 from django.urls import path
-from . import views, reviewer_views, final_report_views, phase1_views, phase2_views
+from . import views, reviewer_views, final_report_views, phase1_views, phase2_views, secretariat_hub_views, dg_accreditation_hub_views, dg_evaluation_hub_views, dg_finance_hub_views, legal_director_hub_views, secgen_hub_views, reviewer_hub_views
 
 app_name = 'accreditation'
 
 urlpatterns = [
+    # External Reviewer Dual-Role Hub (رئيس الفريق 4 أقسام | عضو الفريق 3 أقسام)
+    path('reviewer-hub/', reviewer_hub_views.reviewer_hub_dashboard, name='reviewer_hub'),
+
+    # Secretary General Dedicated 4-Section Executive Hub (أمين عام الأمانة العامة)
+    path('secgen-hub/', secgen_hub_views.secgen_hub_dashboard, name='secgen_hub'),
+    path('secgen-hub/policy/<int:policy_pk>/elevate/', secgen_hub_views.secgen_elevate_policy_to_chairman, name='secgen_elevate_policy'),
+    path('secgen-hub/nomination/<int:nomination_pk>/elevate/', secgen_hub_views.secgen_elevate_nomination_to_chairman, name='secgen_elevate_nomination'),
+    path('secgen-hub/grievance/<int:grievance_pk>/elevate/', secgen_hub_views.secgen_elevate_grievance_to_chairman, name='secgen_elevate_grievance'),
+
+    # Legal Director & Appeals Dedicated 3-Section Hub (مدير الشؤون القانونية والطعون)
+    path('legal-hub/', legal_director_hub_views.legal_director_hub_dashboard, name='legal_director_hub'),
+    path('legal-hub/grievance/<int:grievance_pk>/review/', legal_director_hub_views.legal_hub_review_grievance, name='legal_hub_review_grievance'),
+    path('legal-hub/policy/<int:policy_pk>/opinion/', legal_director_hub_views.legal_hub_policy_opinion, name='legal_hub_policy_opinion'),
+    path('legal-hub/nomination/<int:nomination_pk>/opinion/', legal_director_hub_views.legal_hub_nomination_opinion, name='legal_hub_nomination_opinion'),
+
+    # DG Finance & Administration Dedicated 4-Section Hub (مدير عام الشؤون المالية والإدارية)
+    path('dg-finance-hub/', dg_finance_hub_views.dg_finance_hub_dashboard, name='dg_finance_hub'),
+    path('dg-finance-hub/fee-schedule/create/', dg_finance_hub_views.dg_finance_create_fee_schedule, name='dg_finance_create_fee_schedule'),
+
+    # DG Evaluation & External Review Dedicated 5-Section Hub (مدير عام التقييم والمراجعة الخارجية)
+    path('dg-evaluation-hub/', dg_evaluation_hub_views.dg_evaluation_hub_dashboard, name='dg_evaluation_hub'),
+    path('dg-evaluation-hub/<int:pk>/endorse-final/', dg_evaluation_hub_views.dg_eval_endorse_final_report, name='dg_eval_endorse_final'),
+
+    # DG Accreditation & Licensing Dedicated 4-Section Hub (مدير عام الاعتماد والتراخيص)
+    path('dg-accreditation-hub/', dg_accreditation_hub_views.dg_accreditation_hub_dashboard, name='dg_accreditation_hub'),
+
+    # Unified Secretariat Central Hub (سكرتارية الأمانة العامة الموحدة — 9 أقسام)
+    path('secretariat-hub/', secretariat_hub_views.secretariat_hub_dashboard, name='secretariat_hub'),
+    path('secretariat-hub/<int:pk>/sec1-reject/', secretariat_hub_views.sec1_reject_application, name='sec1_reject_app'),
+    path('secretariat-hub/<int:pk>/sec1-send-dg-acc/', secretariat_hub_views.sec1_send_app_to_dg_accreditation, name='sec1_send_dg_acc'),
+    path('secretariat-hub/<int:pk>/dg-acc-sign-app/', secretariat_hub_views.dg_acc_sign_application_return_to_sec, name='dg_acc_sign_app'),
+    path('secretariat-hub/<int:pk>/sec1-send-rejection-uni/', secretariat_hub_views.sec1_forward_dg_rejection_to_uni, name='sec1_send_rejection_uni'),
+    path('secretariat-hub/<int:pk>/sec2-refer-desk/', secretariat_hub_views.sec2_refer_ssr_to_desk_review, name='sec2_refer_desk'),
+    path('secretariat-hub/<int:pk>/sec3-external-action/', secretariat_hub_views.sec3_handle_external_report, name='sec3_external_action'),
+    path('secretariat-hub/<int:pk>/sec4-send-ssr-dg-acc/', secretariat_hub_views.sec4_send_ssr_to_dg_accreditation, name='sec4_send_ssr_dg_acc'),
+    path('secretariat-hub/<int:pk>/dg-acc-sign-ssr/', secretariat_hub_views.dg_acc_sign_ssr_return_to_sec, name='dg_acc_sign_ssr'),
+    path('secretariat-hub/<int:pk>/sec4-send-dg-eval/', secretariat_hub_views.sec4_send_signed_ssr_to_dg_eval, name='sec4_send_dg_eval'),
+    path('secretariat-hub/<int:pk>/sec4-dispatch-team/', secretariat_hub_views.sec4_dispatch_team_assignment, name='sec4_dispatch_team'),
+    path('secretariat-hub/<int:pk>/sec4-dispatch-ssr-team/', secretariat_hub_views.sec4_dispatch_ssr_to_team, name='sec4_dispatch_ssr_team'),
+    path('secretariat-hub/<int:pk>/send-visit-plan-chair/', secretariat_hub_views.sec_send_visit_plan_to_chair, name='sec_send_visit_plan_chair'),
+    path('secretariat-hub/<int:pk>/sec5-promote-secgen/', secretariat_hub_views.sec5_promote_to_secgen_queue, name='sec5_promote_secgen'),
+    path('secretariat-hub/sec6-grievance/<int:grievance_pk>/forward-chair/', secretariat_hub_views.sec6_forward_grievance_to_chair, name='sec6_forward_grievance_chair'),
+    path('secretariat-hub/sec6-grievance/<int:grievance_pk>/send-ruling-uni/', secretariat_hub_views.sec6_send_grievance_ruling_to_institution, name='sec6_send_grievance_ruling_uni'),
+    path('secretariat-hub/sec7-policy/<int:policy_pk>/dispatch/', secretariat_hub_views.sec7_dispatch_policy, name='sec7_dispatch_policy'),
+    path('secretariat-hub/sec7-nomination/<int:nomination_pk>/dispatch/', secretariat_hub_views.sec7_dispatch_nomination, name='sec7_dispatch_nomination'),
+    path('secretariat-hub/<int:pk>/sec8-send-dg-finance/', secretariat_hub_views.sec8_send_to_dg_finance, name='sec8_send_dg_finance'),
+    path('secretariat-hub/<int:pk>/sec8-send-cost-uni/', secretariat_hub_views.sec8_send_cost_to_institution, name='sec8_send_cost_uni'),
+    path('secretariat-hub/<int:pk>/dg-finance-clearance/', secretariat_hub_views.dg_finance_confirm_clearance, name='dg_finance_clearance'),
+    path('secretariat-hub/<int:pk>/sec9-dispatch-secgen/', secretariat_hub_views.sec9_dispatch_to_secgen, name='sec9_dispatch_secgen'),
     # Applications List by Track
     path('institutional/', views.institutional_list, name='institutional_list'),
     path('programmatic/', views.programmatic_list, name='programmatic_list'),

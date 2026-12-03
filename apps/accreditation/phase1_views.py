@@ -132,22 +132,24 @@ def verify_phase1_report_access(user, application):
             is_authorized_university_president(user, application)
         )
 
-    # 4. Pending DG Accreditation Verification (arrived at CAQA): University stakeholders + DG Accreditation ONLY
+    # 4. Pending Review (arrived at Secretariat Central Hub): University stakeholders + Secretariat + DG Accreditation
     if status == ApplicationStatus.PENDING_REVIEW:
         return (
             is_authorized_quality_officer(user, application) or
             is_authorized_college_dean(user, application) or
             is_authorized_university_president(user, application) or
+            user.role == User.Roles.COUNCIL_SECRETARY or
             is_authorized_dg_accreditation(user)
         )
 
     # 5. Pending Finance Cost Estimation OR Pending DG Final Decision:
-    # University stakeholders + DG Accreditation + DG Finance ONLY
+    # University stakeholders + Secretariat + DG Accreditation + DG Finance
     if status in [ApplicationStatus.PENDING_FINANCE_ESTIMATION, ApplicationStatus.PENDING_DG_FINAL_DECISION]:
         return (
             is_authorized_quality_officer(user, application) or
             is_authorized_college_dean(user, application) or
             is_authorized_university_president(user, application) or
+            user.role == User.Roles.COUNCIL_SECRETARY or
             is_authorized_dg_accreditation(user) or
             is_authorized_dg_finance(user)
         )
@@ -559,26 +561,41 @@ def university_president_endorse_phase1(request, pk):
                     request=request,
                 )
 
-                # STRICT NOTIFICATION: EXCLUSIVELY to DG Accreditation & Licensing ONLY
+                # Secretariat Central Hub (القسم 1: إدارة طلبات الاعتماد من الجامعات)
+                from .models import SecretariatHubState
+                hub = SecretariatHubState.for_app(application)
+                hub.app_intake_status = SecretariatHubState.AppIntakeStatus.RECEIVED_FROM_UNI
+                hub.app_received_at = timezone.now()
+                hub.save(update_fields=['app_intake_status', 'app_received_at', 'updated_at'])
+
+                # STRICT NOTIFICATION: EXCLUSIVELY to Council Secretariat (سكرتارية الأمانة العامة) ONLY!
+                # No direct notification from University to any other CAQA stakeholder.
                 college_part = f" - كلية ({eff_college.name})" if eff_college else ""
                 dean_part = " وعميد الكلية" if application.dean_endorsed else ""
-                for dg_acc in get_dg_accreditation_users():
+                sec_users = _dedupe_users(
+                    User.objects.filter(
+                        role=User.Roles.COUNCIL_SECRETARY,
+                        is_active=True,
+                        approval_status=User.ApprovalStatus.APPROVED,
+                    )
+                )
+                for sec_user in sec_users:
                     send_notification(
-                        user=dg_acc,
-                        title=f"وصول طلب اعتماد رسمي جديد من {application.institution.name}",
+                        user=sec_user,
+                        title=f"وصول تقرير طلب اعتماد رسمي جديد من {application.institution.name}",
                         message=(
-                            f"وصل طلب اعتماد رسمي جديد رقم ({application.application_number}) "
+                            f"وصل تقرير طلب اعتماد رسمي جديد رقم ({application.application_number}) "
                             f"من ({application.institution.name}){college_part} في مسار ({application.get_track_display()})"
                             f"{f' لبرنامج ({application.program.name})' if application.program else ''}، "
                             f"موقّع رسمياً من رئيس الجامعة ({pres_name}){dean_part}. "
-                            f"يرجى فتح تقرير الطلب للتحقق من التوقيعات واستيفاء التقرير وإحالته إلى مدير عام الشؤون المالية والإدارية لتحديد التكلفة."
+                            f"يُعرض الطلب في القسم الأول (إدارة طلبات الاعتماد من الجامعات) لاتخاذ إجراء الرفض أو الإرسال لمدير عام الاعتماد والتراخيص."
                         ),
-                        url=f"/accreditation/{application.pk}/report/",
+                        url="/accreditation/secretariat-hub/?section=1",
                     )
 
             messages.success(
                 request,
-                f"تم توقيع تقرير الطلب ({application.application_number}) وإرساله رسمياً إلى مدير عام الاعتماد والتراخيص بالأمانة العامة بنجاح."
+                f"تم توقيع تقرير الطلب ({application.application_number}) وإرساله رسمياً إلى سكرتارية الأمانة العامة للمجلس بنجاح."
             )
         except ValidationError as e:
             messages.error(request, f"تعذر إتمام التوقيع والإرسال: {e.message}")
@@ -750,27 +767,64 @@ def dg_finance_determine_cost(request, pk):
                     request=request,
                 )
 
-                # STRICT NOTIFICATION: EXCLUSIVELY back to DG Accreditation & Licensing ONLY
-                for dg_acc in get_dg_accreditation_users():
+                # Create/update official Invoice for the institution
+                fee_schedule = FeeSchedule.objects.filter(track=application.track).first() or FeeSchedule.objects.first()
+                if not fee_schedule:
+                    fee_schedule = FeeSchedule.objects.create(
+                        service_name=f"رسوم اعتماد {application.get_track_display()}",
+                        track=application.track,
+                        regulatory_reference="لائحة رسوم الاعتماد المعتمدة",
+                        amount_yer=cost_val,
+                    )
+                inv = application.invoices.order_by('-issued_at').first()
+                if inv:
+                    inv.total_amount = cost_val
+                    inv.save(update_fields=['total_amount'])
+                else:
+                    Invoice.objects.create(
+                        application=application,
+                        fee_schedule=fee_schedule,
+                        invoice_number=f"INV-{timezone.now().year}-{application.pk:04d}",
+                        total_amount=cost_val,
+                        status=Invoice.PaymentStatus.UNPAID,
+                    )
+
+                # Update Secretariat Central Hub Section 8 (إدارة التكليفات المالية والإخلاءات)
+                from .models import SecretariatHubState
+                hub = SecretariatHubState.for_app(application)
+                hub.finance_status = SecretariatHubState.FinanceStatus.COST_RECEIVED_FROM_FINANCE
+                hub.cost_received_at = timezone.now()
+                hub.save(update_fields=['finance_status', 'cost_received_at', 'updated_at'])
+
+                # STRICT NOTIFICATION: Return costed file to Council Secretariat (Section 8) to send to Institution
+                sec_users = _dedupe_users(
+                    User.objects.filter(
+                        role=User.Roles.COUNCIL_SECRETARY,
+                        is_active=True,
+                        approval_status=User.ApprovalStatus.APPROVED,
+                    )
+                )
+                for sec_user in sec_users:
                     send_notification(
-                        user=dg_acc,
-                        title=f"وصول تقرير الطلب من الشؤون المالية مع تحديد التكلفة ({application.application_number})",
+                        user=sec_user,
+                        title=f"تم تحديد التكلفة من الشؤون المالية ({application.application_number}) — جاهز للإرسال للمؤسسة",
                         message=(
                             f"قام مدير عام الشؤون المالية والإدارية ({fin_name}) بتحديد التكلفة المالية "
                             f"لتقرير طلب الاعتماد رقم ({application.application_number}) لـ ({application.institution.name}) "
-                            f"بمبلغ ({cost_val:,.2f} {currency}) وإرساله إليكم. "
-                            f"يرجى فتح تقرير الطلب لاتخاذ قرار الموافقة أو الرفض."
+                            f"بمبلغ ({cost_val:,.2f} {currency}) وإعادته للقسم الثامن بالسكرتارية لإرساله إلى المؤسسة."
                         ),
-                        url=f"/accreditation/{application.pk}/report/",
+                        url="/accreditation/secretariat-hub/?section=8",
                     )
 
             messages.success(
                 request,
-                f"تم تحديد التكلفة المالية بمبلغ ({cost_val:,.2f} {currency}) وإعادة تقرير الطلب ({application.application_number}) إلى مدير عام الاعتماد والتراخيص بنجاح."
+                f"تم تحديد التكلفة المالية بمبلغ ({cost_val:,.2f} {currency}) وإعادة الملف إلى سكرتارية الأمانة العامة (القسم الثامن) لإرساله للمؤسسة بنجاح."
             )
         except ValidationError as e:
             messages.error(request, f"تعذر حفظ التكلفة وإرسال الطلب: {e.message}")
 
+    if request.POST.get('from_hub'):
+        return redirect('/accreditation/dg-finance-hub/?section=1')
     return redirect('accreditation:application_report', pk=pk)
 
 

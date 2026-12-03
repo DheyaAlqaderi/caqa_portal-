@@ -14,6 +14,9 @@ from .models import (
     CertificateRevocationRecord,
     BoardNomination,
     CouncilPolicy,
+    PolicyAcknowledgment,
+    OfficialCircular,
+    CircularAcknowledgment,
     SovereignTransaction,
 )
 
@@ -101,6 +104,24 @@ class BoardNominationAdmin(admin.ModelAdmin):
 
 @admin.register(CouncilPolicy)
 class CouncilPolicyAdmin(admin.ModelAdmin):
-    list_display = ('title', 'policy_type', 'status', 'submission_date', 'ratification_date', 'ministerial_decree_number')
-    list_filter = ('status', 'policy_type', 'submission_date')
-    search_fields = ('title', 'summary', 'ministerial_decree_number', 'council_session_ref')
+    list_display = ('reference_code', 'title', 'policy_type', 'version_number', 'status', 'target_audience', 'ratification_date', 'ministerial_decree_number')
+    list_filter = ('status', 'policy_type', 'target_audience', 'submission_date')
+    search_fields = ('reference_code', 'title', 'summary', 'ministerial_decree_number', 'council_session_ref')
+
+@admin.register(PolicyAcknowledgment)
+class PolicyAcknowledgmentAdmin(admin.ModelAdmin):
+    list_display = ('policy', 'user', 'institution', 'implementation_status', 'acknowledged_at')
+    list_filter = ('implementation_status', 'acknowledged_at')
+    search_fields = ('policy__title', 'user__username', 'institution__name')
+
+@admin.register(OfficialCircular)
+class OfficialCircularAdmin(admin.ModelAdmin):
+    list_display = ('circular_number', 'title', 'circular_type', 'target_audience', 'is_published', 'issue_date')
+    list_filter = ('circular_type', 'target_audience', 'is_published', 'is_active')
+    search_fields = ('circular_number', 'title', 'body')
+
+@admin.register(CircularAcknowledgment)
+class CircularAcknowledgmentAdmin(admin.ModelAdmin):
+    list_display = ('circular', 'user', 'institution', 'acknowledged_at')
+    list_filter = ('acknowledged_at',)
+    search_fields = ('circular__circular_number', 'user__username', 'institution__name')

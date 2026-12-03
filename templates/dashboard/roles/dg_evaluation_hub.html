@@ -1,0 +1,408 @@
+{% extends 'base.html' %}
+{% block title %}بوابة مدير عام التقييم والمراجعة الخارجية (5 أقسام){% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <!-- Executive Banner -->
+    <div class="card border-0 shadow-sm mb-3 text-white" style="background: linear-gradient(135deg, #2b194d 0%, #4e2a84 55%, #6f42c1 100%);">
+        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="small text-white-50 fw-semibold mb-1">
+                    <i class="fa-solid fa-magnifying-glass-chart me-1"></i>
+                    الأمانة العامة لمجلس الاعتماد الأكاديمي — الإدارة العامة للتقييم والمراجعة الخارجية
+                </div>
+                <h4 class="fw-bold mb-1">
+                    <i class="fa-solid fa-users-viewfinder me-2 text-warning"></i>
+                    بوابة مدير عام التقييم والمراجعة الخارجية (5 أقسام)
+                </h4>
+                <p class="mb-0 small text-white-75">
+                    تشكيل وتكليف فرق التقييم الخارجي، إعداد خطط الزيارات الميدانية، ومراجعة تقارير المحكمين الواردة عبر سكرتارية الأمانة العامة.
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="bg-white bg-opacity-10 rounded px-3 py-2 text-center border border-white border-opacity-25">
+                    <div class="small text-white-75">مهام بانتظار الإجراء</div>
+                    <div class="fs-4 fw-bold text-warning">{{ total_pending_all }}</div>
+                </div>
+                <a href="{% url 'accounts:notifications_list' %}" class="btn btn-light btn-sm fw-bold">
+                    <i class="fa-solid fa-bell text-primary me-1"></i> مركز الإشعارات
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar: 5 Departments -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm sticky-top" style="top: 1rem;">
+                <div class="card-header bg-dark text-white fw-bold py-2">
+                    <i class="fa-solid fa-layer-group me-2 text-warning"></i> أقسام التقييم والمراجعة الخارجية
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accreditation:dg_evaluation_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 {% if active_section == sec.num %}active fw-bold{% endif %}"
+                       {% if active_section == sec.num %}style="background-color: #6f42c1; border-color: #6f42c1;"{% endif %}>
+                        <span class="small">
+                            <i class="fa-solid {{ sec.icon }} me-2 {% if active_section != sec.num %}text-primary{% endif %}"></i>
+                            {{ sec.title }}
+                        </span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}
+                            <span class="badge rounded-pill bg-danger" title="بانتظار الإجراء">{{ sec.badge }}</span>
+                            {% endif %}
+                            <span class="badge rounded-pill {% if active_section == sec.num %}bg-white text-dark{% else %}bg-light text-dark border{% endif %}">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Workspace -->
+        <div class="col-lg-9">
+
+            <!-- ============================================================== -->
+            <!-- القسم 1: تعيين وتكليف فرق التقييم الخارجي                      -->
+            <!-- ============================================================== -->
+            {% if active_section == 1 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header text-white fw-bold d-flex justify-content-between align-items-center" style="background: #4e2a84;">
+                    <span><i class="fa-solid fa-users-gear me-2 text-warning"></i> القسم الأول: تعيين وتكليف فرق التقييم الخارجي</span>
+                    <span class="badge bg-white text-dark">وارد من القسم 4 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        عند اختيارك <strong>رئيس الفريق وأعضاء المحكمين الخارجيين</strong>، يتم إرسال تقرير بأسماء وبيانات الفريق تلقائياً إلى <strong>القسم الرابع بسكرتارية الأمانة العامة</strong> لترسل السكرتارية التكليف والتوجيه إليهم.
+                    </div>
+
+                    {% if sec1_pending_team %}
+                    {% for hub in sec1_pending_team %}
+                    {% with app=hub.application %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ app.application_number }}</span>
+                                <strong class="ms-2">{{ app.institution.name }}</strong>
+                                {% if app.effective_college %}<span class="text-muted small"> — {{ app.effective_college.name }}</span>{% endif %}
+                                {% if app.program %}<span class="badge bg-info text-dark ms-1">{{ app.program.name }}</span>{% endif %}
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a href="{% url 'accreditation:application_report' app.pk %}" class="btn btn-sm btn-outline-secondary">تقرير الطلب</a>
+                                <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-sm btn-outline-primary">التقييم الذاتي ({{ app.evidences.count }} شاهد)</a>
+                            </div>
+                        </div>
+                        <div class="card-body small">
+                            <form method="POST" action="{% url 'accreditation:assign_review_team' app.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-5">
+                                        <label class="form-label fw-bold mb-1">رئيس فريق التقييم الخارجي: <span class="text-danger">*</span></label>
+                                        <select name="chairperson" class="form-select form-select-sm" required>
+                                            <option value="">-- اختر رئيس الفريق --</option>
+                                            {% for ev in all_evaluators %}
+                                            <option value="{{ ev.pk }}">{{ ev.get_full_name|default:ev.username }}{% if ev.specialization %} ({{ ev.specialization }}){% endif %}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <label class="form-label fw-bold mb-1">أعضاء الفريق (المحكمون الخارجيون):</label>
+                                        <select name="members" class="form-select form-select-sm" multiple size="3">
+                                            {% for ev in all_evaluators %}
+                                            <option value="{{ ev.pk }}">{{ ev.get_full_name|default:ev.username }}{% if ev.specialization %} — {{ ev.specialization }}{% endif %}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <div class="form-text small">اضغط Ctrl لاختيار أكثر من عضو.</div>
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <button type="submit" class="btn btn-sm btn-primary fw-bold px-3">
+                                        <i class="fa-solid fa-user-check me-1"></i> اعتماد وتشكيل الفريق وإرسال تقرير الأسماء للسكرتارية (القسم 4)
+                                    </button>
+                                    <a href="{% url 'accreditation:assign_review_team' app.pk %}" class="btn btn-sm btn-outline-secondary">فتح صفحة التشكيل التفصيلية</a>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="fa-solid fa-circle-check fs-2 text-success opacity-50 mb-2"></i>
+                        <div>لا توجد ملفات بانتظار تشكيل فريق تقييم حالياً.</div>
+                    </div>
+                    {% endif %}
+
+                    {% if sec1_assigned_teams %}
+                    <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-users me-1 text-secondary"></i> الفرق التي تم تشكيلها وإرسال تقاريرها للسكرتارية</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>الطلب</th><th>المؤسسة</th><th>رئيس الفريق</th><th>حالة التنسيق في السكرتارية</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for hub in sec1_assigned_teams %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ hub.application.application_number }}</td>
+                                    <td>{{ hub.application.institution.name }}</td>
+                                    <td>{% if hub.application.review_team %}{{ hub.application.review_team.chairperson.get_full_name|default:hub.application.review_team.chairperson.username }}{% else %}—{% endif %}</td>
+                                    <td><span class="badge bg-info text-dark">{{ hub.get_desk_status_display }}</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 2: إعداد واعتماد خطط الزيارات الميدانية                  -->
+            <!-- ============================================================== -->
+            {% elif active_section == 2 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-calendar-days me-2"></i> القسم الثاني: إعداد واعتماد خطط الزيارات الميدانية</span>
+                    <span class="badge bg-white text-primary">تُرسل للسكرتارية (القسمين 3 و4) لإبلاغ رئيس الفريق</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        بعد قبول الفريق وتوقيع إقرار النزاهة (`COI`)، أعدّ <strong>تقرير خطة الزيارة الميدانية</strong> هنا وسيتم إرساله تلقائياً إلى <strong>سكرتارية الأمانة العامة</strong> لترسله السكرتارية إلى رئيس فريق التقييم المكلف.
+                    </div>
+
+                    {% if sec2_ready_for_visit_plan %}
+                    {% for hub in sec2_ready_for_visit_plan %}
+                    {% with app=hub.application %}
+                    <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ app.application_number }}</span>
+                                <strong class="ms-2">{{ app.institution.name }}</strong>
+                                {% if app.review_team %}
+                                <span class="badge bg-success ms-1">رئيس الفريق: {{ app.review_team.chairperson.get_full_name|default:app.review_team.chairperson.username }}</span>
+                                {% endif %}
+                            </div>
+                            <span class="badge bg-info text-dark">{{ hub.get_desk_status_display }}</span>
+                        </div>
+                        <div class="card-body small">
+                            <form method="POST" action="{% url 'accreditation:dg_dispatch_visit_plan' app.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-3">
+                                        <label class="form-label fw-bold mb-1">تاريخ البدء:</label>
+                                        <input type="date" name="start_date" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label fw-bold mb-1">تاريخ الاختتام:</label>
+                                        <input type="date" name="end_date" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">موقع الزيارة والمنشآت:</label>
+                                        <input type="text" name="visit_location" class="form-control form-control-sm" value="المقر الرئيسي لـ {{ app.institution.name }}" required>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold mb-1">البرنامج الزمني التفصيلي للزيارة:</label>
+                                    <textarea name="agenda_details" rows="2" class="form-control form-control-sm" placeholder="اليوم 1: اللقاء الافتتاحي وفحص الوثائق | اليوم 2: معاينة المعامل والمقابلات | اليوم 3: اللقاء الختامي..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                                    <i class="fa-solid fa-paper-plane me-1"></i> اعتماد تقرير خطة الزيارة وإرساله للسكرتارية (لإبلاغ رئيس الفريق)
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">لا توجد فرق جاهزة لإعداد خطة زيارة جديدة حالياً.</div>
+                    {% endif %}
+
+                    {% if sec2_sent_visit_plans %}
+                    <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-check-double me-1 text-success"></i> خطط الزيارات المعتمدة والمرسلة للسكرتارية</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>الطلب</th><th>المؤسسة</th><th>فترة الزيارة</th><th>الحالة</th><th>عرض</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for hub in sec2_sent_visit_plans %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ hub.application.application_number }}</td>
+                                    <td>{{ hub.application.institution.name }}</td>
+                                    <td>{% if hub.application.site_visit %}{{ hub.application.site_visit.start_date }} → {{ hub.application.site_visit.end_date }}{% else %}—{% endif %}</td>
+                                    <td><span class="badge bg-success">{{ hub.get_desk_status_display }}</span></td>
+                                    <td><a href="{% url 'site_visits:console' hub.application.pk %}">خطة الزيارة</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 3: تقارير فرق التقييم الواردة من السكرتارية               -->
+            <!-- ============================================================== -->
+            {% elif active_section == 3 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-file-shield me-2 text-warning"></i> القسم الثالث: تقارير فرق التقييم الواردة من سكرتارية الأمانة</span>
+                    <span class="badge bg-warning text-dark">وارد من القسم 3 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    {% if sec3_incoming_reports %}
+                    {% for hub in sec3_incoming_reports %}
+                    {% with app=hub.application %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ app.application_number }}</span>
+                                <strong class="ms-2">{{ app.institution.name }}</strong>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                {% if hub.prelim_report_status == 'SENT_TO_DG_EVAL' %}
+                                <a href="{% url 'accreditation:preliminary_comparison_report' app.pk %}" class="btn btn-sm btn-outline-primary">التقرير الأولي المقارن</a>
+                                {% endif %}
+                                {% if hub.site_visit_evidence_status == 'SENT_TO_DG_EVAL' %}
+                                <a href="{% url 'accreditation:reviewer_visit_minutes_manage' app.pk %}" class="btn btn-sm btn-outline-success">شواهد ومحضر الزيارة (المرحلة 4)</a>
+                                {% endif %}
+                                {% if hub.final_report_status == 'SENT_TO_DG_EVAL' %}
+                                <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" class="btn btn-sm btn-outline-danger fw-bold">التقرير الخارجي النهائي</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="card-body small">
+                            {% if hub.final_report_status == 'SENT_TO_DG_EVAL' %}
+                            <form method="POST" action="{% url 'accreditation:dg_eval_endorse_final' app.pk %}">
+                                {% csrf_token %}
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold mb-1">ملاحظات وتوصية مدير عام التقييم والمراجعة الخارجية على التقرير النهائي:</label>
+                                    <textarea name="notes" rows="2" class="form-control form-control-sm" placeholder="تمت مراجعة التقرير الخارجي النهائي ومطابقته لمعايير المجلس..."></textarea>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <button type="submit" name="endorse_decision" value="APPROVE" class="btn btn-sm btn-success fw-bold px-3">
+                                        <i class="fa-solid fa-check-double me-1"></i> اعتماد التقرير النهائي وإعادته للسكرتارية (جاهز للأمين العام — القسم 9)
+                                    </button>
+                                    <button type="submit" name="endorse_decision" value="RETURN" class="btn btn-sm btn-outline-warning text-dark fw-bold px-3">
+                                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة التقرير بملاحظات فنية للسكرتارية (القسم 3)
+                                    </button>
+                                </div>
+                            </form>
+                            {% else %}
+                            <span class="text-muted">تقرير مرحلي وارد للاطلاع والمراجعة الفنية (الأولي أو شواهد الزيارة الميدانية).</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-5 text-muted">لا توجد تقارير محالة من القسم الثالث بالسكرتارية حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 4: السجل الوطني للخبراء والمحكمين الخارجيين               -->
+            <!-- ============================================================== -->
+            {% elif active_section == 4 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-info text-dark fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-address-book me-2"></i> القسم الرابع: السجل الوطني للخبراء والمحكمين الخارجيين</span>
+                    <span class="badge bg-dark text-white">حالات تعارض مصالح مسجلة: {{ conflict_count }}</span>
+                </div>
+                <div class="card-body">
+                    <form method="GET" action="{% url 'accreditation:dg_evaluation_hub' %}" class="row g-2 mb-3">
+                        <input type="hidden" name="section" value="4">
+                        <div class="col-md-6">
+                            <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="بحث بالاسم أو التخصص...">
+                        </div>
+                        <div class="col-md-4 d-flex align-items-center">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="certified" value="1" id="certOnly" {% if certified_only %}checked{% endif %}>
+                                <label class="form-check-label small fw-bold" for="certOnly">المحكمون المعتمدون فقط</label>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">بحث</button>
+                        </div>
+                    </form>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle border small mb-0">
+                            <thead class="table-light">
+                                <tr><th>الخبير / المحكم</th><th>التخصص</th><th>الاعتماد الوطني</th><th>رئاسة فرق</th><th>عضوية فرق</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for ev in evaluators_list %}
+                                <tr>
+                                    <td><strong>{{ ev.get_full_name|default:ev.username }}</strong> <span class="text-muted font-monospace">({{ ev.username }})</span></td>
+                                    <td>{{ ev.specialization|default:"—" }}</td>
+                                    <td>{% if ev.is_certified_evaluator %}<span class="badge bg-success">معتمد ✓</span>{% else %}<span class="badge bg-secondary">قيد التحديث</span>{% endif %}</td>
+                                    <td><span class="badge bg-primary">{{ ev.chaired_count }}</span></td>
+                                    <td><span class="badge bg-info text-dark">{{ ev.member_count }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا يوجد محكمون مطابقون للبحث.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 5: أرشيف التقييمات والزيارات الميدانية وسجل الإجراءات     -->
+            <!-- ============================================================== -->
+            {% elif active_section == 5 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-secondary text-white fw-bold">
+                    <i class="fa-solid fa-box-archive me-2"></i> القسم الخامس: أرشيف التقييمات والزيارات الميدانية وسجل الإجراءات
+                </div>
+                <div class="card-body">
+                    <h6 class="fw-bold mb-2">1. سجل الزيارات الميدانية ({{ archive_visits|length }})</h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle small">
+                            <thead class="table-light">
+                                <tr><th>الطلب</th><th>المؤسسة</th><th>التاريخ</th><th>الموقع</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for v in archive_visits %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'site_visits:console' v.application.pk %}">{{ v.application.application_number }}</a></td>
+                                    <td>{{ v.application.institution.name }}</td>
+                                    <td class="font-monospace">{{ v.start_date }} → {{ v.end_date }}</td>
+                                    <td>{{ v.visit_location }}</td>
+                                    <td><span class="badge bg-primary">{{ v.get_status_display }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد زيارات مسجلة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">2. أحدث حركات وإجراءات الإدارة العامة للتقييم</h6>
+                    <div class="list-group list-group-flush small">
+                        {% for log in my_action_logs %}
+                        <div class="list-group-item d-flex justify-content-between align-items-start py-2">
+                            <div>
+                                <div class="fw-bold text-dark">{{ log.title }}</div>
+                                {% if log.notes %}<div class="text-muted">{{ log.notes }}</div>{% endif %}
+                            </div>
+                            <span class="text-muted font-monospace small">{{ log.created_at|date:"Y-m-d H:i" }}</span>
+                        </div>
+                        {% empty %}
+                        <div class="text-center text-muted py-3">لا توجد حركات مسجلة بعد.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+{% endblock %}

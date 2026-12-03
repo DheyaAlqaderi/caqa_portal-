@@ -46,51 +46,58 @@ def get_authorized_recipients(sender):
             ]
         ).order_by('role', 'first_name')
 
-    # 4. University Representative (INSTITUTION_OFFICER / UNIVERSITY_PRESIDENT):
-    # CAN communicate with: Officers & President of their own university, DG Accreditation, DG Evaluation, Secretary General, Secretariat.
-    # CANNOT communicate with: External Reviewers (anti-influence gate), Board Members.
-    if sender.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]:
+    # 4. University Representative (INSTITUTION_OFFICER / UNIVERSITY_PRESIDENT / COLLEGE_DEAN / COLLEGE_QUALITY_OFFICER):
+    # STRICT Hub & Spoke: CAN communicate with own institution leadership + Unified Secretariat + Secretary General + Admin ONLY.
+    # CANNOT bypass Secretariat to Directorates General, External Reviewers, or Board Members.
+    if sender.role in [
+        User.Roles.INSTITUTION_OFFICER,
+        User.Roles.UNIVERSITY_PRESIDENT,
+        User.Roles.COLLEGE_DEAN,
+        User.Roles.COLLEGE_QUALITY_OFFICER,
+    ]:
         return base_qs.filter(
-            Q(institution_id=sender.institution_id, role__in=[User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]) |
+            Q(institution_id=sender.institution_id, role__in=[
+                User.Roles.INSTITUTION_OFFICER,
+                User.Roles.UNIVERSITY_PRESIDENT,
+                User.Roles.COLLEGE_DEAN,
+                User.Roles.COLLEGE_QUALITY_OFFICER,
+            ]) |
             Q(role__in=[
-                User.Roles.DG_ACCREDITATION,
-                User.Roles.DG_EVALUATION,
-                User.Roles.DG_FINANCE_ADMIN,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
                 User.Roles.COUNCIL_SECRETARY,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
                 User.Roles.ADMIN,
             ])
         ).order_by('role', 'first_name')
 
     # 5. External Reviewer (EXTERNAL_REVIEWER):
-    # CAN communicate with: DG Evaluation, Secretary General, Secretariat, and peer reviewers.
-    # CANNOT communicate with: Institution Officers, Board Members.
+    # STRICT Hub & Spoke: CAN communicate with Unified Secretariat, Secretary General, peer reviewers, and Admin ONLY.
+    # CANNOT communicate with Institution Officers, Directorates directly, or Board Members.
     if sender.role == User.Roles.EXTERNAL_REVIEWER:
         return base_qs.filter(
             role__in=[
-                User.Roles.DG_EVALUATION,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
                 User.Roles.COUNCIL_SECRETARY,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
                 User.Roles.EXTERNAL_REVIEWER,
                 User.Roles.ADMIN,
             ]
         ).order_by('role', 'first_name')
 
     # 6. Legal Director (LEGAL_DIRECTOR):
-    # Communicates with: Chairman, Secretary General, Board Members, DGs.
+    # Communicates with: Secretariat, Secretary General, Chairman, Board Members, Admin.
     if sender.role == User.Roles.LEGAL_DIRECTOR:
         return base_qs.filter(
             role__in=[
+                User.Roles.COUNCIL_SECRETARY,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
                 User.Roles.COUNCIL_CHAIRMAN,
                 User.Roles.COUNCIL_VICE_CHAIRMAN,
                 User.Roles.BOARD_MEMBER,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
-                User.Roles.DG_ACCREDITATION,
                 User.Roles.ADMIN,
             ]
         ).order_by('role', 'first_name')
 
-    # 7. Specialized Director Generals (Accreditation, Evaluation, Quality, Finance, IT)
+    # 7. Specialized Director Generals (Accreditation, Evaluation, Quality, Finance, IT):
+    # STRICT Hub & Spoke: Inter-directorate + Secretariat + Secretary General + Chairman + Admin (NO direct University/Reviewer bypass).
     directorates = [
         User.Roles.DG_ACCREDITATION,
         User.Roles.DG_EVALUATION,
@@ -99,21 +106,14 @@ def get_authorized_recipients(sender):
         User.Roles.IT_DIRECTOR,
     ]
     if sender.role in directorates:
-        # Inter-directorate + Leadership
         allowed_roles = list(directorates) + [
-            User.Roles.COUNCIL_SECRETARY_GENERAL,
             User.Roles.COUNCIL_SECRETARY,
+            User.Roles.COUNCIL_SECRETARY_GENERAL,
             User.Roles.COUNCIL_CHAIRMAN,
+            User.Roles.LEGAL_DIRECTOR,
             User.Roles.ADMIN,
         ]
-        # Specific external reach per directorate:
-        extra_q = Q()
-        if sender.role in [User.Roles.DG_ACCREDITATION, User.Roles.DG_FINANCE_ADMIN]:
-            extra_q |= Q(role=User.Roles.INSTITUTION_OFFICER)
-        if sender.role == User.Roles.DG_EVALUATION:
-            extra_q |= Q(role=User.Roles.EXTERNAL_REVIEWER)
-
-        return base_qs.filter(Q(role__in=allowed_roles) | extra_q).order_by('role', 'first_name')
+        return base_qs.filter(role__in=allowed_roles).order_by('role', 'first_name')
 
     # Fallback default: Secretariat and Admin
     return base_qs.filter(
@@ -509,37 +509,77 @@ def sync_system_assets_to_library(user=None):
                     defaults={'notes': f"شاهد مرفق لطلب الاعتماد ({app.application_number}) - المؤشر ({ev.indicator.code if ev.indicator else 'عام'})"}
                 )
 
-    # 8. Sync Council Policies & General Regulations (اللوائح والسياسات العامة للمجلس)
-    from apps.decisions.models import CouncilPolicy, BoardNomination
-    for policy in CouncilPolicy.objects.select_related('ratified_by').all():
-        owner = chairman or sec_gen
+    # 8. Sync Council Policies & Official Circulars (اللوائح والسياسات العامة والتعاميم الرسمية)
+    from apps.decisions.models import CouncilPolicy, BoardNomination, OfficialCircular
+    from apps.decisions.policy_lifecycle_views import get_audience_users
+
+    for policy in CouncilPolicy.objects.select_related('ratified_by', 'published_by').all():
+        owner = policy.published_by or policy.ratified_by or chairman or sec_gen
+        if not owner:
+            continue
         title = f"لائحة / سياسة عامة: {policy.title} [{policy.get_policy_type_display()}]"
+        target_url = "/decisions/policies/registry/" if policy.is_published_effective else "/decisions/minister/policies/"
         doc, created = UserDocument.objects.get_or_create(
             title=title,
             doc_type=UserDocument.DocumentType.OFFICIAL_LETTER,
             defaults={
                 'owner': owner,
-                'description': f"وثيقة ولائحة مجلس الإدارة ({policy.council_session_ref}) - موقف المصادقة: {policy.get_status_display()}",
-                'system_source_url': "/decisions/minister/policies/",
+                'description': f"وثيقة ولائحة مجلس الإدارة ({policy.council_session_ref or policy.reference_code}) - موقف المصادقة والنفاذ: {policy.get_status_display()}",
+                'system_source_url': target_url,
                 'file': policy.document_file if policy.document_file else None,
             }
         )
-        if not created and not doc.system_source_url:
-            doc.system_source_url = "/decisions/minister/policies/"
+        if not created and doc.system_source_url != target_url:
+            doc.system_source_url = target_url
             doc.save(update_fields=['system_source_url'])
 
-        # Share to Minister, Chairman, Board Members, Secretary General
-        pol_stakeholders = User.objects.filter(
-            role__in=[User.Roles.MINISTER, User.Roles.COUNCIL_CHAIRMAN, User.Roles.BOARD_MEMBER, User.Roles.COUNCIL_SECRETARY_GENERAL],
-            is_active=True
-        )
+        # If EFFECTIVE or RATIFIED -> disseminate to the exact configured target_audience (including Universities/Reviewers/DGs)!
+        # Otherwise -> share only with governance leadership & Secretariat & Legal
+        if policy.is_published_effective:
+            pol_stakeholders = get_audience_users(policy.target_audience)
+        else:
+            pol_stakeholders = User.objects.filter(
+                role__in=[
+                    User.Roles.MINISTER,
+                    User.Roles.COUNCIL_CHAIRMAN,
+                    User.Roles.BOARD_MEMBER,
+                    User.Roles.COUNCIL_SECRETARY_GENERAL,
+                    User.Roles.COUNCIL_SECRETARY,
+                    User.Roles.LEGAL_DIRECTOR,
+                ],
+                is_active=True,
+            )
         for st in pol_stakeholders:
             if st != owner:
                 DocumentShare.objects.get_or_create(
                     document=doc,
                     sender=owner,
                     recipient=st,
-                    defaults={'notes': f"نسخة للاطلاع والمتابعة للائحة/سياسة المجلس العامة ({policy.title})"}
+                    defaults={'notes': f"نسخة رسمية للائحة/سياسة المجلس ({policy.title} v{policy.version_number}) — الحالة: {policy.get_status_display()}"}
+                )
+
+    for circular in OfficialCircular.objects.filter(is_published=True, is_active=True).select_related('issued_by'):
+        c_owner = circular.issued_by or chairman or sec_gen
+        if not c_owner:
+            continue
+        c_title = f"تعميم رسمي [{circular.circular_number}]: {circular.title}"
+        c_doc, _ = UserDocument.objects.get_or_create(
+            title=c_title,
+            doc_type=UserDocument.DocumentType.OFFICIAL_LETTER,
+            defaults={
+                'owner': c_owner,
+                'description': f"{circular.get_circular_type_display()} | {circular.body[:200]}",
+                'system_source_url': "/decisions/policies/registry/?tab=circulars",
+                'file': circular.attachment if circular.attachment else None,
+            }
+        )
+        for st in get_audience_users(circular.target_audience):
+            if st != c_owner:
+                DocumentShare.objects.get_or_create(
+                    document=c_doc,
+                    sender=c_owner,
+                    recipient=st,
+                    defaults={'notes': f"تعميم رسمي رقم ({circular.circular_number}): {circular.title}"}
                 )
 
     # 9. Sync Board Nominations (مذكرات الترشيح لمجلس الوزراء والقرار الجمهوري)

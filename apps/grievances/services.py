@@ -904,6 +904,17 @@ def _notify_grievance_stakeholders(grievance, event: str) -> None:
     inst_name = grievance.institution.name
 
     if event == 'SUBMITTED':
+        # Notify Unified Secretariat (القسم 6: طلبات التظلم) so Secretariat routes to Grievance Chair
+        for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+            send_notification(
+                user=u,
+                title=f"وصول طلب تظلم جديد من جامعة: {grv_num} ({inst_name})",
+                message=(
+                    f"وصلت عريضة تظلم رسمية رقم ({grv_num}) من مؤسسة ({inst_name}) "
+                    f"إلى القسم السادس (طلبات التظلم) بسكرتارية الأمانة لإرسالها إلى رئيس لجنة التظلمات والطعون."
+                ),
+                url="/accreditation/secretariat-hub/?section=6",
+            )
         # Notify LEGAL_DIRECTOR
         for u in User.objects.filter(role=User.Roles.LEGAL_DIRECTOR, is_active=True):
             send_notification(
@@ -975,6 +986,17 @@ def _notify_grievance_stakeholders(grievance, event: str) -> None:
             )
 
     elif event == 'FINAL_RULING':
+        # Notify Unified Secretariat (القسم 6: طلبات التظلم) to dispatch final Council ruling to Institution
+        for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+            send_notification(
+                user=u,
+                title=f"وصول قرار المجلس النهائي في التظلم ({grv_num}) لإرساله للمؤسسة",
+                message=(
+                    f"صدر قرار المجلس النهائي في التظلم رقم ({grv_num}) لمؤسسة ({inst_name}): "
+                    f"{grievance.get_status_display()}. اضغط لإرسال القرار النهائي رسمياً للمؤسسة المتظلمة."
+                ),
+                url="/accreditation/secretariat-hub/?section=6",
+            )
         # Notify university president of outcome
         send_notification(
             user=grievance.submitted_by,

@@ -1333,13 +1333,30 @@ class CouncilPolicy(models.Model):
 
     class RatificationStatus(models.TextChoices):
         DRAFT = 'DRAFT', 'مسودة سياسة/لائحة'
+        UNDER_LEGAL_REVIEW = 'UNDER_LEGAL_REVIEW', 'قيد المراجعة القانونية'
+        LEGAL_CLEARED = 'LEGAL_CLEARED', 'مستوفية ومجازة قانونياً'
+        NEEDS_LEGAL_REVISION = 'NEEDS_LEGAL_REVISION', 'معادة من الشؤون القانونية للتعديل الصياغي'
+        SUBMITTED_TO_COUNCIL = 'SUBMITTED_TO_COUNCIL', 'مرفوعة لمجلس الإدارة للنظر والإقرار'
         COUNCIL_APPROVED = 'COUNCIL_APPROVED', 'مقرة من مجلس الإدارة'
         PENDING_RATIFICATION = 'PENDING_RATIFICATION', 'معروضة للمصادقة الوزارية'
         RATIFIED = 'RATIFIED', 'مصادق عليها بقرار وزاري'
         EFFECTIVE = 'EFFECTIVE', 'نافذة ومنشورة رسمياً'
         RETURNED_WITH_REMARKS = 'RETURNED_WITH_REMARKS', 'معادة للمجلس بملاحظات للتعديل'
         REJECTED = 'REJECTED', 'غير مصادق عليها'
+        SUPERSEDED = 'SUPERSEDED', 'ملغاة / مستبدلة بإصدار أحدث'
 
+    class TargetAudience(models.TextChoices):
+        ALL_STAKEHOLDERS = 'ALL_STAKEHOLDERS', 'كافة الجهات (الجامعات، الإدارات، المراجعون، المجلس)'
+        UNIVERSITIES_ONLY = 'UNIVERSITIES_ONLY', 'مؤسسات التعليم العالي والجامعات والكليات'
+        INTERNAL_DIRECTORATES = 'INTERNAL_DIRECTORATES', 'الإدارات العامة والسكرتارية الداخلية'
+        EXTERNAL_REVIEWERS = 'EXTERNAL_REVIEWERS', 'فرق وخبراء التقييم والمراجعة الخارجية'
+        COUNCIL_GOVERNANCE = 'COUNCIL_GOVERNANCE', 'مجلس الإدارة والقيادة العليا والوزارة'
+
+    reference_code = models.CharField(
+        max_length=60,
+        blank=True,
+        verbose_name='الرقم المرجعي للائحة / السياسة'
+    )
     title = models.CharField(max_length=255, verbose_name='عنوان السياسة / اللائحة العامة')
     policy_type = models.CharField(
         max_length=50,
@@ -1348,8 +1365,47 @@ class CouncilPolicy(models.Model):
         verbose_name='نوع الوثيقة / اللائحة'
     )
     version_number = models.CharField(max_length=20, default='1.0', verbose_name='رقم الإصدار')
-    council_session_ref = models.CharField(max_length=150, verbose_name='مرجع إقرار مجلس الإدارة (رقم وتاريخ الجلسة)')
-    submission_date = models.DateField(default=timezone.now, verbose_name='تاريخ الإحالة إلى معالي الوزير')
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='proposed_council_policies',
+        verbose_name='المسؤول / الجهة المنشئة للمسودة'
+    )
+    proposing_department = models.CharField(
+        max_length=150,
+        blank=True,
+        verbose_name='الإدارة / الجهة المقترحة'
+    )
+    target_audience = models.CharField(
+        max_length=30,
+        choices=TargetAudience.choices,
+        default=TargetAudience.ALL_STAKEHOLDERS,
+        verbose_name='نطاق النشر والتطبيق الملزم'
+    )
+    supersedes_policy = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='superseded_by_policies',
+        verbose_name='يستبدل الإصدار السابق'
+    )
+    council_session_ref = models.CharField(
+        max_length=150,
+        blank=True,
+        verbose_name='مرجع إقرار مجلس الإدارة (رقم وتاريخ الجلسة)'
+    )
+    council_meeting = models.ForeignKey(
+        CouncilMeeting,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='discussed_policies',
+        verbose_name='جلسة المجلس المدرجة بها'
+    )
+    submission_date = models.DateField(default=timezone.now, verbose_name='تاريخ الإعداد / الإحالة')
     summary = models.TextField(verbose_name='خلاصة السياسة والأهداف الاستراتيجية')
     document_file = models.FileField(
         upload_to='policies/%Y/',
@@ -1361,7 +1417,30 @@ class CouncilPolicy(models.Model):
         max_length=30,
         choices=RatificationStatus.choices,
         default=RatificationStatus.PENDING_RATIFICATION,
-        verbose_name='موقف المصادقة الوزارية'
+        verbose_name='موقف المراجعة والمصادقة والنفاذ'
+    )
+    legal_review_status = models.CharField(
+        max_length=30,
+        blank=True,
+        verbose_name='نتيجة الفحص القانوني'
+    )
+    legal_opinion_notes = models.TextField(blank=True, verbose_name='مذكرة الرأي والمراجعة القانونية')
+    legal_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='legally_reviewed_policies',
+        verbose_name='المراجع القانوني'
+    )
+    legal_reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الرأي القانوني')
+    linked_standard_version = models.ForeignKey(
+        'standards.StandardVersion',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='governing_policies',
+        verbose_name='إصدار المعايير الوطنية المرتبط (لأدلة المعايير)'
     )
     ministerial_decree_number = models.CharField(max_length=120, blank=True, verbose_name='رقم وتاريخ القرار الوزاري بالمصادقة والنفاذ')
     ratification_date = models.DateField(null=True, blank=True, verbose_name='تاريخ المصادقة الوزارية')
@@ -1375,6 +1454,15 @@ class CouncilPolicy(models.Model):
         related_name='ratified_council_policies',
         verbose_name='المصادق (معالي الوزير)'
     )
+    published_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ النشر والتعميم الرسمي')
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='published_council_policies',
+        verbose_name='المسؤول الناشر'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1385,6 +1473,164 @@ class CouncilPolicy(models.Model):
 
     def __str__(self):
         return f"{self.title} v{self.version_number} ({self.get_status_display()})"
+
+    @property
+    def is_published_effective(self):
+        return self.status in [
+            self.RatificationStatus.RATIFIED,
+            self.RatificationStatus.EFFECTIVE,
+        ]
+
+
+class PolicyAcknowledgment(models.Model):
+    """
+    سجل الإقرار بالعلم والالتزام والتنفيذ للوائح والسياسات النافذة
+    من قبل الجامعات والكليات والإدارات العامة والمراجعين الخارجيين.
+    """
+    class ImplementationStatus(models.TextChoices):
+        ACKNOWLEDGED = 'ACKNOWLEDGED', 'تم الاطلاع والعلم الرسمي'
+        IN_IMPLEMENTATION = 'IN_IMPLEMENTATION', 'قيد التطبيق والتنفيذ'
+        IMPLEMENTED = 'IMPLEMENTED', 'تم التنفيذ والالتزام الكامل'
+
+    policy = models.ForeignKey(
+        CouncilPolicy,
+        on_delete=models.CASCADE,
+        related_name='acknowledgments',
+        verbose_name='اللائحة / السياسة'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='policy_acknowledgments',
+        verbose_name='المسؤول المقر بالعلم'
+    )
+    institution = models.ForeignKey(
+        'institutions.Institution',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='policy_acknowledgments',
+        verbose_name='المؤسسة الجامعية (إن وجدت)'
+    )
+    implementation_status = models.CharField(
+        max_length=25,
+        choices=ImplementationStatus.choices,
+        default=ImplementationStatus.ACKNOWLEDGED,
+        verbose_name='حالة التنفيذ والالتزام'
+    )
+    compliance_notes = models.TextField(blank=True, verbose_name='ملاحظات التنفيذ أو الإجراءات المتخذة')
+    acknowledged_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ ووقت الإقرار بالعلم')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'إقرار علم وتنفيذ لائحة/سياسة'
+        verbose_name_plural = 'سجل إقرارات العلم والتنفيذ للوائح والسياسات'
+        unique_together = [('policy', 'user')]
+        ordering = ['-acknowledged_at']
+
+    def __str__(self):
+        return f"{self.user} - {self.policy.title} ({self.get_implementation_status_display()})"
+
+
+class OfficialCircular(models.Model):
+    """
+    التعاميم والتوجيهات والوثائق التنظيمية الرسمية الصادرة عن القيادة العليا والوزارة
+    والموزعة عبر سكرتارية الأمانة العامة (القسم 7) إلى الجامعات والإدارات والمراجعين.
+    """
+    class CircularType(models.TextChoices):
+        MINISTERIAL_CIRCULAR = 'MINISTERIAL_CIRCULAR', 'تعميم وزاري رسمي'
+        COUNCIL_DIRECTIVE = 'COUNCIL_DIRECTIVE', 'توجيه / تعميم من رئاسة مجلس الاعتماد'
+        SECRETARIAT_CIRCULAR = 'SECRETARIAT_CIRCULAR', 'تعميم تنفيذي من الأمانة العامة'
+        GUIDANCE_MANUAL = 'GUIDANCE_MANUAL', 'دليل إرشادي / وثيقة مرجعية رسمية'
+        FEE_UPDATE_NOTICE = 'FEE_UPDATE_NOTICE', 'تعميم تحديث الرسوم وأجور الخدمات'
+
+    circular_number = models.CharField(max_length=60, unique=True, verbose_name='رقم التعميم / الوثيقة الرسمي')
+    title = models.CharField(max_length=255, verbose_name='عنوان التعميم / الوثيقة')
+    circular_type = models.CharField(
+        max_length=35,
+        choices=CircularType.choices,
+        default=CircularType.COUNCIL_DIRECTIVE,
+        verbose_name='تصنيف التعميم / الوثيقة'
+    )
+    body = models.TextField(verbose_name='نص التعميم والتوجيهات الملزمة')
+    attachment = models.FileField(
+        upload_to='circulars/%Y/',
+        blank=True,
+        null=True,
+        verbose_name='الوثيقة الرسمية المرفقة (PDF)'
+    )
+    target_audience = models.CharField(
+        max_length=30,
+        choices=CouncilPolicy.TargetAudience.choices,
+        default=CouncilPolicy.TargetAudience.ALL_STAKEHOLDERS,
+        verbose_name='الفئة المستهدفة بالتعميم'
+    )
+    linked_policy = models.ForeignKey(
+        CouncilPolicy,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='circulars',
+        verbose_name='اللائحة / السياسة المرتبطة (اختياري)'
+    )
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='issued_official_circulars',
+        verbose_name='المسؤول المُصدِر'
+    )
+    issue_date = models.DateField(default=timezone.now, verbose_name='تاريخ الإصدار')
+    effective_date = models.DateField(null=True, blank=True, verbose_name='تاريخ بدء النفاذ')
+    is_published = models.BooleanField(default=False, verbose_name='منشور ومعمم رسمياً')
+    published_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ ووقت النشر')
+    is_active = models.BooleanField(default=True, verbose_name='ساري المفعول')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'تعميم ووثيقة رسمية'
+        verbose_name_plural = 'سجل التعاميم والوثائق التنظيمية الرسمية'
+        ordering = ['-issue_date', '-created_at']
+
+    def __str__(self):
+        return f"{self.circular_number}: {self.title}"
+
+
+class CircularAcknowledgment(models.Model):
+    """سجل تأكيد الاطلاع والعلم بالتعاميم الرسمية."""
+    circular = models.ForeignKey(
+        OfficialCircular,
+        on_delete=models.CASCADE,
+        related_name='acknowledgments',
+        verbose_name='التعميم الرسمي'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='circular_acknowledgments',
+        verbose_name='المستخدم المقر'
+    )
+    institution = models.ForeignKey(
+        'institutions.Institution',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='circular_acknowledgments',
+        verbose_name='المؤسسة الجامعية'
+    )
+    notes = models.TextField(blank=True, verbose_name='ملاحظات التنفيذ')
+    acknowledged_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ الاطلاع')
+
+    class Meta:
+        verbose_name = 'إقرار اطلاع على تعميم'
+        verbose_name_plural = 'سجل إقرارات الاطلاع على التعاميم'
+        unique_together = [('circular', 'user')]
+        ordering = ['-acknowledged_at']
+
+    def __str__(self):
+        return f"{self.user} - {self.circular.circular_number}"
 
 
 class SovereignTransaction(models.Model):

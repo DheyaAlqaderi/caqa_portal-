@@ -25,6 +25,7 @@ from .models import (
     ConflictOfInterestDeclaration,
     GrievanceAppeal,
     SecretariatAssessmentComparisonReport,
+    SecretariatHubState,
 )
 from .workflow import WorkflowEngine
 from apps.standards.models import (
@@ -440,38 +441,31 @@ def self_study_edit(request, pk):
                     request=request
                 )
 
+                # Update Secretariat Central Hub (القسم 2: إدارة تقارير الجامعات)
+                hub = SecretariatHubState.for_app(application)
+                hub.uni_report_status = SecretariatHubState.UniReportStatus.SSR_RECEIVED_FROM_UNI
+                hub.ssr_received_at = timezone.now()
+                hub.save(update_fields=['uni_report_status', 'ssr_received_at', 'updated_at'])
+
                 eff_college = application.effective_college
                 college_part = f" - {eff_college.name}" if eff_college else ""
 
-                # 1. Notify DG Accreditation & Licensing ONLY
-                for dg_acc in get_dg_accreditation_users():
-                    send_notification(
-                        user=dg_acc,
-                        title=f"وصول التقييم الذاتي والأدلة والشواهد: {application.institution.name}",
-                        message=(
-                            f"أرسل مسؤول جودة ({application.institution.name}){college_part} التقييم الذاتي (SSR) "
-                            f"وبنك الأدلة والشواهد ({application.evidences.count()} شاهد) للطلب رقم ({application.application_number}). "
-                            f"اضغط للاطلاع على التقييم الذاتي والشواهد وإحالتها مع تقرير الطلب إلى مدير عام التقييم والمراجعة الخارجية."
-                        ),
-                        url=f"/accreditation/{application.pk}/self-study/report/",
-                    )
-
-                # 2. Notify Council Secretariat (سكرتارية الأمانة) ONLY for Desk Review
+                # STRICT NOTIFICATION: EXCLUSIVELY to Unified Council Secretariat (القسم 2) ONLY
                 for sec in get_council_secretary_users():
                     send_notification(
                         user=sec,
-                        title=f"إحالة تقييم ذاتي وشواهد للفحص المكتبي: {application.institution.name}",
+                        title=f"وصول تقرير التقييم الذاتي والشواهد من جامعة: {application.institution.name}",
                         message=(
-                            f"وصل ملف التقييم الذاتي (SSR) والشواهد ({application.evidences.count()} شاهد) "
-                            f"من ({application.institution.name}){college_part} للطلب رقم ({application.application_number}). "
-                            f"يرجى إجراء الفحص المكتبي الشكلي والموضوعي."
+                            f"أرسل مسؤول جودة ({application.institution.name}){college_part} التقييم الذاتي (SSR) "
+                            f"وبنك الأدلة والشواهد ({application.evidences.count()} شاهد) للطلب رقم ({application.application_number}). "
+                            f"يُعرض التقرير في القسم الثاني (إدارة تقارير الجامعات) لإحالته إلى الفحص المكتبي."
                         ),
-                        url=f"/accreditation/{application.pk}/desk-review/",
+                        url="/accreditation/secretariat-hub/?section=2",
                     )
 
                 messages.success(
                     request,
-                    "تم إرسال التقييم الذاتي والأدلة والشواهد بنجاح إلى مدير عام الاعتماد والتراخيص وسكرتارية الأمانة للفحص المكتبي."
+                    "تم إرسال التقييم الذاتي والأدلة والشواهد بنجاح إلى سكرتارية الأمانة العامة (القسم الثاني: إدارة تقارير الجامعات)."
                 )
             except ValidationError as e:
                 messages.error(request, f"تعذر الإرسال: {e.message}")
@@ -774,18 +768,15 @@ def desk_review_process(request, pk):
             messages.success(request, f"تم بنجاح حفظ واعتماد نتيجة الفحص المكتبي ({desk_review.get_decision_display()}).")
 
             if target_status == ApplicationStatus.DESK_ACCEPTED:
-                # Notify EXCLUSIVELY DG Accreditation & Licensing so they review SSR+Evidences and refer to DG Evaluation
-                for dg_acc in get_dg_accreditation_users():
-                    send_notification(
-                        user=dg_acc,
-                        title=f"اكتمال الفحص المكتبي بنجاح: {application.institution.name} ({application.application_number})",
-                        message=(
-                            f"أتمّت سكرتارية الأمانة الفحص المكتبي لملف ({application.institution.name}) "
-                            f"بنسبة استيفاء ({desk_review.completeness_percentage}%). "
-                            f"اضغط للاطلاع على التقييم الذاتي والشواهد وإرسالها مع تقرير الطلب إلى مدير عام التقييم والمراجعة الخارجية."
-                        ),
-                        url=f"/accreditation/{application.pk}/self-study/report/",
-                    )
+                # Update Secretariat Central Hub Section 4 -> ready to send to DG Accreditation for signature
+                hub = SecretariatHubState.for_app(application)
+                hub.uni_report_status = SecretariatHubState.UniReportStatus.REFERRED_TO_DESK_REVIEW
+                hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.DESK_COMPLETED
+                hub.save(update_fields=['uni_report_status', 'desk_status', 'updated_at'])
+                messages.info(
+                    request,
+                    "أصبح التقرير جاهزاً في القسم الرابع (إدارة الفحص المكتبي) لإرساله إلى مدير عام الاعتماد والتراخيص للتوقيع."
+                )
             elif target_status == ApplicationStatus.DESK_DEFICIENCY:
                 if hasattr(application, 'self_study_report'):
                     application.self_study_report.is_locked = False
@@ -922,37 +913,32 @@ def assign_review_team(request, pk):
                 )
             members_summary = " | ".join(members_details_lines) if members_details_lines else "لا يوجد أعضاء إضافيون مسجلون بعد"
 
-            # 1. Notify Chairperson with full institution/location/track + ALL selected Team Members & details
-            send_notification(
-                user=chair_user,
-                title=f"تكليف برئاسة فريق التقييم الخارجي لزيارة: {application.institution.name}",
-                message=(
-                    f"تم تكليفكم برئاسة فريق التقييم الخارجي لزيارة ({target_desc}) | الموقع: {location_desc} | "
-                    f"نوع الطلب: ({application.get_track_display()}) برقم ({application.application_number}). "
-                    f"بيانات وأسماء أعضاء الفريق المختارين معكم: [{members_summary}]. "
-                    f"يرجى الدخول وتوقيع إقرار النزاهة والموافقة على التكليف."
-                ),
-                url=f"/accreditation/{application.pk}/coi/",
-            )
+            # Secretariat Central Hub (القسم 4): Notify Unified Secretariat with full Team Roster Report
+            # so Secretariat dispatches the official assignment & guidance to the Chairperson and Team Members.
+            hub = SecretariatHubState.for_app(application)
+            hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.TEAM_ASSIGNED_AT_SEC
+            hub.team_assigned_notified_at = timezone.now()
+            hub.save(update_fields=['desk_status', 'team_assigned_notified_at', 'updated_at'])
 
-            # 2. Notify Each Selected Team Member with institution/location/track + Chairperson name
-            for m_user in valid_members:
+            from .phase2_views import get_council_secretary_users
+            for sec in get_council_secretary_users():
                 send_notification(
-                    user=m_user,
-                    title=f"تكليف بعضوية فريق التقييم الخارجي لزيارة: {application.institution.name}",
+                    user=sec,
+                    title=f"تم تحديد وتكليف رئيس وفريق التقييم الخارجي: {application.institution.name}",
                     message=(
-                        f"تم تكليفكم بعضوية فريق التقييم الخارجي لزيارة ({target_desc}) | الموقع: {location_desc} | "
-                        f"نوع الطلب: ({application.get_track_display()}) برقم ({application.application_number}) "
-                        f"برئاسة ({chair_user.get_full_name() or chair_user.username}). "
-                        f"يرجى الدخول وتوقيع إقرار النزاهة والموافقة على التكليف."
+                        f"حدد مدير عام التقييم والمراجعة الخارجية رئيس وفريق التقييم الخارجي لزيارة ({target_desc}) "
+                        f"برقم ({application.application_number}). رئيس الفريق: ({chair_user.get_full_name() or chair_user.username}) | "
+                        f"الأعضاء: [{members_summary}]. اضغط في القسم الرابع لإرسال التكليف والتوجيه رسمياً إليهم."
                     ),
-                    url=f"/accreditation/{application.pk}/coi/",
+                    url="/accreditation/secretariat-hub/?section=4",
                 )
 
         messages.success(
             request,
-            f"تم اختيار وتكليف رئيس وأعضاء فريق المحكمين الخارجيين للطلب ({application.application_number}) وإرسال إشعارات التكليف وبيانات الفريق بنجاح."
+            f"تم تحديد وتكليف رئيس وأعضاء فريق التقييم الخارجي للطلب ({application.application_number}) وإرسال تقرير أسماء وبيانات الفريق إلى سكرتارية الأمانة العامة لإرسال التكليف والتوجيه إليهم."
         )
+        if request.POST.get('from_hub'):
+            return redirect('/accreditation/dg-evaluation-hub/?section=1')
         return redirect('accreditation:assign_review_team', pk=application.pk)
 
     team = getattr(application, 'review_team', None)
@@ -1052,21 +1038,33 @@ def coi_declare(request, pk):
             messages.warning(request, "تم تسجيل إفادتك بوجود تعارض مصالح وإشعار مدير عام التقييم والمراجعة الخارجية لاستبدالك.")
             return redirect('portal:reviewer_dashboard')
         else:
-            # STRICT NOTIFICATION: EXCLUSIVELY to DG_EVALUATION ONLY!
-            for dg_eval in get_dg_evaluation_users():
+            # Update Secretariat Central Hub Section 4 -> Ready for Secretariat to send SSR & Evidences to Team
+            from .phase2_views import get_council_secretary_users
+            hub = SecretariatHubState.for_app(application)
+            if hub.desk_status in [
+                SecretariatHubState.DeskReviewFlowStatus.NONE,
+                SecretariatHubState.DeskReviewFlowStatus.TEAM_ASSIGNED_AT_SEC,
+                SecretariatHubState.DeskReviewFlowStatus.TEAM_DISPATCHED_FOR_COI,
+            ]:
+                hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.COI_ACCEPTED_READY_FOR_SSR
+            hub.coi_notified_at = timezone.now()
+            hub.save(update_fields=['desk_status', 'coi_notified_at', 'updated_at'])
+
+            # STRICT NOTIFICATION: Notify Unified Council Secretariat (القسم 4) upon COI acceptance
+            for sec in get_council_secretary_users():
                 send_notification(
-                    user=dg_eval,
-                    title=f"موافقة وإقرار النزاهة من {role_desc}: {reviewer_name}",
+                    user=sec,
+                    title=f"تم القبول وإقرار النزاهة من {role_desc}: {reviewer_name}",
                     message=(
-                        f"قام {role_desc} ({reviewer_name}) بالموافقة وتوقيع إقرار النزاهة وخلو المصلحة "
+                        f"قام {role_desc} ({reviewer_name}) بقبول التكليف وتوقيع إقرار النزاهة وخلو المصلحة (COI) "
                         f"لملف ({application.institution.name}) رقم ({application.application_number}). "
-                        f"اضغط لإنشاء وتحديد خطة الزيارة وإرسالها مع التقييم الذاتي والشواهد للفريق."
+                        f"اضغط في القسم الرابع لإرسال التقييم الذاتي والشواهد الجامعية للفريق."
                     ),
-                    url=f"/site-visits/app/{application.pk}/",
+                    url="/accreditation/secretariat-hub/?section=4",
                 )
             messages.success(
                 request,
-                "تم توقيع إقرار النزاهة والموافقة بنجاح وإرسال إشعار إلى مدير عام التقييم والمراجعة الخارجية لإرسال خطة الزيارة والتقييم الذاتي والشواهد."
+                "تم توقيع إقرار النزاهة والموافقة بنجاح وإرسال إشعار إلى سكرتارية الأمانة العامة لإرسال التقييم الذاتي والشواهد وخطة الزيارة."
             )
             return redirect('portal:reviewer_dashboard')
 

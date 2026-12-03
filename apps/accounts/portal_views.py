@@ -63,6 +63,26 @@ def secretariat_dashboard(request):
     if not (user.is_superuser or user.role in SECRETARIAT_ROLES):
         raise PermissionDenied("غير مصرح لك بدخول بوابة الأمانة العامة والإدارات الفنية.")
 
+    # Unified Secretariat (COUNCIL_SECRETARY) goes directly into the 9-Section Central Hub
+    if user.role == User.Roles.COUNCIL_SECRETARY and not request.GET.get('legacy'):
+        from apps.accreditation.secretariat_hub_views import secretariat_hub_dashboard
+        return secretariat_hub_dashboard(request)
+
+    # DG Accreditation & Licensing goes directly into its dedicated 4-Section Hub
+    if user.role == User.Roles.DG_ACCREDITATION and not request.GET.get('legacy'):
+        from apps.accreditation.dg_accreditation_hub_views import dg_accreditation_hub_dashboard
+        return dg_accreditation_hub_dashboard(request)
+
+    # DG Evaluation & External Review goes directly into its dedicated 5-Section Hub
+    if user.role == User.Roles.DG_EVALUATION and not request.GET.get('legacy'):
+        from apps.accreditation.dg_evaluation_hub_views import dg_evaluation_hub_dashboard
+        return dg_evaluation_hub_dashboard(request)
+
+    # Secretary General goes directly into his dedicated 4-Section Executive Hub
+    if user.role == User.Roles.COUNCIL_SECRETARY_GENERAL and not request.GET.get('legacy'):
+        from apps.accreditation.secgen_hub_views import secgen_hub_dashboard
+        return secgen_hub_dashboard(request)
+
     directorate = request.GET.get('directorate', 'all')  # 'all', 'accreditation', 'evaluation', 'secretariat'
     active_tab = request.GET.get('tab', 'desk_review')    # 'desk_review', 'teams', 'visits', 'council_ready', 'all_apps'
     is_dg_accreditation = (user.role == User.Roles.DG_ACCREDITATION)
@@ -638,6 +658,10 @@ def reviewer_dashboard(request):
     if not (user.is_superuser or user.role == User.Roles.EXTERNAL_REVIEWER or user.is_reviewer):
         raise PermissionDenied("غير مصرح لك بدخول بوابة المحكمين والخبراء.")
 
+    if user.role == User.Roles.EXTERNAL_REVIEWER and not request.GET.get('legacy'):
+        from apps.accreditation.reviewer_hub_views import reviewer_hub_dashboard
+        return reviewer_hub_dashboard(request)
+
     active_tab = request.GET.get('tab', 'active_tasks')  # 'active_tasks', 'coi', 'rubrics', 'visits', 'reports', 'history'
 
     # جلب كافة الطلبات المعين فيها المحكم سواء كرئيس فريق أو كعضو مشارك
@@ -815,6 +839,15 @@ def council_dashboard(request):
     if not (user.is_superuser or user.role in BOARD_ROLES):
         raise PermissionDenied("غير مصرح لك بدخول منصة مجلس الإدارة وغرفة المداولات.")
 
+    # Phase 8 Dedicated Hubs: Strict separation between Council Chairman (6 sections) and Board Members (4 sections)
+    if user.role == User.Roles.COUNCIL_CHAIRMAN and not request.GET.get('legacy'):
+        from apps.decisions.council_hubs_views import chairman_hub_dashboard
+        return chairman_hub_dashboard(request)
+
+    if user.role in [User.Roles.BOARD_MEMBER, User.Roles.COUNCIL_VICE_CHAIRMAN] and not request.GET.get('legacy'):
+        from apps.decisions.council_hubs_views import board_member_hub_dashboard
+        return board_member_hub_dashboard(request)
+
     active_tab = request.GET.get('tab', 'ballots')  # 'ballots', 'meetings', 'docket', 'decisions', 'minutes', 'resolutions', 'appeals'
 
     now = timezone.now()
@@ -947,11 +980,17 @@ def council_dashboard(request):
 
 @login_required
 def finance_dashboard(request):
+    if request.user.role == User.Roles.DG_FINANCE_ADMIN or request.user.is_superuser:
+        from apps.accreditation.dg_finance_hub_views import dg_finance_hub_dashboard
+        return dg_finance_hub_dashboard(request)
     return redirect('operations:invoices_list')
 
 @login_required
 def legal_dashboard(request):
-    return redirect('accreditation:grievances_list')
+    if request.user.role == User.Roles.LEGAL_DIRECTOR or request.user.is_superuser:
+        from apps.accreditation.legal_director_hub_views import legal_director_hub_dashboard
+        return legal_director_hub_dashboard(request)
+    return redirect('grievances:list')
 
 @login_required
 def surveillance_dashboard(request):

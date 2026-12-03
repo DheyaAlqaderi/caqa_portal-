@@ -283,6 +283,12 @@ def invoice_detail(request, pk):
                 invoice.proof_of_payment = proof_file
             invoice.save()
 
+            if invoice.application_id:
+                from apps.accreditation.models import SecretariatHubState
+                hub = SecretariatHubState.for_app(invoice.application)
+                hub.finance_status = SecretariatHubState.FinanceStatus.PAID_PENDING_CLEARANCE
+                hub.save(update_fields=['finance_status', 'updated_at'])
+
             record_audit_log(
                 user=request.user,
                 action='INVOICE_RECEIPT_UPLOADED',
@@ -308,7 +314,7 @@ def invoice_detail(request, pk):
                         f"بمبلغ ({invoice.total_amount:,.2f}) برقم إشعار/سند ({invoice.payment_reference}). "
                         f"يرجى التحقق وتأكيد استلام السداد وإصدار سند الإبراء المالي."
                     ),
-                    url=f"/operations/invoices/{invoice.pk}/",
+                    url="/accreditation/dg-finance-hub/?section=2",
                 )
 
         messages.success(request, "تم تسجيل تسديد الرسوم ورفع إشعار التوريد البنكي بنجاح وإرسال إشعار التأكيد إلى مدير عام الشؤون المالية والإدارية.")
@@ -329,7 +335,7 @@ def invoice_detail(request, pk):
 
             app = invoice.application
             if app:
-                from apps.accreditation.models import ApplicationStatus, ApplicationStatusHistory
+                from apps.accreditation.models import ApplicationStatus, ApplicationStatusHistory, SecretariatHubState
                 ApplicationStatusHistory.objects.create(
                     application=app,
                     from_stage=app.current_stage,
@@ -339,6 +345,21 @@ def invoice_detail(request, pk):
                     changed_by=request.user,
                     reason=f"تأكيد استلام تسديد الرسوم وإصدار المخالصة المالية للمطالبة ({invoice.invoice_number}) بواسطة مدير عام الشؤون المالية"
                 )
+                hub = SecretariatHubState.for_app(app)
+                hub.finance_status = SecretariatHubState.FinanceStatus.FINANCIALLY_CLEARED
+                hub.clearance_confirmed_at = timezone.now()
+                hub.clearance_confirmed_by = request.user
+                hub.save(update_fields=['finance_status', 'clearance_confirmed_at', 'clearance_confirmed_by', 'updated_at'])
+                for sec in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+                    send_notification(
+                        user=sec,
+                        title=f"تم التسديد واعتماد الإخلاء المالي للطلب ({app.application_number})",
+                        message=(
+                            f"أكد مدير عام الشؤون المالية والإدارية استلام الرسوم واعتماد الإخلاء المالي "
+                            f"لمؤسسة ({app.institution.name}) للطلب رقم ({app.application_number})."
+                        ),
+                        url="/accreditation/secretariat-hub/?section=8",
+                    )
 
             try:
                 from apps.decisions.models import SovereignTransaction
@@ -382,6 +403,8 @@ def invoice_detail(request, pk):
                     )
 
         messages.success(request, "تم تأكيد السداد وإصدار سند الإبراء المالي الرسمي.")
+        if request.POST.get('from_hub'):
+            return redirect('/accreditation/dg-finance-hub/?section=2')
         return redirect('operations:invoice_detail', pk=invoice.pk)
 
     if request.method == 'POST' and 'reject_payment' in request.POST:

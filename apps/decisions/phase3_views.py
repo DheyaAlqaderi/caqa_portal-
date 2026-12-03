@@ -413,6 +413,8 @@ def secgen_compile_and_send_dossier(request, app_pk):
             f"تم تجميع ملف التقييم الجامع ({dossier.dossier_number}) وإرساله مع إشعار رسمي إلى رئيس مجلس الاعتماد بنجاح."
         )
 
+    if request.POST.get('from_hub'):
+        return redirect('/accreditation/secgen-hub/?section=1')
     return redirect('decisions:phase3_dossier_detail', app_pk=app_pk)
 
 
@@ -672,6 +674,8 @@ def chairman_invite_board_members(request, meeting_pk):
             f"تم إرسال دعوات حضور الجلسة ({meeting.meeting_number}) بنجاح إلى عدد ({len(valid_members)}) من أعضاء مجلس الإدارة."
         )
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/chairman-hub/?section=2')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)
 
 
@@ -843,6 +847,8 @@ def board_member_accept_invitation(request, meeting_pk):
 
         messages.success(request, "تم تسجيل موافقتك على حضور الجلسة وإرسال إشعار القبول إلى رئيس مجلس الاعتماد.")
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/board-member-hub/?section=1')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)
 
 
@@ -930,6 +936,8 @@ def chairman_start_session(request, meeting_pk):
 
         messages.success(request, f"تم بدء الجلسة ({meeting.meeting_number}) وفتح باب التصويت وإشعار أعضاء المجلس بنجاح.")
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/chairman-hub/?section=2')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)
 
 
@@ -989,6 +997,8 @@ def board_member_cast_vote(request, ballot_pk):
 
         messages.success(request, "تم تسجيل صوتك السري المشفر بنجاح.")
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/board-member-hub/?section=2')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)
 
 
@@ -1029,6 +1039,8 @@ def chairman_end_session(request, meeting_pk):
 
         messages.success(request, f"تم إنهاء الجلسة ({meeting.meeting_number}) وفرز نتائج التصويت بنجاح. يمكنك الآن إصدار القرار النهائي للتقييم.")
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/chairman-hub/?section=3')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)
 
 
@@ -1182,4 +1194,6 @@ def chairman_issue_final_decision(request, app_pk):
             f"تم إصدار القرار النهائي للتقييم ({decision.get_decision_type_display()}) برقم ({decree_number}) وإشعار الجامعة وأمين عام المجلس بنجاح."
         )
 
+    if request.POST.get('from_hub'):
+        return redirect('/decisions/chairman-hub/?section=3')
     return redirect('decisions:phase3_meeting_room', meeting_pk=meeting.pk)

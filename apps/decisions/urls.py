@@ -1,9 +1,27 @@
 from django.urls import path
-from . import views, pdf_services, minister_views, phase3_views
+from . import views, pdf_services, minister_views, phase3_views, council_hubs_views, policy_lifecycle_views
 
 app_name = 'decisions'
 
 urlpatterns = [
+    # Unified Policies, Regulations, Official Circulars & Compliance Lifecycle
+    path('policies/registry/', policy_lifecycle_views.published_policies_registry, name='policies_registry'),
+    path('policies/draft/create/', policy_lifecycle_views.policy_create_draft, name='policy_create_draft'),
+    path('policies/<int:policy_pk>/revise/', policy_lifecycle_views.policy_revise_draft, name='policy_revise_draft'),
+    path('policies/<int:policy_pk>/docket/', policy_lifecycle_views.chairman_docket_policy_in_meeting, name='chairman_docket_policy'),
+    path('policies/<int:policy_pk>/publish/', policy_lifecycle_views.publish_and_enforce_policy, name='policy_publish_enforce'),
+    path('policies/<int:policy_pk>/acknowledge/', policy_lifecycle_views.policy_acknowledge, name='policy_acknowledge'),
+    path('circulars/create/', policy_lifecycle_views.circular_create, name='circular_create'),
+    path('circulars/<int:circular_pk>/publish/', policy_lifecycle_views.circular_publish, name='circular_publish'),
+    path('circulars/<int:circular_pk>/acknowledge/', policy_lifecycle_views.circular_acknowledge, name='circular_acknowledge'),
+
+    # Phase 8 Dedicated Council Chairman (6 Sections) & Board Member (4 Sections) Hubs
+    path('chairman-hub/', council_hubs_views.chairman_hub_dashboard, name='chairman_hub'),
+    path('chairman-hub/improvement-plan/<int:plan_pk>/decide/', council_hubs_views.chairman_decide_improvement_plan, name='chairman_decide_improvement_plan'),
+    path('chairman-hub/annual-report/<int:report_pk>/decide/', council_hubs_views.chairman_decide_annual_report, name='chairman_decide_annual_report'),
+    path('chairman-hub/policy/<int:policy_pk>/approve/', council_hubs_views.chairman_approve_policy, name='chairman_approve_policy'),
+    path('board-member-hub/', council_hubs_views.board_member_hub_dashboard, name='board_member_hub'),
+
     # Phase 3 Strict Council Governance & Decision Cycle Endpoints
     path('phase3/send-final-to-secgen/<int:app_pk>/', phase3_views.dg_eval_send_final_to_secgen, name='phase3_dg_eval_send_secgen'),
     path('phase3/send-acc-to-secgen/<int:app_pk>/', phase3_views.dg_acc_send_reports_to_secgen, name='phase3_dg_acc_send_secgen'),

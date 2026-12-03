@@ -1,0 +1,390 @@
+{% extends 'base.html' %}
+{% block title %}بوابة مدير عام الشؤون المالية والإدارية (4 أقسام){% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <!-- Executive Banner -->
+    <div class="card border-0 shadow-sm mb-3 text-white" style="background: linear-gradient(135deg, #5c3a00 0%, #996515 55%, #d97706 100%);">
+        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="small text-white-50 fw-semibold mb-1">
+                    <i class="fa-solid fa-coins me-1"></i>
+                    الأمانة العامة لمجلس الاعتماد الأكاديمي — الإدارة العامة للشؤون المالية والإدارية
+                </div>
+                <h4 class="fw-bold mb-1">
+                    <i class="fa-solid fa-file-invoice-dollar me-2 text-warning"></i>
+                    بوابة مدير عام الشؤون المالية والإدارية (4 أقسام)
+                </h4>
+                <p class="mb-0 small text-white-75">
+                    تحديد تكلفة طلبات الاعتماد الواردة من القسم الثامن بالسكرتارية، مراجعة سندات السداد البنكي، واعتماد الإخلاءات المالية رسمياً.
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="bg-white bg-opacity-10 rounded px-3 py-2 text-center border border-white border-opacity-25">
+                    <div class="small text-white-75">مهام مالية معلّقة</div>
+                    <div class="fs-4 fw-bold text-warning">{{ total_pending_all }}</div>
+                </div>
+                <a href="{% url 'accounts:notifications_list' %}" class="btn btn-light btn-sm fw-bold">
+                    <i class="fa-solid fa-bell text-warning me-1"></i> مركز الإشعارات
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar: 4 Departments -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm sticky-top" style="top: 1rem;">
+                <div class="card-header bg-dark text-white fw-bold py-2">
+                    <i class="fa-solid fa-sitemap me-2 text-warning"></i> أقسام الشؤون المالية والإدارية
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accreditation:dg_finance_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 {% if active_section == sec.num %}active fw-bold{% endif %}"
+                       {% if active_section == sec.num %}style="background-color: #b45309; border-color: #b45309;"{% endif %}>
+                        <span class="small">
+                            <i class="fa-solid {{ sec.icon }} me-2 {% if active_section != sec.num %}text-warning{% endif %}"></i>
+                            {{ sec.title }}
+                        </span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}
+                            <span class="badge rounded-pill bg-danger" title="بانتظار الإجراء">{{ sec.badge }}</span>
+                            {% endif %}
+                            <span class="badge rounded-pill {% if active_section == sec.num %}bg-white text-dark{% else %}bg-light text-dark border{% endif %}">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Workspace -->
+        <div class="col-lg-9">
+
+            <!-- ============================================================== -->
+            <!-- القسم 1: طلبات تحديد التكلفة المالية                            -->
+            <!-- ============================================================== -->
+            {% if active_section == 1 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-warning text-dark fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-calculator me-2"></i> القسم الأول: طلبات تحديد التكلفة المالية الواردة من سكرتارية الأمانة</span>
+                    <span class="badge bg-dark text-white">وارد من القسم 8 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-warning py-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        بعد تحديدك <strong>للتكلفة المالية وإصدار الفاتورة</strong>، يعود الملف تلقائياً إلى <strong>القسم الثامن بسكرتارية الأمانة العامة</strong> لترسله السكرتارية إلى المؤسسة لتسديد الرسوم.
+                    </div>
+
+                    {% if sec1_pending_cost %}
+                    {% for hub in sec1_pending_cost %}
+                    {% with app=hub.application %}
+                    <div class="card border-warning mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ app.application_number }}</span>
+                                <strong class="ms-2">{{ app.institution.name }}</strong>
+                                {% if app.effective_college %}<span class="text-muted small"> — {{ app.effective_college.name }}</span>{% endif %}
+                                {% if app.program %}<span class="badge bg-info text-dark ms-1">{{ app.program.name }}</span>{% endif %}
+                            </div>
+                            <a href="{% url 'accreditation:application_report' app.pk %}" class="btn btn-sm btn-outline-primary fw-bold">
+                                <i class="fa-solid fa-file-contract me-1"></i> فتح تقرير الطلب
+                            </a>
+                        </div>
+                        <div class="card-body small">
+                            <form method="POST" action="{% url 'accreditation:dg_finance_determine_cost' app.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">قيمة التكلفة المالية: <span class="text-danger">*</span></label>
+                                        <input type="number" step="0.01" min="1" name="cost_amount" class="form-control form-control-sm" placeholder="مثال: 2500000" required>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label fw-bold mb-1">العملة:</label>
+                                        <select name="cost_currency" class="form-select form-select-sm">
+                                            <option value="YER" selected>ريال يمني (YER)</option>
+                                            <option value="USD">دولار أمريكي (USD)</option>
+                                            <option value="SAR">ريال سعودي (SAR)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">تفاصيل وبنود التكلفة (لائحة الرسوم):</label>
+                                        <input type="text" name="cost_breakdown_notes" class="form-control form-control-sm" placeholder="رسوم الفحص المكتبي + الزيارة الميدانية + إصدار الشهادة...">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                                    <i class="fa-solid fa-check-circle me-1"></i> اعتماد التكلفة وإصدار الفاتورة وإعادتها للقسم 8 بالسكرتارية
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="fa-solid fa-circle-check fs-2 text-success opacity-50 mb-2"></i>
+                        <div>لا توجد طلبات بانتظار تحديد التكلفة المالية حالياً.</div>
+                    </div>
+                    {% endif %}
+
+                    {% if sec1_recent_costed %}
+                    <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-history me-1 text-secondary"></i> أحدث الطلبات المحددة تكلفتها</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الطلب</th><th>المؤسسة</th><th>التكلفة</th><th>الموقف المالي</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for hub in sec1_recent_costed %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ hub.application.application_number }}</td>
+                                    <td>{{ hub.application.institution.name }}</td>
+                                    <td class="fw-bold text-success">{{ hub.application.cost_amount }} {{ hub.application.cost_currency }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ hub.get_finance_status_display }}</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 2: مراجعة السداد البنكي واعتماد الإخلاءات المالية         -->
+            <!-- ============================================================== -->
+            {% elif active_section == 2 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-money-check-dollar me-2"></i> القسم الثاني: مراجعة السداد البنكي واعتماد الإخلاءات المالية</span>
+                    <span class="badge bg-white text-success">اعتماد «تم التسديد واعتماده»</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-success py-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        عند مطابقة إشعار التوريد البنكي واعتماده، يُصدر <strong>سند الإخلاء المالي الرسمي</strong> وتظهر حالة الطلب فوراً في <strong>القسم الثامن بسكرتارية الأمانة</strong> كـ <strong>«تم التسديد واعتماده»</strong>.
+                    </div>
+
+                    {% if sec2_pending_verification %}
+                    {% for inv in sec2_pending_verification %}
+                    <div class="card border-success border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-dark font-monospace">{{ inv.invoice_number }}</span>
+                                <strong class="ms-2">{{ inv.application.institution.name }}</strong>
+                                <span class="badge bg-primary font-monospace ms-1">{{ inv.application.application_number }}</span>
+                            </div>
+                            <a href="{% url 'operations:invoice_detail' inv.pk %}" class="btn btn-sm btn-outline-primary">فتح الفاتورة وسند التوريد</a>
+                        </div>
+                        <div class="card-body small">
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4"><strong>المبلغ المستحق:</strong> <span class="text-success fw-bold">{{ inv.total_amount }} YER</span></div>
+                                <div class="col-md-4"><strong>مرجع التوريد البنكي:</strong> <code class="fs-6">{{ inv.payment_reference|default:"—" }}</code></div>
+                                <div class="col-md-4">
+                                    {% if inv.proof_of_payment %}
+                                    <a href="{{ inv.proof_of_payment.url }}" target="_blank" class="btn btn-sm btn-outline-dark"><i class="fa-solid fa-file-pdf me-1"></i> عرض إيصال السداد المرفق</a>
+                                    {% else %}
+                                    <span class="text-muted">مرجع بنكي نصي بدون ملف مرفق</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <form method="POST" action="{% url 'operations:invoice_detail' inv.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <button type="submit" name="confirm_payment" value="1" class="btn btn-sm btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-shield-check me-1"></i> تأكيد السداد واعتماد الإخلاء المالي (تم التسديد واعتماده)
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="fa-solid fa-circle-check fs-2 text-success opacity-50 mb-2"></i>
+                        <div>لا توجد سندات سداد بنكي بانتظار التحقق والاعتماد حالياً.</div>
+                    </div>
+                    {% endif %}
+
+                    {% if sec2_awaiting_uni_payment %}
+                    <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-hourglass-half me-1 text-warning"></i> فواتير صادرة بانتظار تسديد رئيس الجامعة</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الفاتورة</th><th>المؤسسة</th><th>رقم الطلب</th><th>المبلغ</th><th>تاريخ الإصدار</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for inv in sec2_awaiting_uni_payment %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'operations:invoice_detail' inv.pk %}">{{ inv.invoice_number }}</a></td>
+                                    <td>{{ inv.application.institution.name }}</td>
+                                    <td class="font-monospace">{{ inv.application.application_number }}</td>
+                                    <td class="fw-bold">{{ inv.total_amount }}</td>
+                                    <td class="font-monospace">{{ inv.issued_at|date:"Y-m-d" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 3: لوائح الرسوم والمطالبات المالية                        -->
+            <!-- ============================================================== -->
+            {% elif active_section == 3 %}
+            <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm bg-success bg-opacity-10">
+                        <div class="card-body py-2 px-3">
+                            <div class="small text-muted fw-bold">إجمالي الرسوم المحصّلة والمخلاة</div>
+                            <div class="fs-4 fw-bold text-success font-monospace">{{ total_collected|floatformat:2 }} YER</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm bg-warning bg-opacity-10">
+                        <div class="card-body py-2 px-3">
+                            <div class="small text-muted fw-bold">إجمالي المطالبات قيد التحصيل</div>
+                            <div class="fs-4 fw-bold text-dark font-monospace">{{ total_unpaid|floatformat:2 }} YER</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-scale-balanced me-2 text-warning"></i> القسم الثالث: لوائح الرسوم المعتمدة وإضافة بند رسم جديد
+                </div>
+                <div class="card-body small">
+                    <form method="POST" action="{% url 'accreditation:dg_finance_create_fee_schedule' %}" class="row g-2 mb-3 p-2 bg-light rounded border">
+                        {% csrf_token %}
+                        <div class="col-md-4">
+                            <input type="text" name="service_name" class="form-control form-control-sm" placeholder="اسم الخدمة / مسار الاعتماد..." required>
+                        </div>
+                        <div class="col-md-3">
+                            <select name="track" class="form-select form-select-sm">
+                                {% for code, label in track_choices %}
+                                <option value="{{ code }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <input type="number" step="0.01" min="1" name="amount_yer" class="form-control form-control-sm" placeholder="المبلغ (ريال)" required>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold"><i class="fa-solid fa-plus me-1"></i> إضافة للائحة الرسوم</button>
+                        </div>
+                    </form>
+
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>الخدمة</th><th>المسار</th><th>السند القانوني</th><th>المبلغ (YER)</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for f in fee_schedules %}
+                                <tr>
+                                    <td class="fw-bold">{{ f.service_name }}</td>
+                                    <td>{{ f.get_track_display }}</td>
+                                    <td>{{ f.regulatory_reference }}</td>
+                                    <td class="font-monospace fw-bold text-success">{{ f.amount_yer|floatformat:2 }}</td>
+                                    <td>{% if f.is_active %}<span class="badge bg-success">سارية</span>{% else %}<span class="badge bg-secondary">غير فعالة</span>{% endif %}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-2">لا توجد لوائح رسوم مسجلة.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                        <h6 class="fw-bold mb-0">سجل المطالبات والفواتير المالية ({{ all_invoices|length }})</h6>
+                        <form method="GET" action="{% url 'accreditation:dg_finance_hub' %}" class="d-flex gap-1">
+                            <input type="hidden" name="section" value="3">
+                            <select name="status" class="form-select form-select-sm">
+                                <option value="">كل الحالات</option>
+                                {% for code, label in invoice_statuses %}
+                                <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-dark">تصفية</button>
+                        </form>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle border mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الفاتورة</th><th>المؤسسة</th><th>المبلغ</th><th>المرجع البنكي</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for inv in all_invoices %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'operations:invoice_detail' inv.pk %}">{{ inv.invoice_number }}</a></td>
+                                    <td>{{ inv.application.institution.name }}</td>
+                                    <td class="font-monospace fw-bold">{{ inv.total_amount|floatformat:2 }}</td>
+                                    <td class="font-monospace">{{ inv.payment_reference|default:"—" }}</td>
+                                    <td><span class="badge {% if inv.status == 'PAID' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ inv.get_status_display }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-2">لا توجد فواتير مطابقة.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 4: سجل الإخلاءات المالية المعتمدة والأرشيف الرقابي        -->
+            <!-- ============================================================== -->
+            {% elif active_section == 4 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-secondary text-white fw-bold">
+                    <i class="fa-solid fa-shield-check me-2 text-warning"></i> القسم الرابع: سجل الإخلاءات المالية المعتمدة (تم التسديد واعتماده)
+                </div>
+                <div class="card-body small">
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>رقم الطلب</th><th>المؤسسة</th><th>التكلفة المسددة</th><th>تاريخ اعتماد الإخلاء</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for hub in sec4_cleared_hubs %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'accreditation:application_report' hub.application.pk %}">{{ hub.application.application_number }}</a></td>
+                                    <td>{{ hub.application.institution.name }}</td>
+                                    <td class="font-monospace fw-bold text-success">{{ hub.application.cost_amount|default:"—" }} {{ hub.application.cost_currency }}</td>
+                                    <td class="font-monospace">{{ hub.clearance_confirmed_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                    <td><span class="badge bg-success">تم التسديد واعتماده ✓</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد إخلاءات مالية معتمدة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">أحدث حركات وإجراءات الشؤون المالية</h6>
+                    <div class="list-group list-group-flush">
+                        {% for log in finance_logs %}
+                        <div class="list-group-item d-flex justify-content-between align-items-start py-2">
+                            <div>
+                                <div class="fw-bold text-dark">{{ log.title }}</div>
+                                {% if log.notes %}<div class="text-muted">{{ log.notes }}</div>{% endif %}
+                            </div>
+                            <span class="text-muted font-monospace small">{{ log.created_at|date:"Y-m-d H:i" }}</span>
+                        </div>
+                        {% empty %}
+                        <div class="text-center text-muted py-2">لا توجد حركات مسجلة بعد.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+{% endblock %}

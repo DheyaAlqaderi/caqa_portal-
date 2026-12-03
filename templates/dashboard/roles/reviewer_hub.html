@@ -1,0 +1,382 @@
+{% extends 'base.html' %}
+{% block title %}
+{% if active_mode == 'chair' %}بوابة رئيس فريق التقييم الخارجي (4 أقسام){% else %}بوابة عضو فريق التقييم الخارجي (3 أقسام){% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <!-- Executive Banner -->
+    <div class="card border-0 shadow-sm mb-3 text-white"
+         style="{% if active_mode == 'chair' %}background: linear-gradient(135deg, #0d3b66 0%, #1d5d9b 55%, #0ea5e9 100%);{% else %}background: linear-gradient(135deg, #1e293b 0%, #334155 55%, #0284c7 100%);{% endif %}">
+        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="small text-white-50 fw-semibold mb-1">
+                    <i class="fa-solid fa-user-graduate me-1 text-warning"></i>
+                    فريق الخبراء والمحكمين الخارجيين المستقلين — متناسق مع القسمين (3) و(4) بسكرتارية الأمانة
+                </div>
+                <h4 class="fw-bold mb-1">
+                    {% if active_mode == 'chair' %}
+                    <i class="fa-solid fa-user-tie me-2 text-warning"></i>
+                    بوابة رئيس فريق التقييم الخارجي (4 أقسام)
+                    {% else %}
+                    <i class="fa-solid fa-user-check me-2 text-warning"></i>
+                    بوابة عضو فريق التقييم الخارجي — المحكّم المشارك (3 أقسام)
+                    {% endif %}
+                </h4>
+                <p class="mb-0 small text-white-75">
+                    {% if active_mode == 'chair' %}
+                    استلام التكليفات وقائمة الفريق من السكرتارية، توقيع النزاهة، توزيع المهام على الأعضاء، ورفع التقارير للسكرتارية (القسم 3).
+                    {% else %}
+                    استلام التكليفات وتوقيع إقرار النزاهة، الاطلاع على التقييم الذاتي وتعبئة الروباركس، وتنفيذ مهامك المسندة من رئيس الفريق.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                {% if has_chair_role and has_member_role %}
+                <div class="btn-group btn-group-sm" role="group">
+                    <a href="{% url 'accreditation:reviewer_hub' %}?mode=chair&section=1"
+                       class="btn {% if active_mode == 'chair' %}btn-warning text-dark fw-bold{% else %}btn-outline-light{% endif %}">
+                        رئيس فريق ({{ chair_count }})
+                    </a>
+                    <a href="{% url 'accreditation:reviewer_hub' %}?mode=member&section=1"
+                       class="btn {% if active_mode == 'member' %}btn-warning text-dark fw-bold{% else %}btn-outline-light{% endif %}">
+                        عضو فريق ({{ member_count }})
+                    </a>
+                </div>
+                {% endif %}
+                <a href="{% url 'accounts:notifications_list' %}" class="btn btn-light btn-sm fw-bold">
+                    <i class="fa-solid fa-bell text-primary me-1"></i> مركز الإشعارات
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar: Role-specific Sections (4 for Chair / 3 for Member) -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm sticky-top" style="top: 1rem;">
+                <div class="card-header bg-dark text-white fw-bold py-2">
+                    <i class="fa-solid fa-layer-group me-2 text-warning"></i>
+                    {% if active_mode == 'chair' %}أقسام رئيس الفريق (4 أقسام){% else %}أقسام عضو الفريق (3 أقسام){% endif %}
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accreditation:reviewer_hub' %}?mode={{ active_mode }}&section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 {% if active_section == sec.num %}active fw-bold{% endif %}">
+                        <span class="small">
+                            <i class="fa-solid {{ sec.icon }} me-2 {% if active_section != sec.num %}text-primary{% endif %}"></i>
+                            {{ sec.title }}
+                        </span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}
+                            <span class="badge rounded-pill bg-danger">{{ sec.badge }}</span>
+                            {% endif %}
+                            <span class="badge rounded-pill {% if active_section == sec.num %}bg-white text-primary{% else %}bg-light text-dark border{% endif %}">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Workspace -->
+        <div class="col-lg-9">
+
+            <!-- ============================================================== -->
+            <!-- SECTION 1 (BOTH MODES): التكليفات وإقرار النزاهة (COI)          -->
+            <!-- ============================================================== -->
+            {% if active_section == 1 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span>
+                        <i class="fa-solid fa-file-signature me-2"></i>
+                        {% if active_mode == 'chair' %}القسم الأول: التكليفات الواردة من السكرتارية وقائمة أعضاء الفريق وإقرار النزاهة (COI){% else %}القسم الأول: التكليفات الواردة من السكرتارية وإقرار النزاهة (COI){% endif %}
+                    </span>
+                    <span class="badge bg-white text-primary">وارد من القسم 4 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        عند قبولك التكليف وتوقيع <strong>إقرار النزاهة وعدم تضارب المصالح (COI)</strong>، يصل إشعار تلقائي إلى <strong>سكرتارية الأمانة العامة (القسم 4)</strong> لتقوم بإرسال ملف التقييم الذاتي والشواهد وخطة الزيارة إليك.
+                    </div>
+
+                    {% if entries %}
+                    {% for e in entries %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ e.app.application_number }}</span>
+                                <strong class="ms-2">{{ e.app.institution.name }}</strong>
+                                {% if e.app.effective_college %}<span class="text-muted small"> — {{ e.app.effective_college.name }}</span>{% endif %}
+                                {% if e.app.program %}<span class="badge bg-info text-dark ms-1">{{ e.app.program.name }}</span>{% endif %}
+                            </div>
+                            <span class="badge {% if e.coi_status == 'CLEAN' %}bg-success{% elif e.coi_status == 'CONFLICT' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                {% if e.coi_status == 'CLEAN' %}تم القبول وإقرار النزاهة ✓{% elif e.coi_status == 'CONFLICT' %}يوجد تعارض مصالح{% else %}بانتظار القبول وإقرار النزاهة{% endif %}
+                            </span>
+                        </div>
+                        <div class="card-body small">
+                            {% if active_mode == 'chair' and e.team %}
+                            <div class="p-2 mb-3 rounded bg-light border">
+                                <div class="fw-bold text-primary mb-1"><i class="fa-solid fa-users me-1"></i> قائمة أعضاء فريقك المكلفين:</div>
+                                {% for m in e.team.members.all %}
+                                <span class="badge bg-white text-dark border me-1 mb-1">
+                                    {{ m.user.get_full_name|default:m.user.username }} ({{ m.get_role_in_team_display }})
+                                    {% if m.conflict_of_interest_signed %}<span class="text-success fw-bold">✓</span>{% endif %}
+                                </span>
+                                {% endfor %}
+                            </div>
+                            {% elif e.team %}
+                            <div class="mb-2"><strong>رئيس الفريق:</strong> {{ e.team.chairperson.get_full_name|default:e.team.chairperson.username }}</div>
+                            {% endif %}
+
+                            <div class="d-flex gap-2 flex-wrap">
+                                {% if e.coi_status == 'PENDING' %}
+                                <a href="{% url 'accreditation:coi_declare' e.app.pk %}" class="btn btn-sm btn-warning text-dark fw-bold px-3">
+                                    <i class="fa-solid fa-signature me-1"></i> قبول/رفض التكليف وتوقيع إقرار النزاهة (COI)
+                                </a>
+                                {% else %}
+                                <a href="{% url 'accreditation:coi_declare' e.app.pk %}" class="btn btn-sm btn-outline-secondary">عرض إقرار النزاهة الموقع</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-5 text-muted">لا توجد تكليفات واردة من سكرتارية الأمانة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- SECTION 2 (BOTH MODES): التقييم الذاتي والشواهد والروباركس       -->
+            <!-- ============================================================== -->
+            {% elif active_section == 2 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-book-open-reader me-2"></i> القسم الثاني: ملفات التقييم الذاتي والشواهد وخطة الزيارة واستمارة التقييم (Rubrics)</span>
+                    <span class="badge bg-white text-success">تُفتح بعد إرسال القسم 4 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    {% if entries %}
+                    {% for e in entries %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ e.app.application_number }}</span>
+                                <strong class="ms-2">{{ e.app.institution.name }}</strong>
+                            </div>
+                            <span class="badge bg-secondary">تقدم تقييم المؤشرات: {{ e.eval_inds }}/{{ e.total_inds }} ({{ e.progress_pct }}%)</span>
+                        </div>
+                        <div class="card-body small">
+                            {% if e.can_access_files %}
+                            <div class="progress mb-3" style="height: 8px;">
+                                <div class="progress-bar bg-success" style="width: {{ e.progress_pct }}%;"></div>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <a href="{% url 'accreditation:self_study_report_view' e.app.pk %}" class="btn btn-sm btn-outline-primary fw-bold">
+                                    <i class="fa-solid fa-file-lines me-1"></i> عرض التقييم الذاتي (SSR)
+                                </a>
+                                <a href="{% url 'accreditation:evidence_manage' e.app.pk %}" class="btn btn-sm btn-outline-secondary fw-bold">
+                                    <i class="fa-solid fa-folder-open me-1"></i> بنك الشواهد ({{ e.evidences_count }})
+                                </a>
+                                <a href="{% url 'accreditation:external_rubrics_evaluation' e.app.pk %}" class="btn btn-sm btn-success fw-bold">
+                                    <i class="fa-solid fa-star-half-stroke me-1"></i> تعبئة استمارة التقييم الخارجي (Rubrics)
+                                </a>
+                                {% if e.visit and e.visit_sent_to_team %}
+                                <a href="{% url 'site_visits:console' e.app.pk %}" class="btn btn-sm btn-outline-dark fw-bold">
+                                    <i class="fa-solid fa-calendar-check me-1"></i> خطة الزيارة الميدانية ({{ e.visit.start_date }})
+                                </a>
+                                {% else %}
+                                <span class="badge bg-light text-muted border p-2">خطة الزيارة: بانتظار إرسال السكرتارية</span>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <div class="alert alert-warning py-2 mb-0">
+                                <i class="fa-solid fa-lock me-1"></i>
+                                {% if e.coi_status != 'CLEAN' %}
+                                يجب توقيع إقرار النزاهة والموافقة أولاً في القسم الأول.
+                                {% else %}
+                                بانتظار إرسال التقييم الذاتي والشواهد من <strong>سكرتارية الأمانة العامة (القسم 4)</strong>.
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-5 text-muted">لا توجد ملفات مفعّلة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- SECTION 3 (CHAIR): توزيع المهام على أعضاء الفريق                -->
+            <!-- ============================================================== -->
+            {% elif active_mode == 'chair' and active_section == 3 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-list-check me-2 text-warning"></i> القسم الثالث (رئيس الفريق): توزيع المهام على أعضاء الفريق واستلام تقاريرهم
+                </div>
+                <div class="card-body small">
+                    {% if entries %}
+                    {% for e in entries %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ e.app.application_number }}</span>
+                                <strong class="ms-2">{{ e.app.institution.name }}</strong>
+                                <span class="badge bg-success ms-1">تقارير مستلمة: {{ e.submitted_tasks_count }} / {{ e.all_team_tasks|length }}</span>
+                            </div>
+                            <a href="{% url 'accreditation:team_tasks_manage' e.app.pk %}" class="btn btn-sm btn-primary fw-bold">
+                                <i class="fa-solid fa-plus me-1"></i> توزيع مهام واستعراض تقارير الأعضاء
+                            </a>
+                        </div>
+                        <div class="card-body">
+                            {% if e.all_team_tasks %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="table-light"><tr><th>المهمة</th><th>العضو المكلف</th><th>الحالة</th></tr></thead>
+                                    <tbody>
+                                        {% for t in e.all_team_tasks %}
+                                        <tr>
+                                            <td class="fw-bold">{{ t.title }}</td>
+                                            <td>{{ t.assigned_to.get_full_name|default:t.assigned_to.username }}</td>
+                                            <td><span class="badge {% if t.status == 'SUBMITTED' or t.status == 'ACCEPTED' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ t.get_status_display }}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <span class="text-muted">لم تُسند مهام لأعضاء الفريق بعد.</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">لا توجد فرق برئاستك حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- SECTION 4 (CHAIR): التقارير المرفوعة للسكرتارية (القسم 3)       -->
+            <!-- ============================================================== -->
+            {% elif active_mode == 'chair' and active_section == 4 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header text-white fw-bold d-flex justify-content-between align-items-center" style="background: #0d3b66;">
+                    <span><i class="fa-solid fa-file-shield me-2 text-warning"></i> القسم الرابع (رئيس الفريق): الزيارة الميدانية ورفع التقارير للسكرتارية (القسم 3)</span>
+                    <span class="badge bg-warning text-dark">تُرسل إلى القسم 3 بالسكرتارية</span>
+                </div>
+                <div class="card-body small">
+                    {% if entries %}
+                    {% for e in entries %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ e.app.application_number }}</span>
+                                <strong class="ms-2">{{ e.app.institution.name }}</strong>
+                            </div>
+                            <span class="badge bg-info text-dark">تقارير المهام المستلمة: {{ e.submitted_tasks_count }}</span>
+                        </div>
+                        <div class="card-body">
+                            {% if e.can_access_files %}
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <div class="p-2 border rounded bg-white h-100">
+                                        <div class="fw-bold text-primary mb-1">1. التقرير الأولي المقارن + ملاحظات الجامعة</div>
+                                        {% if e.hub %}<div class="mb-2"><span class="badge bg-light text-dark border">{{ e.hub.get_prelim_report_status_display }}</span></div>{% endif %}
+                                        <a href="{% url 'accreditation:preliminary_comparison_report' e.app.pk %}" class="btn btn-sm btn-outline-primary fw-bold">إعداد / إرسال التقرير الأولي</a>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-2 border rounded bg-white h-100">
+                                        <div class="fw-bold text-success mb-1">2. شواهد ومحاضر الزيارة الميدانية (المرحلة 4)</div>
+                                        {% if e.hub %}<div class="mb-2"><span class="badge bg-light text-dark border">{{ e.hub.get_site_visit_evidence_status_display }}</span></div>{% endif %}
+                                        <a href="{% url 'accreditation:reviewer_visit_minutes_manage' e.app.pk %}" class="btn btn-sm btn-outline-success fw-bold">توثيق وإرسال شواهد الزيارة</a>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-2 border rounded bg-white h-100">
+                                        <div class="fw-bold text-secondary mb-1">3. طلبات الاستيضاح والأدلة الإضافية</div>
+                                        <a href="{% url 'accreditation:reviewer_clarifications_manage' e.app.pk %}" class="btn btn-sm btn-outline-secondary fw-bold mt-2">إدارة الاستيضاحات</a>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-2 border rounded bg-white h-100">
+                                        <div class="fw-bold text-danger mb-1">4. التقرير النهائي للتقييم الخارجي (التجميع الشامل)</div>
+                                        {% if e.hub %}<div class="mb-2"><span class="badge bg-warning text-dark">{{ e.hub.get_final_report_status_display }}</span></div>{% endif %}
+                                        <a href="{% url 'accreditation:final_external_report_edit' e.app.pk %}" class="btn btn-sm btn-danger fw-bold">تجميع ورفع التقرير النهائي للسكرتارية</a>
+                                    </div>
+                                </div>
+                            </div>
+                            {% else %}
+                            <div class="alert alert-warning py-2 mb-0">بانتظار استكمال إقرار النزاهة واستلام الملفات من السكرتارية.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">لا توجد تقارير متاحة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- SECTION 3 (MEMBER): مهامي المسندة من رئيس الفريق                -->
+            <!-- ============================================================== -->
+            {% elif active_mode == 'member' and active_section == 3 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-clipboard-list me-2 text-warning"></i> القسم الثالث (عضو الفريق): مهامي المسندة من رئيس الفريق</span>
+                    <span class="badge bg-warning text-dark">تُرسل تقارير المهام لرئيس الفريق فقط</span>
+                </div>
+                <div class="card-body small">
+                    {% if all_my_member_tasks %}
+                    {% for t in all_my_member_tasks %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <span class="badge bg-primary font-monospace">{{ t.application.application_number }}</span>
+                                <strong class="ms-2">{{ t.title }}</strong>
+                                <span class="text-muted">({{ t.application.institution.name }})</span>
+                            </div>
+                            <span class="badge {% if t.status == 'SUBMITTED' or t.status == 'ACCEPTED' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ t.get_status_display }}</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-2"><strong>التعليمات من رئيس الفريق ({{ t.assigned_by.get_full_name|default:t.assigned_by.username }}):</strong> {{ t.instructions }}</div>
+                            {% if t.status == 'ASSIGNED' or t.status == 'IN_PROGRESS' %}
+                            <form method="POST" action="{% url 'accreditation:team_task_submit' t.pk %}" enctype="multipart/form-data">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold mb-1">تقرير إنجاز المهمة: <span class="text-danger">*</span></label>
+                                    <textarea name="member_report_content" rows="2" class="form-control form-control-sm" required placeholder="اكتب تقريرك التفصيلي ونتائج فحصك للمعيار..."></textarea>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold mb-1">الملاحظات ونقاط القوة والقصور والأدلة المرصودة:</label>
+                                    <input type="text" name="member_findings" class="form-control form-control-sm" placeholder="ملاحظاتك وأبرز الشواهد...">
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                                    <i class="fa-solid fa-paper-plane me-1"></i> تسليم تقرير المهمة إلى رئيس الفريق
+                                </button>
+                            </form>
+                            {% else %}
+                            <div class="alert alert-success py-1 px-2 mb-0">
+                                <strong>تم التسليم لرئيس الفريق ✓:</strong> {{ t.member_report_content|truncatechars:180 }}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-5 text-muted">لا توجد مهام مسندة إليك من رئيس الفريق حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+{% endblock %}

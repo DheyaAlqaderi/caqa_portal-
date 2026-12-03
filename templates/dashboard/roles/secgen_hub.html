@@ -1,0 +1,355 @@
+{% extends 'base.html' %}
+{% block title %}بوابة أمين عام الأمانة العامة للمجلس (4 أقسام){% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+    <!-- Executive Banner -->
+    <div class="card border-0 shadow-sm mb-3 text-white" style="background: linear-gradient(135deg, #0a192f 0%, #172a45 55%, #1d4ed8 100%);">
+        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="small text-white-50 fw-semibold mb-1">
+                    <i class="fa-solid fa-crown me-1 text-warning"></i>
+                    مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي — مكتب أمين عام المجلس
+                </div>
+                <h4 class="fw-bold mb-1">
+                    <i class="fa-solid fa-briefcase me-2 text-warning"></i>
+                    بوابة أمين عام الأمانة العامة (4 أقسام)
+                </h4>
+                <p class="mb-0 small text-white-75">
+                    تجميع ملفات التقييم الجامعة الواردة من القسم التاسع بالسكرتارية ورفعها لرئيس المجلس، الرقابة التنفيذية على الإدارات، ومتابعة تنفيذ قرارات المجلس.
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="bg-white bg-opacity-10 rounded px-3 py-2 text-center border border-white border-opacity-25">
+                    <div class="small text-white-75">ملفات جاهزة للرفع للمجلس</div>
+                    <div class="fs-4 fw-bold text-warning">{{ total_pending_all }}</div>
+                </div>
+                <a href="{% url 'accounts:notifications_list' %}" class="btn btn-light btn-sm fw-bold">
+                    <i class="fa-solid fa-bell text-primary me-1"></i> مركز الإشعارات
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar: 4 Departments -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm sticky-top" style="top: 1rem;">
+                <div class="card-header bg-dark text-white fw-bold py-2">
+                    <i class="fa-solid fa-layer-group me-2 text-warning"></i> أقسام مكتب أمين عام المجلس
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accreditation:secgen_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 {% if active_section == sec.num %}active fw-bold{% endif %}">
+                        <span class="small">
+                            <i class="fa-solid {{ sec.icon }} me-2 {% if active_section != sec.num %}text-primary{% endif %}"></i>
+                            {{ sec.title }}
+                        </span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}
+                            <span class="badge rounded-pill bg-danger" title="جاهز للرفع">{{ sec.badge }}</span>
+                            {% endif %}
+                            <span class="badge rounded-pill {% if active_section == sec.num %}bg-white text-primary{% else %}bg-light text-dark border{% endif %}">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Workspace -->
+        <div class="col-lg-9">
+
+            <!-- ============================================================== -->
+            <!-- القسم 1: الملفات الجاهزة وتجميع ملف التقييم الجامع              -->
+            <!-- ============================================================== -->
+            {% if active_section == 1 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-folder-plus me-2"></i> القسم الأول: الملفات والتقارير الجاهزة وتجميع ملف التقييم الجامع</span>
+                    <span class="badge bg-white text-primary">وارد من القسم 9 بالسكرتارية</span>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        تصل إلى هذا القسم الملفات المكتملة والموقعة من سكرتارية الأمانة (تقرير الطلب + الإخلاء المالي + التقييم الذاتي والشواهد + التقرير الخارجي النهائي).
+                        أضف <strong>مذكرة وخلاصة أمين عام المجلس</strong> وارفع <strong>ملف التقييم الجامع</strong> حصراً إلى <strong>رئيس مجلس الاعتماد</strong>.
+                    </div>
+
+                    {% if sec1_ready_dossiers %}
+                    {% for d in sec1_ready_dossiers %}
+                    {% with app=d.application %}
+                    <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-dark font-monospace">{{ d.dossier_number }}</span>
+                                <strong class="ms-2">{{ app.institution.name }}</strong>
+                                <span class="badge bg-primary font-monospace ms-1">{{ app.application_number }}</span>
+                                <span class="badge {% if d.is_ready_for_secgen_compilation %}bg-success{% else %}bg-warning text-dark{% endif %} ms-1">{{ d.get_status_display }}</span>
+                            </div>
+                            <a href="{% url 'decisions:phase3_dossier_detail' app.pk %}" class="btn btn-sm btn-outline-primary fw-bold">عرض ملف التقييم الجامع التفصيلي</a>
+                        </div>
+                        <div class="card-body small">
+                            <div class="d-flex gap-2 flex-wrap mb-3">
+                                <a href="{% url 'accreditation:application_report' app.pk %}" class="badge {% if d.dg_acc_sent %}bg-success{% else %}bg-secondary{% endif %} text-decoration-none p-2">1. تقرير الطلب الموقع والتكلفة {% if d.dg_acc_sent %}✓{% endif %}</a>
+                                <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="badge {% if d.dg_acc_sent %}bg-success{% else %}bg-secondary{% endif %} text-decoration-none p-2">2. التقييم الذاتي والشواهد ({{ app.evidences.count }}) {% if d.dg_acc_sent %}✓{% endif %}</a>
+                                <a href="{% url 'accreditation:final_external_report_detail' app.pk %}" class="badge {% if d.dg_eval_sent %}bg-success{% else %}bg-secondary{% endif %} text-decoration-none p-2">3. التقرير الخارجي النهائي {% if d.dg_eval_sent %}✓{% endif %}</a>
+                                <span class="badge {% if d.is_financially_cleared %}bg-success{% else %}bg-warning text-dark{% endif %} p-2">4. الإخلاء المالي {% if d.is_financially_cleared %}معتمد ✓{% else %}قيد التأكيد{% endif %}</span>
+                            </div>
+
+                            {% if d.is_ready_for_secgen_compilation %}
+                            <form method="POST" action="{% url 'decisions:phase3_secgen_compile_dossier' app.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-7">
+                                        <label class="form-label fw-bold mb-1">مذكرة وخلاصة أمين عام المجلس المرفقة للملف الجامع:</label>
+                                        <textarea name="secgen_executive_memo" rows="2" class="form-control form-control-sm" placeholder="خلاصة وتوصية الأمانة العامة المرفوعة إلى رئيس مجلس الاعتماد..."></textarea>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label fw-bold mb-1">ملخص إشعار الإخلاء المالي:</label>
+                                        <input type="text" name="financial_clearance_summary" class="form-control form-control-sm" placeholder="تم تسديد كافة الرسوم واعتماد الإخلاء المالي...">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-paper-plane me-1"></i> إنشاء ملف التقييم الجامع ورفعه رسمياً إلى رئيس مجلس الاعتماد
+                                </button>
+                            </form>
+                            {% else %}
+                            <div class="alert alert-warning py-1 px-2 mb-0">بانتظار استكمال ورود كافة التقارير المطلوبة لهذا الملف.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="fa-solid fa-circle-check fs-2 text-success opacity-50 mb-2"></i>
+                        <div>لا توجد ملفات بانتظار التجميع والرفع لرئيس المجلس حالياً.</div>
+                    </div>
+                    {% endif %}
+
+                    {% if sec1_sent_dossiers %}
+                    <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-check-double me-1 text-success"></i> ملفات التقييم الجامعة المرفوعة لرئيس المجلس</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الملف الجامع</th><th>المؤسسة</th><th>الحالة</th><th>الجلسة المدرج فيها</th><th>عرض</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for d in sec1_sent_dossiers %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ d.dossier_number }}</td>
+                                    <td>{{ d.application.institution.name }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ d.get_status_display }}</span></td>
+                                    <td class="font-monospace">{% if d.docketed_meeting %}{{ d.docketed_meeting.meeting_number }}{% else %}بانتظار الإدراج{% endif %}</td>
+                                    <td><a href="{% url 'decisions:phase3_dossier_detail' d.application.pk %}">فتح الملف</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 2: التظلمات واللوائح والترشيحات المرفوعة للعرض على المجلس -->
+            <!-- ============================================================== -->
+            {% elif active_section == 2 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-landmark me-2 text-warning"></i> القسم الثاني: التظلمات واللوائح والترشيحات المرفوعة للعرض على مجلس الإدارة
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold text-danger mb-2">1. ملفات التظلمات الجاهزة للعرض على رئيس المجلس ({{ sec2_grievances|length }})</h6>
+                    {% if sec2_grievances %}
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>رقم التظلم</th><th>المؤسسة</th><th>الحالة</th><th>رفع بمذكرة الأمين العام لرئيس المجلس</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for g in sec2_grievances %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'grievances:detail' g.pk %}">{{ g.grievance_number }}</a></td>
+                                    <td>{{ g.institution.name }}</td>
+                                    <td><span class="badge bg-warning text-dark">{{ g.get_status_display }}</span></td>
+                                    <td>
+                                        <form method="POST" action="{% url 'accreditation:secgen_elevate_grievance' g.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="text" name="secgen_memo" class="form-control form-control-sm" placeholder="مذكرة الأمين العام...">
+                                            <button type="submit" class="btn btn-sm btn-danger fw-bold text-nowrap">رفع لرئيس المجلس</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد تظلمات جاهزة للرفع للمجلس حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-primary mb-2">2. اللوائح والسياسات العامة ({{ sec2_policies|length }})</h6>
+                    {% if sec2_policies %}
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>العنوان</th><th>الحالة</th><th>رفع بمذكرة الأمين العام لرئيس المجلس</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for p in sec2_policies %}
+                                <tr>
+                                    <td><strong>{{ p.title }}</strong> <span class="badge bg-light text-dark border">v{{ p.version_number }}</span></td>
+                                    <td><span class="badge bg-info text-dark">{{ p.get_status_display }}</span></td>
+                                    <td>
+                                        <form method="POST" action="{% url 'accreditation:secgen_elevate_policy' p.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="text" name="secgen_memo" class="form-control form-control-sm" placeholder="مذكرة الأمين العام...">
+                                            <button type="submit" class="btn btn-sm btn-primary fw-bold text-nowrap">رفع لرئيس المجلس</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد لوائح مسجلة حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-dark mb-2">3. ترشيحات عضوية مجلس الإدارة ({{ sec2_nominations|length }})</h6>
+                    {% if sec2_nominations %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>المرشح</th><th>الحالة</th><th>رفع بمذكرة الأمين العام لرئيس المجلس</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for n in sec2_nominations %}
+                                <tr>
+                                    <td><strong>{{ n.nominee_name }}</strong> — <span class="text-muted">{{ n.get_proposed_position_display }}</span></td>
+                                    <td><span class="badge bg-secondary">{{ n.get_status_display }}</span></td>
+                                    <td>
+                                        <form method="POST" action="{% url 'accreditation:secgen_elevate_nomination' n.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="text" name="secgen_memo" class="form-control form-control-sm" placeholder="مذكرة الأمين العام...">
+                                            <button type="submit" class="btn btn-sm btn-dark fw-bold text-nowrap">رفع لرئيس المجلس</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-0">لا توجد ترشيحات مسجلة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 3: لوحة الرقابة التنفيذية على إدارات الأمانة والسكرتارية  -->
+            <!-- ============================================================== -->
+            {% elif active_section == 3 %}
+            <div class="row g-2 mb-3">
+                {% for kpi in oversight_kpis %}
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm h-100 border-start border-4 border-{{ kpi.color }}">
+                        <div class="card-body py-2 px-3">
+                            <div class="small text-muted fw-semibold">{{ kpi.label }}</div>
+                            <div class="fs-3 fw-bold text-{{ kpi.color }}">{{ kpi.count }}</div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-gauge-high me-2 text-warning"></i> سجل المتابعة والرقابة الفورية عبر جميع إدارات الأمانة والسكرتارية
+                </div>
+                <div class="card-body p-0">
+                    <div class="list-group list-group-flush small">
+                        {% for log in all_recent_logs %}
+                        <div class="list-group-item d-flex justify-content-between align-items-start py-2">
+                            <div>
+                                <span class="badge bg-primary me-1">قسم {{ log.section_number }}</span>
+                                <strong class="text-dark">{{ log.title }}</strong>
+                                {% if log.notes %}<div class="text-muted mt-1">{{ log.notes }}</div>{% endif %}
+                                <div class="text-secondary small">بواسطة: {{ log.actor.get_full_name|default:log.actor.username }}</div>
+                            </div>
+                            <span class="text-muted font-monospace small">{{ log.created_at|date:"Y-m-d H:i" }}</span>
+                        </div>
+                        {% empty %}
+                        <div class="p-4 text-center text-muted">لا توجد حركات مسجلة في إدارات الأمانة بعد.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 4: سجل قرارات المجلس الصادرة ومتابعة تنفيذها              -->
+            <!-- ============================================================== -->
+            {% elif active_section == 4 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold">
+                    <i class="fa-solid fa-award me-2 text-warning"></i> القسم الرابع: سجل قرارات مجلس الاعتماد الصادرة ومتابعة تنفيذها
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold mb-2">1. قرارات الاعتماد والشهادات الصادرة ({{ recent_decisions|length }})</h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>رقم القرار</th><th>المؤسسة</th><th>نوع القرار</th><th>التاريخ</th><th>الشهادة الرقمية</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for dec in recent_decisions %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ dec.decree_number }}</td>
+                                    <td>{{ dec.application.institution.name }}</td>
+                                    <td><span class="badge bg-success">{{ dec.get_decision_type_display }}</span></td>
+                                    <td class="font-monospace">{{ dec.decision_date }}</td>
+                                    <td>
+                                        {% if dec.certificate %}
+                                        <a href="{% url 'decisions:certificate_detail' dec.certificate.pk %}" class="btn btn-sm btn-outline-success py-0">عرض الشهادة QR</a>
+                                        {% else %}—{% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد قرارات اعتماد مسجلة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">2. التكليفات والقرارات التنفيذية الصادرة عن جلسات المجلس ({{ recent_resolutions|length }})</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم القرار</th><th>الجلسة</th><th>الموضوع</th><th>حالة التنفيذ</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for res in recent_resolutions %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ res.resolution_number }}</td>
+                                    <td class="font-monospace">{{ res.meeting.meeting_number }}</td>
+                                    <td>{{ res.title }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ res.get_execution_status_display }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-2">لا توجد قرارات تنفيذية إضافية مسجلة.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+{% endblock %}

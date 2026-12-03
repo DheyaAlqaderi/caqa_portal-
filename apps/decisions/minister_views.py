@@ -623,9 +623,34 @@ def minister_policy_ratify(request, pk):
                 # Sync ratified policy to My Library
                 try:
                     from apps.accounts.library_service import sync_system_assets_to_library
+                    from apps.decisions.policy_lifecycle_views import sync_single_policy_to_library, get_audience_users
+                    sync_single_policy_to_library(policy, actor=request.user)
                     sync_system_assets_to_library()
                 except Exception:
                     pass
+
+                # Optional instant publish & enforcement when requested from Ministerial form
+                if request.POST.get('publish_immediately') == '1':
+                    policy.status = CouncilPolicy.RatificationStatus.EFFECTIVE
+                    policy.published_at = timezone.now()
+                    policy.published_by = request.user
+                    policy.save(update_fields=['status', 'published_at', 'published_by', 'updated_at'])
+                    if policy.supersedes_policy_id:
+                        old_pol = policy.supersedes_policy
+                        old_pol.status = CouncilPolicy.RatificationStatus.SUPERSEDED
+                        old_pol.save(update_fields=['status', 'updated_at'])
+                    try:
+                        from apps.decisions.policy_lifecycle_views import get_audience_users
+                        for recip in get_audience_users(policy.target_audience):
+                            if recip.pk != request.user.pk:
+                                send_notification(
+                                    user=recip,
+                                    title=f"نشر ونفاذ لائحة/سياسة رسمية: {policy.title}",
+                                    message=f"صادق معالي الوزير بالقرار ({decree_num}) ونُشرت اللائحة ({policy.title} v{policy.version_number}) للتطبيق الفوري.",
+                                    url="/decisions/policies/registry/",
+                                )
+                    except Exception:
+                        pass
 
                 messages.success(request, f"تمت المصادقة الوزارية بنجاح وإصدار القرار الوزاري ({decree_num}) ونفاذ ({policy.title}).")
 

@@ -253,6 +253,8 @@ def dg_evaluation_dispatch_visit_plan(request, pk):
     # Verify COI signed by chairperson (and at least one clean COI)
     if not has_clean_coi(team.chairperson, application):
         messages.error(request, "يجب أن يقوم رئيس فريق التقييم الخارجي بتوقيع إقرار النزاهة والموافقة أولاً قبل إرسال خطة الزيارة والملفات.")
+        if request.POST.get('from_hub'):
+            return redirect('/accreditation/dg-evaluation-hub/?section=2')
         return redirect('site_visits:console', app_pk=pk)
 
     if request.method == 'POST':
@@ -308,30 +310,35 @@ def dg_evaluation_dispatch_visit_plan(request, pk):
                     request=request,
                 )
 
-                # Notify EXCLUSIVELY the Chairperson & Team Members with Visit Plan + SSR & Evidences access
-                team_users = get_clean_team_users(application)
-                for member_user in team_users:
-                    if not has_clean_coi(member_user, application):
-                        continue
+                # Update Secretariat Central Hub (القسم 4 والقسم 3): Visit Plan received from DG Evaluation
+                from .models import SecretariatHubState
+                hub = SecretariatHubState.for_app(application)
+                hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.VISIT_PLAN_RECEIVED_FROM_DG_EVAL
+                hub.visit_plan_received_at = timezone.now()
+                hub.save(update_fields=['desk_status', 'visit_plan_received_at', 'updated_at'])
+
+                # Notify Unified Secretariat (القسم 4 & القسم 3) with Visit Plan Report so Secretariat forwards to Chairperson
+                for sec in get_council_secretary_users():
                     send_notification(
-                        user=member_user,
-                        title=f"خطة الزيارة + ملف التقييم الذاتي والشواهد: {application.institution.name}",
+                        user=sec,
+                        title=f"وصول تقرير خطة الزيارة من مدير عام التقييم: {application.institution.name}",
                         message=(
-                            f"أرسل إليكم مدير عام التقييم والمراجعة الخارجية خطة الزيارة الميدانية "
-                            f"(من {start_date} إلى {end_date} في {visit_location}) مرفقة بملف التقييم الذاتي (SSR) "
-                            f"وبنك الشواهد ({application.evidences.count()} شاهد) لـ ({application.institution.name}) "
-                            f"للطلب ({application.application_number}). اضغط للاطلاع والبدء بتعبئة استمارة التقييم الخارجي."
+                            f"أعدّ مدير عام التقييم والمراجعة الخارجية تقرير خطة الزيارة الميدانية "
+                            f"(من {start_date} إلى {end_date} في {visit_location}) لـ ({application.institution.name}) "
+                            f"للطلب ({application.application_number}). اضغط في القسم الرابع لإرسال الخطة إلى رئيس فريق التقييم المكلف."
                         ),
-                        url=f"/accreditation/{application.pk}/evaluation-rubrics/",
+                        url="/accreditation/secretariat-hub/?section=4",
                     )
 
             messages.success(
                 request,
-                f"تم اعتماد خطة الزيارة الميدانية وإرسالها مع التقييم الذاتي والشواهد بنجاح إلى رئيس وأعضاء فريق التقييم الخارجي."
+                f"تم اعتماد تقرير خطة الزيارة الميدانية وإرسال إشعار بها إلى سكرتارية الأمانة العامة لإرسالها إلى رئيس فريق التقييم المكلف."
             )
         except ValidationError as e:
             messages.error(request, f"تعذر إرسال خطة الزيارة: {e.message}")
 
+    if request.POST.get('from_hub'):
+        return redirect('/accreditation/dg-evaluation-hub/?section=2')
     return redirect('site_visits:console', app_pk=pk)
 
 
@@ -458,21 +465,27 @@ def chairperson_preliminary_comparison_report(request, pk):
                 request=request,
             )
 
-            # Notify EXCLUSIVELY DG_EVALUATION ONLY
-            for dg_eval in get_dg_evaluation_users():
+            # Update Secretariat Central Hub Section 3 (إدارة تقارير فريق المقيم الخارجي)
+            from .models import SecretariatHubState
+            hub = SecretariatHubState.for_app(application)
+            hub.prelim_report_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
+            hub.save(update_fields=['prelim_report_status', 'updated_at'])
+
+            # Notify Unified Secretariat (القسم 3) to Archive or Forward to DG Evaluation
+            for sec in get_council_secretary_users():
                 send_notification(
-                    user=dg_eval,
-                    title=f"وصول تقرير التقييم الخارجي الأولي والتحليلي المقارن ({application.application_number})",
+                    user=sec,
+                    title=f"وصول تقرير التقييم الأولي من رئيس فريق التقييم: {application.institution.name}",
                     message=(
                         f"أرسل رئيس فريق التقييم الخارجي ({user.get_full_name() or user.username}) "
-                        f"التقرير التحليلي المقارن (التقييم الخارجي الأولي) لـ ({application.institution.name}) "
-                        f"للطلب رقم ({application.application_number}) (متطابق: {matched_count} | غير متطابق: {mismatched_count}). "
-                        f"اضغط للاطلاع على التقرير."
+                        f"تقرير التقييم الأولي المقارن لـ ({application.institution.name}) "
+                        f"للطلب ({application.application_number}) (متطابق: {matched_count} | غير متطابق: {mismatched_count}). "
+                        f"يُعرض التقرير في القسم الثالث لحفظه أو إرساله إلى مدير عام التقييم والمراجعة الخارجية."
                     ),
-                    url=f"/accreditation/{application.pk}/preliminary-comparison/",
+                    url="/accreditation/secretariat-hub/?section=3",
                 )
 
-            messages.success(request, "تم إرسال التقرير التحليلي المقارن (التقييم الخارجي الأولي) بنجاح إلى مدير عام التقييم والمراجعة الخارجية.")
+            messages.success(request, "تم إرسال التقرير التحليلي المقارن (التقييم الخارجي الأولي) بنجاح إلى سكرتارية الأمانة العامة (القسم الثالث).")
             return redirect('accreditation:preliminary_comparison_report', pk=pk)
 
         elif action == 'send_discrepancy_note':
@@ -704,4 +717,6 @@ def team_task_submit(request, task_pk):
 
         messages.success(request, f"تم تسليم تقرير التكليف ({task.title}) وإرساله مع إشعار إلى رئيس فريق التقييم الخارجي بنجاح.")
 
+    if request.POST.get('from_hub'):
+        return redirect('/accreditation/reviewer-hub/?mode=member&section=3')
     return redirect('accreditation:team_tasks_manage', pk=application.pk)

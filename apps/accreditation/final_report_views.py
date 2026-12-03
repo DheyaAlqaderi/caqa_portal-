@@ -281,23 +281,30 @@ def final_external_report_edit(request, pk):
                 request=request
             )
 
-            # STRICT NOTIFICATION: EXCLUSIVELY to DG_EVALUATION ONLY!
+            # Update Secretariat Central Hub Section 3 (إدارة تقارير فريق المقيم الخارجي)
+            from .models import SecretariatHubState
+            from .phase2_views import get_council_secretary_users
+            hub = SecretariatHubState.for_app(application)
+            hub.final_report_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
+            hub.save(update_fields=['final_report_status', 'updated_at'])
+
+            # STRICT NOTIFICATION: Route Final External Evaluation Report to Unified Secretariat (Section 3)
             chair_name = request.user.get_full_name() or request.user.username
-            for dg_eval in get_dg_evaluation_users():
+            for sec in get_council_secretary_users():
                 send_notification(
-                    user=dg_eval,
-                    title=f"وصول التقرير النهائي للتقييم الخارجي: {application.institution.name} ({application.application_number})",
+                    user=sec,
+                    title=f"وصول التقرير النهائي للتقييم الخارجي من رئيس الفريق: {application.institution.name}",
                     message=(
-                        f"قام رئيس فريق التقييم الخارجي ({chair_name}) بتجميع كافة تقارير أعضاء الفريق والأدلة والشواهد "
-                        f"والملاحظات وسجل تقييم المعايير في التقرير النهائي للتقييم الخارجي لـ ({application.institution.name}) "
-                        f"للطلب ({application.application_number}) وإرساله إليكم. اضغط للاطلاع على التقرير النهائي."
+                        f"أرسل رئيس فريق التقييم الخارجي ({chair_name}) التقرير النهائي للتقييم الخارجي "
+                        f"لمؤسسة ({application.institution.name}) رقم ({application.application_number}). "
+                        f"يُعرض التقرير في القسم الثالث لحفظه بالتقارير الجاهزة أو إرساله إلى مدير عام التقييم والمراجعة الخارجية."
                     ),
-                    url=f"/accreditation/{application.pk}/final-report/",
+                    url="/accreditation/secretariat-hub/?section=3",
                 )
 
             messages.success(
                 request,
-                "تم تجميع وتوقيع التقرير النهائي للتقييم الخارجي وإرساله مع إشعار رسمي إلى مدير عام التقييم والمراجعة الخارجية بنجاح."
+                "تم تجميع وتوقيع التقرير النهائي للتقييم الخارجي وإرساله بنجاح إلى سكرتارية الأمانة العامة (القسم الثالث)."
             )
             return redirect('accreditation:final_external_report_detail', pk=application.pk)
 
