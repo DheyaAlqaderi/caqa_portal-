@@ -1,6 +1,8 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import HttpResponseForbidden
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.cache import never_cache
 from django.contrib import messages
 from django.utils import timezone
 from django.core.exceptions import PermissionDenied
@@ -13,7 +15,7 @@ from django.db import connection
 from apps.accreditation.models import AccreditationApplication, ApplicationStatus
 from apps.standards.models import AccreditationTrackType
 from apps.decisions.models import AccreditationDecision, AccreditationCertificate
-from apps.institutions.models import Institution, AcademicProgram
+from apps.institutions.models import Institution, College, AcademicProgram
 
 from apps.accounts.models import (
     User,
@@ -39,11 +41,262 @@ from apps.accounts.permissions import (
     GOVERNANCE_LOCKED_PERMISSIONS,
 )
 
+def _build_dynamic_login_account_groups():
+    """
+    Dynamically fetches ALL active system users (STRICTLY hiding Master Root Admin 'najeebADMIN')
+    and groups them automatically by their current role, department, and institution.
+    Any newly created user or role change is reflected immediately on every login page load.
+    """
+    users = list(
+        User.objects.select_related('institution', 'college')
+        .filter(is_active=True)
+        .exclude(username__iexact='najeebADMIN')
+        .order_by('id')
+    )
+
+    ROLE_META = {
+        User.Roles.PRIME_MINISTER: ('رئاسة الوزراء', 'bg-success', 'اعتماد ترشيحات مجلس الإدارة وتوثيق القرارات الجمهورية'),
+        User.Roles.MINISTER: ('ديوان الوزارة', 'bg-warning text-dark', 'الإشراف الاستراتيجي والمصادقة على اللوائح وإصدار التراخيص الأولية والنهائية'),
+        User.Roles.MOHE_EDUCATIONAL_SECTOR: ('وزارة التعليم العالي', 'bg-warning text-dark', 'الفحص المبدئي لطلبات الافتتاح ودراسة الجدوى ومراجعة الضمان البنكي (10%)'),
+        User.Roles.SUPREME_COUNCIL_HE: ('المجلس الأعلى', 'bg-dark', 'المصادقة السيادية الإلزامية على فتح الكليات وبرامج الدراسات العليا (المادة 10)'),
+        User.Roles.MOHE_ADMISSIONS_DIRECTOR: ('وزارة التعليم العالي', 'bg-info text-dark', 'تفعيل الكليات والبرامج المرخصة نهائياً والطاقة الاستيعابية ببوابة التنسيق الموحد'),
+        User.Roles.COUNCIL_CHAIRMAN: ('رئاسة المجلس', 'bg-primary', 'إدارة الجلسات وإصدار القرارات وتوقيع الشهادات ورفع السياسات للوزير'),
+        User.Roles.COUNCIL_VICE_CHAIRMAN: ('رئاسة المجلس', 'bg-info text-dark', 'التفويض الإداري والأكاديمي ومهام نائب رئيس المجلس'),
+        User.Roles.BOARD_MEMBER: ('مجلس الإدارة', 'bg-secondary', 'دراسة ملفات الاعتماد والتراخيص والتصويت الجماعي على القرارات والسياسات'),
+        User.Roles.COUNCIL_SECRETARY_GENERAL: ('الأمانة العامة', 'bg-primary', 'قيادة الجهاز التنفيذي واستلام الملفات الجاهزة من السكرتارية ورفعها لرئيس المجلس'),
+        User.Roles.COUNCIL_SECRETARY: ('سكرتارية الأمانة', 'bg-success', 'الوسيط المركزي: استقبال الطلبات، الفحص المكتبي، التوجيه للإدارات، ورفع الملفات للأمين العام'),
+        User.Roles.DG_ACCREDITATION: ('إدارة الاعتماد', 'bg-primary', 'الفحص المكتبي وتدقيق الأهلية وشروط الاعتماد والتراخيص'),
+        User.Roles.DG_EVALUATION: ('إدارة التقييم', 'bg-info text-dark', 'تشكيل لجان التحكيم الميداني والتقرير المقارن وإدارة الزيارات'),
+        User.Roles.DG_QUALITY: ('إدارة الجودة', 'bg-success', 'المعايير الوطنية وتأهيل المؤسسات والسجل الوطني للمحكمين'),
+        User.Roles.DG_FINANCE_ADMIN: ('الشؤون المالية', 'bg-warning text-dark', 'إصدار المطالبات ومراجعة السداد البنكي وسندات إخلاء الطرف'),
+        User.Roles.LEGAL_DIRECTOR: ('الشؤون القانونية', 'bg-danger', 'الفحص القانوني لعرائض الطعون والتظلمات والمذكرات التفسيرية'),
+        User.Roles.MEDIA_DIRECTOR: ('الإعلام والعلاقات', 'bg-secondary', 'الإعلام والعلاقات العامة ونشر أخبار وإعلانات المجلس'),
+        User.Roles.GRIEVANCE_COMMITTEE_MEMBER: ('لجنة التظلمات (هيئة مستقلة)', 'bg-danger', 'هيئة مستقلة للنزاهة والطعون — معزولة تماماً عن دورة التقييم والاعتماد'),
+        User.Roles.SURVEILLANCE_AUDITOR: ('الرقابة الميدانية', 'bg-secondary', 'التفتيش الميداني الدوري والمفاجئ للتحقق من استمرار شروط الاعتماد'),
+        User.Roles.EXTERNAL_REVIEWER: ('محكّم خارجي', 'bg-warning text-dark', 'تقييم المعايير والمؤشرات الميدانية وإعداد تقارير المراجعة الخارجية'),
+        User.Roles.UNIVERSITY_PRESIDENT: ('رئاسة الجامعة', 'bg-primary', 'إدارة الجامعة وموظفيها وكلياتها والاعتماد السيادي النهائي للطلبات'),
+        User.Roles.INSTITUTION_OFFICER: ('مركز الجودة', 'bg-success', 'إدارة ملف الاعتماد المؤسسي والإشراف الفني المركزي على جودة الجامعة'),
+        User.Roles.COLLEGE_DEAN: ('عمادة الكلية', 'bg-dark', 'إدارة الكلية وأقسامها وبرامجها وتعيين مسؤول جودة الكلية وتوقيع الطلبات'),
+        User.Roles.COLLEGE_QUALITY_OFFICER: ('وحدة جودة الكلية', 'bg-warning text-dark', 'إنشاء طلبات الاعتماد البرامجي وجمع الشواهد وإعداد الدراسة الذاتية'),
+        User.Roles.PUBLIC_VERIFIER: ('طالب / مستفيد', 'bg-success', 'التحقق الرسمي من البرامج والشهادات المعتمدة وتقديم البلاغات'),
+        User.Roles.IT_DIRECTOR: ('نظم المعلومات', 'bg-dark', 'إدارة البنية التقنية وبوابة SMS وسجلات التشخيص والنظام'),
+        User.Roles.ADMIN: ('إدارة النظام', 'bg-danger', 'إدارة حسابات المستخدمين والصلاحيات والإعدادات المركزية'),
+        User.Roles.UNASSIGNED: ('بدون دور حالياً', 'bg-secondary', 'حساب مسجل لم يُعيّن له دور بعد — ينتقل تلقائياً لقسمه فور تعيين دوره'),
+    }
+
+    def _entry(u):
+        badge_label, badge_cls, default_desc = ROLE_META.get(
+            u.role, (u.get_role_display(), 'bg-secondary', u.get_role_display())
+        )
+        display_name = u.get_full_name().strip() or u.username
+        scope_parts = []
+        if u.college:
+            scope_parts.append(f"كلية: {u.college.name}")
+        elif u.institution:
+            scope_parts.append(f"المؤسسة: {u.institution.name}")
+        if u.role == User.Roles.UNASSIGNED and u.role_requested:
+            req_label = dict(User.Roles.choices).get(u.role_requested, u.role_requested)
+            scope_parts.append(f"الدور المطلوب: {req_label}")
+        if u.academic_title:
+            scope_parts.append(u.academic_title)
+
+        desc = " • ".join(scope_parts) if scope_parts else default_desc
+        return {
+            'id': u.pk,
+            'username': u.username,
+            'display_name': display_name,
+            'role': u.role,
+            'role_display': u.get_role_display(),
+            'badge_label': badge_label,
+            'badge_cls': badge_cls,
+            'description': desc,
+            'institution_name': u.institution.name if u.institution else '',
+            'college_name': u.college.name if u.college else '',
+            'is_pending': u.approval_status == User.ApprovalStatus.PENDING_APPROVAL,
+            'is_locked': u.is_locked,
+        }
+
+    SOVEREIGN_ORDER = [
+        User.Roles.PRIME_MINISTER,
+        User.Roles.MINISTER,
+        User.Roles.MOHE_EDUCATIONAL_SECTOR,
+        User.Roles.SUPREME_COUNCIL_HE,
+        User.Roles.MOHE_ADMISSIONS_DIRECTOR,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+    ]
+    SECRETARIAT_ORDER = [
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.DG_QUALITY,
+        User.Roles.DG_FINANCE_ADMIN,
+        User.Roles.LEGAL_DIRECTOR,
+        User.Roles.MEDIA_DIRECTOR,
+    ]
+    OVERSIGHT_ORDER = [
+        User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
+        User.Roles.SURVEILLANCE_AUDITOR,
+    ]
+    UNI_ROLE_ORDER = [
+        User.Roles.UNIVERSITY_PRESIDENT,
+        User.Roles.INSTITUTION_OFFICER,
+        User.Roles.COLLEGE_DEAN,
+        User.Roles.COLLEGE_QUALITY_OFFICER,
+    ]
+    PUBLIC_ORDER = [User.Roles.PUBLIC_VERIFIER]
+    TECH_ORDER = [User.Roles.IT_DIRECTOR, User.Roles.ADMIN]
+
+    sovereign = []
+    secretariat = []
+    oversight = []
+    reviewer_chairs = []
+    reviewer_members = []
+    universities_map = {}  # inst_id -> {'institution': inst, 'users': []}
+    unlinked_uni_staff = []
+    public_users = []
+    tech_users = []
+    unassigned_users = []
+
+    for u in users:
+        if u.role in SOVEREIGN_ORDER:
+            sovereign.append(u)
+        elif u.role in SECRETARIAT_ORDER:
+            secretariat.append(u)
+        elif u.role in OVERSIGHT_ORDER:
+            oversight.append(u)
+        elif u.role == User.Roles.EXTERNAL_REVIEWER:
+            full_l = (u.get_full_name() + ' ' + u.username).lower()
+            if any(k in full_l for k in ('lead', 'chair', 'رئيس')):
+                reviewer_chairs.append(u)
+            else:
+                reviewer_members.append(u)
+        elif u.role in UNI_ROLE_ORDER:
+            if u.institution_id:
+                if u.institution_id not in universities_map:
+                    universities_map[u.institution_id] = {
+                        'institution': u.institution,
+                        'users': [],
+                    }
+                universities_map[u.institution_id]['users'].append(u)
+            else:
+                unlinked_uni_staff.append(u)
+        elif u.role in PUBLIC_ORDER:
+            public_users.append(u)
+        elif u.role in TECH_ORDER:
+            tech_users.append(u)
+        else:
+            # Includes User.Roles.UNASSIGNED and any future/custom unassigned role
+            unassigned_users.append(u)
+
+    sovereign.sort(key=lambda u: (SOVEREIGN_ORDER.index(u.role), u.pk))
+    secretariat.sort(key=lambda u: (SECRETARIAT_ORDER.index(u.role), u.pk))
+    oversight.sort(key=lambda u: (OVERSIGHT_ORDER.index(u.role), u.pk))
+    tech_users.sort(key=lambda u: (TECH_ORDER.index(u.role), u.pk))
+
+    university_blocks = []
+    for _, blk in sorted(universities_map.items(), key=lambda kv: kv[1]['institution'].pk):
+        inst = blk['institution']
+        blk_users = sorted(
+            blk['users'],
+            key=lambda u: (UNI_ROLE_ORDER.index(u.role), u.college_id or 0, u.pk),
+        )
+        university_blocks.append({
+            'institution': inst,
+            'is_single_college': getattr(inst, 'is_single_college', False),
+            'type_display': inst.get_institution_type_display(),
+            'accounts': [_entry(u) for u in blk_users],
+        })
+
+    if unlinked_uni_staff:
+        unlinked_uni_staff.sort(key=lambda u: (UNI_ROLE_ORDER.index(u.role), u.pk))
+        university_blocks.append({
+            'institution': None,
+            'custom_title': 'كادر أكاديمي مسجّل بانتظار الربط بجامعة / كلية',
+            'is_single_college': False,
+            'type_display': 'غير مرتبط بمؤسسة بعد',
+            'accounts': [_entry(u) for u in unlinked_uni_staff],
+        })
+
+    uni_total_count = sum(len(b['accounts']) for b in university_blocks)
+    reviewers_total_count = len(reviewer_chairs) + len(reviewer_members)
+
+    return {
+        'demo_total_count': len(users),
+        'demo_sovereign': [_entry(u) for u in sovereign],
+        'demo_secretariat': [_entry(u) for u in secretariat],
+        'demo_oversight': [_entry(u) for u in oversight],
+        'demo_reviewer_chairs': [_entry(u) for u in reviewer_chairs],
+        'demo_reviewer_members': [_entry(u) for u in reviewer_members],
+        'demo_reviewers_total': reviewers_total_count,
+        'demo_university_blocks': university_blocks,
+        'demo_universities_total': uni_total_count,
+        'demo_public': [_entry(u) for u in public_users],
+        'demo_tech': [_entry(u) for u in tech_users],
+        'demo_unassigned': [_entry(u) for u in unassigned_users],
+    }
+
+
+# Server-run-scoped lock for the Quick-Fill Demo Accounts panel on /accounts/login/.
+# Starts locked on every server boot; once unlocked with passcode "123", it stays
+# unlocked across logins, logouts, and page refreshes until the server restarts.
+DEMO_PANEL_PASSCODE = "123"
+_DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN = False
+
+
+def is_demo_panel_unlocked():
+    return _DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN
+
+
+def unlock_demo_panel():
+    global _DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN
+    _DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN = True
+
+
+def lock_demo_panel():
+    global _DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN
+    _DEMO_PANEL_UNLOCKED_FOR_SERVER_RUN = False
+
+
+def _build_login_page_context(demo_unlock_error=None):
+    unlocked = is_demo_panel_unlocked()
+    if unlocked:
+        ctx = _build_dynamic_login_account_groups()
+        ctx['demo_panel_unlocked'] = True
+    else:
+        ctx = {'demo_panel_unlocked': False}
+    if demo_unlock_error:
+        ctx['demo_unlock_error'] = demo_unlock_error
+    return ctx
+
+
+@never_cache
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('core_dashboard')
-    
+
     if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+
+        if action == 'unlock_demo_panel':
+            passcode = request.POST.get('demo_passcode', '').strip()
+            if passcode == DEMO_PANEL_PASSCODE:
+                unlock_demo_panel()
+                messages.success(request, "تم فتح قائمة الحسابات التجريبية بنجاح (تبقى مفتوحة طوال مدة تشغيل السيرفر الحالي).")
+                return redirect('accounts:login')
+            return render(
+                request,
+                'accounts/login.html',
+                _build_login_page_context(demo_unlock_error="كلمة مرور فتح القائمة غير صحيحة. يرجى التحقق والمحاولة مجدداً."),
+            )
+
+        if action == 'lock_demo_panel':
+            lock_demo_panel()
+            messages.info(request, "تم قفل قائمة الحسابات التجريبية.")
+            return redirect('accounts:login')
+
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password', '').strip()
 
@@ -58,7 +311,19 @@ def login_view(request):
                 request=request
             )
             messages.error(request, f"هذا الحساب مقفل أمنياً ({existing_user.lock_reason or 'تجاوز محاولات الدخول'}). يرجى التواصل مع مدير النظام لفك القفل.")
-            return render(request, 'accounts/login.html')
+            return render(request, 'accounts/login.html', _build_login_page_context())
+
+        if existing_user and not existing_user.is_active:
+            record_audit_log(
+                user=existing_user,
+                action='LOGIN_BLOCKED_INACTIVE_ACCOUNT',
+                target_model='User',
+                target_id=existing_user.pk,
+                details=f"منع تسجيل الدخول لحساب غير مفعّل (@{existing_user.username}).",
+                request=request
+            )
+            messages.error(request, "هذا الحساب غير مفعّل حالياً. يرجى التواصل مع مدير النظام لتفعيله.")
+            return render(request, 'accounts/login.html', _build_login_page_context())
 
         user = authenticate(request, username=username, password=password)
         if user is not None:
@@ -97,8 +362,8 @@ def login_view(request):
                 request=request
             )
             messages.error(request, "خطأ في اسم المستخدم أو كلمة المرور. يرجى التحقق وإعادة المحاولة.")
-    
-    return render(request, 'accounts/login.html')
+
+    return render(request, 'accounts/login.html', _build_login_page_context())
 
 def logout_view(request):
     if request.user.is_authenticated:
@@ -167,7 +432,7 @@ def register_view(request):
             phone=phone,
             national_id=national_id,
             approval_status=User.ApprovalStatus.PENDING_APPROVAL,
-            role=User.Roles.INSTITUTION_OFFICER  # Temporary placeholder until admin approves chosen role
+            role=User.Roles.UNASSIGNED,  # Safe default until role is formally approved
         )
 
         record_audit_log(
@@ -194,25 +459,48 @@ def select_role_view(request):
 
     institutions = Institution.objects.all().order_by('name')
 
+    # STRICT EXCLUSION: Only these 5 sovereign/top roles are blocked from self-registration;
+    # ALL other roles in the system + UNASSIGNED ("مستخدم قيد التوصيف والتعيين") are selectable.
+    EXCLUDED_SELF_REGISTER_ROLES = {
+        User.Roles.ADMIN,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.MINISTER,
+        User.Roles.MOHE_EDUCATIONAL_SECTOR,
+        User.Roles.SUPREME_COUNCIL_HE,
+        User.Roles.MOHE_ADMISSIONS_DIRECTOR,
+        User.Roles.PRIME_MINISTER,
+    }
+    selectable_roles = [
+        (code, label) for code, label in User.Roles.choices
+        if code not in EXCLUDED_SELF_REGISTER_ROLES
+    ]
+    allowed_roles = [code for code, _ in selectable_roles]
+
+    university_bound_roles = {
+        User.Roles.UNIVERSITY_PRESIDENT,
+        User.Roles.INSTITUTION_OFFICER,
+        User.Roles.COLLEGE_DEAN,
+        User.Roles.COLLEGE_QUALITY_OFFICER,
+    }
+
     if request.method == 'POST':
-        requested_role = request.POST.get('requested_role')
+        requested_role = request.POST.get('requested_role', '').strip()
         role_notes = request.POST.get('role_request_notes', '').strip()
         institution_id = request.POST.get('institution_id')
         academic_title = request.POST.get('academic_title', '').strip()
         specialization = request.POST.get('specialization', '').strip()
         evaluator_cert = request.POST.get('evaluator_certificate_number', '').strip()
 
-        allowed_roles = [
-            User.Roles.INSTITUTION_OFFICER,
-            User.Roles.COLLEGE_DEAN,
-            User.Roles.COLLEGE_QUALITY_OFFICER,
-            User.Roles.EXTERNAL_REVIEWER,
-            User.Roles.COUNCIL_SECRETARY,
-        ]
-
         if requested_role not in allowed_roles:
-            messages.error(request, "الدور المطلوب غير متاح للتسجيل الذاتي.")
-            return render(request, 'accounts/select_role.html', {'institutions': institutions})
+            messages.error(
+                request,
+                "الدور المطلوب محظور للتسجيل الذاتي (الأدوار السيادية محصورة بالتعيين الرسمي فقط)."
+            )
+            return render(request, 'accounts/select_role.html', {
+                'institutions': institutions,
+                'selectable_roles': selectable_roles,
+            })
 
         user.role_requested = requested_role
         user.role_request_notes = role_notes
@@ -220,7 +508,7 @@ def select_role_view(request):
         user.specialization = specialization
         user.approval_status = User.ApprovalStatus.PENDING_APPROVAL
 
-        if requested_role in [User.Roles.INSTITUTION_OFFICER, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+        if requested_role in university_bound_roles:
             if institution_id:
                 user.institution = get_object_or_404(Institution, pk=institution_id)
                 college_id = request.POST.get('college_id')
@@ -228,11 +516,17 @@ def select_role_view(request):
                     user.college = College.objects.filter(pk=college_id, institution=user.institution).first()
             else:
                 messages.error(request, "يرجى اختيار المؤسسة التعليمية التي تمثلها.")
-                return render(request, 'accounts/select_role.html', {'institutions': institutions})
+                return render(request, 'accounts/select_role.html', {
+                    'institutions': institutions,
+                    'selectable_roles': selectable_roles,
+                })
+        elif requested_role == User.Roles.UNASSIGNED:
+            if institution_id:
+                user.institution = Institution.objects.filter(pk=institution_id).first()
         elif requested_role == User.Roles.EXTERNAL_REVIEWER:
             user.evaluator_certificate_number = evaluator_cert
-            if evaluator_cert:
-                user.is_certified_evaluator = True
+            # Never auto-certify on self-registration; System Admin verifies on approval!
+            user.is_certified_evaluator = False
 
         user.save()
 
@@ -241,24 +535,28 @@ def select_role_view(request):
             action='ROLE_REQUESTED',
             target_model='User',
             target_id=user.pk,
-            details=f"طلب دور ({user.get_role_requested_display() if hasattr(user, 'get_role_requested_display') else requested_role}) للمستخدم ({user.username})",
+            details=f"طلب دور ({dict(User.Roles.choices).get(requested_role, requested_role)}) للمستخدم ({user.username})",
             request=request
         )
 
         # Notify Administrators
-        admins = User.objects.filter(is_superuser=True)
+        admins = User.objects.filter(Q(is_superuser=True) | Q(role=User.Roles.ADMIN), is_active=True).distinct()
+        role_display = dict(User.Roles.choices).get(requested_role, requested_role)
         for admin_user in admins:
             send_notification(
                 user=admin_user,
                 title="طلب اعتماد دور جديد",
-                message=f"المستخدم ({user.get_full_name() or user.username}) يطلب اعتماد دوره كـ ({user.get_role_display()})",
+                message=f"المستخدم ({user.get_full_name() or user.username}) يطلب اعتماد دوره كـ ({role_display})",
                 url="/accounts/admin/users/"
             )
 
-        messages.info(request, "تم تسجيل طلب تحديد دورك بنجاح. حسابك حالياً قيد مراجعة وتدقيق الإدارة المختصة.")
+        messages.info(request, "تم تسجيل طلب تحديد دورك بنجاح. حسابك حالياً قيد مراجعة واعتماد مدير النظام.")
         return redirect('accounts:pending_approval')
 
-    return render(request, 'accounts/select_role.html', {'institutions': institutions})
+    return render(request, 'accounts/select_role.html', {
+        'institutions': institutions,
+        'selectable_roles': selectable_roles,
+    })
 
 
 @login_required
@@ -269,16 +567,33 @@ def pending_approval_view(request):
     return render(request, 'accounts/pending_approval.html', {'user': user})
 
 
+SOVEREIGN_PROTECTED_ROLES = {
+    User.Roles.ADMIN,
+    User.Roles.PRIME_MINISTER,
+    User.Roles.MINISTER,
+    User.Roles.MOHE_EDUCATIONAL_SECTOR,
+    User.Roles.SUPREME_COUNCIL_HE,
+    User.Roles.MOHE_ADMISSIONS_DIRECTOR,
+    User.Roles.COUNCIL_CHAIRMAN,
+    User.Roles.COUNCIL_VICE_CHAIRMAN,
+    User.Roles.BOARD_MEMBER,
+}
+
+
+def _is_user_admin_operator(user):
+    """Only System Administrator (ADMIN), IT Director (view), or Superuser may manage user accounts — NEVER BOARD_MEMBER."""
+    return bool(user and user.is_authenticated and (user.is_superuser or user.role == User.Roles.ADMIN))
+
+
 @login_required
 def admin_users_dashboard(request):
-    # Access restricted strictly to System Administrator (ADMIN), IT Director, and Council Board Member (BOARD_MEMBER)
+    # Access restricted strictly to System Administrator (ADMIN), IT Director, and Superuser (BOARD_MEMBER excluded per CB-1)
     is_authorized = (
         request.user.is_superuser or
-        request.user.role in [User.Roles.ADMIN, User.Roles.IT_DIRECTOR, User.Roles.BOARD_MEMBER]
+        request.user.role in [User.Roles.ADMIN, User.Roles.IT_DIRECTOR]
     )
     if not is_authorized:
-        messages.error(request, "غير مصرح لك: إدارة وتغيير أدوار وصلاحيات المستخدمين مقتصرة حصراً على أعضاء مجلس الإدارة ومدير النظام.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك: إدارة وتغيير أدوار وصلاحيات المستخدمين مقتصرة حصراً على مدير النظام ومدير تقنية المعلومات.")
 
     status_filter = request.GET.get('status', '')
     role_filter = request.GET.get('role', '')
@@ -286,7 +601,7 @@ def admin_users_dashboard(request):
     state_filter = request.GET.get('account_state', '')
     search_q = request.GET.get('q', '').strip()
 
-    users_qs = User.objects.all().select_related('institution').order_by('-date_joined')
+    users_qs = User.objects.all().select_related('institution', 'college').order_by('-date_joined')
 
     if search_q:
         users_qs = users_qs.filter(
@@ -333,7 +648,8 @@ def admin_users_dashboard(request):
         'locked_users_count': locked_users_count,
         'roles_choices': User.Roles.choices,
         'institutions': Institution.objects.all().order_by('name'),
-        'can_change_role': is_authorized,
+        'colleges': College.objects.select_related('institution').order_by('institution__name', 'name'),
+        'can_change_role': _is_user_admin_operator(request.user),
         'is_sysadmin': request.user.role in [User.Roles.ADMIN, User.Roles.IT_DIRECTOR] or request.user.is_superuser,
     }
     return render(request, 'accounts/admin_users_dashboard.html', context)
@@ -341,13 +657,8 @@ def admin_users_dashboard(request):
 
 @login_required
 def admin_approve_user(request, user_id):
-    is_authorized = (
-        request.user.is_superuser or
-        request.user.role in [User.Roles.ADMIN, User.Roles.BOARD_MEMBER]
-    )
-    if not is_authorized:
-        messages.error(request, "غير مصرح لك: اعتماد وتغيير أدوار المستخدمين مخصص حصراً لأعضاء مجلس الإدارة ومدير النظام.")
-        return redirect('core_dashboard')
+    if not _is_user_admin_operator(request.user):
+        return HttpResponseForbidden("غير مصرح لك: اعتماد وتفعيل حسابات المستخدمين مخصص حصراً لمدير النظام.")
 
     target_user = get_object_or_404(User, pk=user_id)
 
@@ -357,14 +668,16 @@ def admin_approve_user(request, user_id):
         return redirect('accounts:admin_users_dashboard')
 
     if request.method == 'POST':
-        # Admin / Board Member can confirm or adjust the role
         assigned_role = request.POST.get('assigned_role') or target_user.role_requested or target_user.role
         institution_id = request.POST.get('institution_id')
 
-        # Board members cannot grant superuser privileges
         if assigned_role not in [c[0] for c in User.Roles.choices]:
             messages.error(request, "الدور المحدد غير صالح في المنظومة.")
             return redirect('accounts:admin_users_dashboard')
+
+        # Sovereign Role Protection (CB-1): only superuser may assign sovereign roles (ADMIN/PM/MINISTER/CHAIRMAN/VICE/BOARD)
+        if assigned_role in SOVEREIGN_PROTECTED_ROLES and not request.user.is_superuser:
+            return HttpResponseForbidden("تعيين أو ترقية الأدوار السيادية ومجلس الإدارة محصور بمدير النظام الأعلى (Superuser) فقط.")
 
         target_user.role = assigned_role
         target_user.approval_status = User.ApprovalStatus.APPROVED
@@ -427,19 +740,14 @@ def admin_approve_user(request, user_id):
 
 @login_required
 def admin_reject_user(request, user_id):
-    is_authorized = (
-        request.user.is_superuser or
-        request.user.role in [User.Roles.ADMIN, User.Roles.BOARD_MEMBER]
-    )
-    if not is_authorized:
-        messages.error(request, "غير مصرح لك: رفض واعتماد الأدوار مخصص حصراً لأعضاء مجلس الإدارة ومدير النظام.")
-        return redirect('core_dashboard')
+    if not _is_user_admin_operator(request.user):
+        return HttpResponseForbidden("غير مصرح لك: رفض طلبات الحسابات مخصص حصراً لمدير النظام.")
 
     target_user = get_object_or_404(User, pk=user_id)
 
-    # Anti-Self-Escalation Gate: User cannot approve their own account
+    # Anti-Self-Escalation Gate: User cannot reject their own account
     if target_user.pk == request.user.pk:
-        messages.error(request, "حظر التصعيد الذاتي: لا يمكنك اعتماد حسابك بنفسك.")
+        messages.error(request, "حظر التصعيد الذاتي: لا يمكنك تعديل حالة حسابك بنفسك.")
         return redirect('accounts:admin_users_dashboard')
 
     if request.method == 'POST':
@@ -479,22 +787,19 @@ def admin_reject_user(request, user_id):
 @login_required
 def change_user_role(request, user_id):
     """
-    Exclusively allows Council Board Members (BOARD_MEMBER) and System Administrator (ADMIN / superuser)
-    to modify any active user's system role.
+    Exclusively allows System Administrator (ADMIN / superuser) to modify user roles.
+    BOARD_MEMBER is strictly blocked (CB-1) to prevent unilateral privilege escalation.
+    Sovereign roles (ADMIN, PRIME_MINISTER, MINISTER, COUNCIL_CHAIRMAN, COUNCIL_VICE_CHAIRMAN, BOARD_MEMBER)
+    cannot be assigned or demoted except by a superuser.
     """
-    is_authorized = (
-        request.user.is_superuser or
-        request.user.role in [User.Roles.ADMIN, User.Roles.BOARD_MEMBER]
-    )
-    if not is_authorized:
-        messages.error(request, "غير مصرح لك: خاصية تغيير دور المستخدم مقتصرة حصراً على أعضاء مجلس الإدارة ومدير النظام.")
-        return redirect('core_dashboard')
+    if not _is_user_admin_operator(request.user):
+        return HttpResponseForbidden("غير مصرح لك: خاصية تغيير دور المستخدم مقتصرة حصراً على مدير النظام.")
 
     target_user = get_object_or_404(User, pk=user_id)
 
-    # Anti-Self-Escalation Gate: User cannot approve their own account
+    # Anti-Self-Escalation Gate: User cannot modify their own role
     if target_user.pk == request.user.pk:
-        messages.error(request, "حظر التصعيد الذاتي: لا يمكنك اعتماد حسابك بنفسك.")
+        messages.error(request, "حظر التصعيد الذاتي: لا يمكنك تعديل دور حسابك بنفسك.")
         return redirect('accounts:admin_users_dashboard')
 
     if request.method == 'POST':
@@ -507,17 +812,49 @@ def change_user_role(request, user_id):
             messages.error(request, "الدور المطلوب اختياره غير معروف بالنظام.")
             return redirect('accounts:admin_users_dashboard')
 
-        # Safeguard: Prevent non-superusers from demoting the last superuser
-        if target_user.is_superuser and new_role != User.Roles.ADMIN and not request.user.is_superuser:
-            messages.error(request, "لا يمكن تغيير دور مدير النظام الفني العام.")
-            return redirect('accounts:admin_users_dashboard')
+        # Sovereign & Superuser Safeguard (CB-1)
+        if not request.user.is_superuser:
+            if target_user.is_superuser or target_user.role in SOVEREIGN_PROTECTED_ROLES:
+                return HttpResponseForbidden("لا يمكن تعديل أو خفض دور حساب سيادي أو عضو مجلس إدارة أو مدير نظام أعلى.")
+            if new_role in SOVEREIGN_PROTECTED_ROLES:
+                return HttpResponseForbidden("تعيين الأدوار السيادية ومجلس الإدارة محصور بمدير النظام الأعلى (Superuser) فقط.")
 
         old_role = target_user.role
+        old_college_id = target_user.college_id
         target_user.role = new_role
         if institution_id:
             target_user.institution = Institution.objects.filter(pk=institution_id).first()
-        elif new_role not in [User.Roles.INSTITUTION_OFFICER]:
+        elif new_role not in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.UNASSIGNED]:
             target_user.institution = None
+
+        college_id = request.POST.get('college_id', '').strip()
+        new_col = None
+        if college_id.isdigit():
+            new_col = College.objects.filter(pk=int(college_id)).first()
+
+        # Clean up stale College leader pointers if role or college changed
+        if old_college_id and (not new_col or new_col.id != old_college_id or new_role != old_role):
+            College.objects.filter(pk=old_college_id, dean_user=target_user).update(dean_user=None)
+            College.objects.filter(pk=old_college_id, quality_officer_user=target_user).update(quality_officer_user=None)
+
+        if new_role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] and new_col:
+            target_user.college = new_col
+            target_user.institution = new_col.institution
+            if new_role == User.Roles.COLLEGE_DEAN:
+                if new_col.dean_user_id and new_col.dean_user_id != target_user.id:
+                    User.objects.filter(pk=new_col.dean_user_id, college=new_col).update(college=None, role=User.Roles.UNASSIGNED)
+                new_col.dean_user = target_user
+                new_col.dean_name = target_user.get_full_name() or target_user.username
+                new_col.save(update_fields=['dean_user', 'dean_name'])
+            elif new_role == User.Roles.COLLEGE_QUALITY_OFFICER:
+                if new_col.quality_officer_user_id and new_col.quality_officer_user_id != target_user.id:
+                    User.objects.filter(pk=new_col.quality_officer_user_id, college=new_col).update(college=None, role=User.Roles.UNASSIGNED)
+                new_col.quality_officer_user = target_user
+                new_col.save(update_fields=['quality_officer_user'])
+        elif new_role not in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+            target_user.college = None
+            College.objects.filter(dean_user=target_user).update(dean_user=None)
+            College.objects.filter(quality_officer_user=target_user).update(quality_officer_user=None)
 
         target_user.save()
 
@@ -643,11 +980,33 @@ def dashboard_view(request):
     if user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.BOARD_MEMBER]:
         return redirect('portal:council_dashboard')
 
-    if user.role in [User.Roles.MINISTER, User.Roles.PRIME_MINISTER]:
-        return redirect('decisions:minister_dashboard')
+    if user.role == User.Roles.PRIME_MINISTER:
+        return redirect('decisions:pm_hub')
+
+    if user.role == User.Roles.MINISTER:
+        return redirect('decisions:minister_hub')
+
+    if user.role in [
+        User.Roles.MOHE_EDUCATIONAL_SECTOR,
+        User.Roles.SUPREME_COUNCIL_HE,
+        User.Roles.MOHE_ADMISSIONS_DIRECTOR,
+    ]:
+        return redirect('decisions:mohe_stakeholder_hub')
 
     if user.role == User.Roles.ADMIN:
         return redirect('accounts:sysadmin_dashboard')
+
+    if user.role == User.Roles.IT_DIRECTOR:
+        return redirect('accounts:it_director_hub')
+
+    if user.role == User.Roles.DG_QUALITY:
+        return redirect('accreditation:dg_quality_hub')
+
+    if user.role == User.Roles.MEDIA_DIRECTOR:
+        return redirect('decisions:media_hub')
+
+    if user.role == User.Roles.UNASSIGNED:
+        return render(request, 'accounts/unassigned_role.html', {'user': user})
 
     if user.role == User.Roles.DG_FINANCE_ADMIN:
         return redirect('portal:finance_dashboard')

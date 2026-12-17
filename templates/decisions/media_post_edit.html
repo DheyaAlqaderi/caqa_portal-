@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}تعديل منشور إخباري — بوابة الإعلام{% endblock %}
+
+{% block content %}
+<div class="container py-3" style="max-width: 880px;">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0 text-dark">
+      <i class="fa-solid fa-pen-to-square text-primary me-2"></i>تعديل المنشور الإخباري
+    </h5>
+    <a href="{% url 'decisions:media_hub' %}?section=5" class="btn btn-sm btn-outline-secondary fw-bold">
+      <i class="fa-solid fa-arrow-right me-1"></i>العودة إلى بوابة الإعلام
+    </a>
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-4 small">
+      <form method="POST" enctype="multipart/form-data" class="row g-3">
+        {% csrf_token %}
+        <div class="col-md-8">
+          <label class="form-label fw-bold">عنوان الخبر / المنشور <span class="text-danger">*</span></label>
+          <input type="text" name="title" class="form-control form-control-sm" required maxlength="260" value="{{ post.title }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold">التصنيف</label>
+          <select name="category" class="form-select form-select-sm">
+            {% for code, label in post_categories %}
+            <option value="{{ code }}" {% if post.category == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-bold">ملخص مختصر (اختياري)</label>
+          <textarea name="summary" rows="2" class="form-control form-control-sm">{{ post.summary }}</textarea>
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-bold">المحتوى الكامل للمنشور <span class="text-danger">*</span></label>
+          <textarea name="body" rows="6" class="form-control form-control-sm" required>{{ post.body }}</textarea>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label fw-bold">تغيير الصورة المرفقة (JPG/PNG/WebP — حتى 8MB)</label>
+          <input type="file" name="image" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/gif">
+          {% if post.image %}
+          <div class="mt-2 p-2 bg-light rounded border">
+            <img src="{{ post.image.url }}" alt="{{ post.title }}" class="img-fluid rounded mb-2" style="max-height:140px;">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="remove_image" value="1" id="remImg">
+              <label class="form-check-label text-danger fw-bold" for="remImg">إزالة الصورة الحالية</label>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label fw-bold">تغيير الفيديو القصير (MP4/WebM — حتى 25MB)</label>
+          <input type="file" name="video" class="form-control form-control-sm" accept="video/mp4,video/webm,video/ogg,video/quicktime">
+          {% if post.video %}
+          <div class="mt-2 p-2 bg-light rounded border">
+            <video controls class="w-100 rounded mb-2" style="max-height:150px;">
+              <source src="{{ post.video.url }}">
+            </video>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="remove_video" value="1" id="remVid">
+              <label class="form-check-label text-danger fw-bold" for="remVid">إزالة الفيديو الحالي</label>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="col-12 d-flex flex-wrap gap-4 pt-1">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="is_published" value="1" id="editPub" {% if post.is_published %}checked{% endif %}>
+            <label class="form-check-label fw-bold" for="editPub">منشور ومرئي للمستخدمين</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="is_pinned" value="1" id="editPin" {% if post.is_pinned %}checked{% endif %}>
+            <label class="form-check-label fw-bold" for="editPin">تثبيت في أعلى الصفحة</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="allow_comments" value="1" id="editComm" {% if post.allow_comments %}checked{% endif %}>
+            <label class="form-check-label fw-bold" for="editComm">السماح بالتعليقات</label>
+          </div>
+        </div>
+
+        <div class="col-12 d-flex gap-2 pt-2">
+          <button type="submit" class="btn btn-primary fw-bold px-4">
+            <i class="fa-solid fa-floppy-disk me-1"></i>حفظ التعديلات
+          </button>
+          <a href="{% url 'decisions:media_hub' %}?section=5" class="btn btn-outline-secondary">إلغاء</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

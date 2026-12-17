@@ -68,8 +68,30 @@ def check_statutory_deadline(decision) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 3. GRIEVANCE SUBMISSION SERVICE
+# 3. GRIEVANCE SUBMISSION SERVICE & FEE SCHEDULE LOOKUP
 # ──────────────────────────────────────────────────────────────────────────────
+
+SUBMITTER_ALLOWED_ROLES = (
+    User.Roles.UNIVERSITY_PRESIDENT,
+    User.Roles.INSTITUTION_OFFICER,
+    User.Roles.COLLEGE_QUALITY_OFFICER,
+)
+
+
+def get_applicable_grievance_fee_schedule(decision):
+    """Returns the active FeeSchedule for GRIEVANCE_APPEAL matching the decision's track."""
+    from apps.operations.models import FeeSchedule
+    track = getattr(getattr(decision, 'application', None), 'track', None)
+    qs = FeeSchedule.objects.filter(
+        fee_category=FeeSchedule.FeeCategory.GRIEVANCE_APPEAL,
+        is_active=True,
+    )
+    if track:
+        match = qs.filter(track=track).first()
+        if match:
+            return match
+    return qs.first()
+
 
 @transaction.atomic
 def submit_grievance_petition(
@@ -81,32 +103,34 @@ def submit_grievance_petition(
     petition_document,
     fee_receipt_document,
     supporting_evidence_zip=None,
+    fee_receipt_number: str = '',
 ) -> 'apps.grievances.models.GrievanceAppeal':
     """
     Creates and submits a grievance petition.
-    Hard-blocks INSTITUTION_OFFICER; only UNIVERSITY_PRESIDENT allowed.
-    Calculates 30-day deadline automatically.
+    Allowed for University President or Institution/College Quality Officer.
+    Binds official Grievance FeeSchedule automatically and routes first to
+    Unified Secretariat (Section 6) + DG Finance (for financial clearance).
     """
     from apps.grievances.models import GrievanceAppeal
-    from apps.accounts.models import send_notification, record_audit_log
+    from apps.accounts.models import record_audit_log
 
     # ── RBAC Hard Gate ────────────────────────────────────────────────────────
-    if submitter.role != User.Roles.UNIVERSITY_PRESIDENT:
+    if submitter.role not in SUBMITTER_ALLOWED_ROLES:
         raise PermissionError(
-            "يقتصر حق تقديم عرائض التظلمات حصراً على رئيس الجامعة أو المفوض القانوني الرسمي. "
-            "لا يجوز لعميد الجودة أو أي موظف آخر تقديم الطعن نيابةً عن المؤسسة."
+            "يقتصر حق تقديم عرائض التظلمات على رئيس الجامعة أو عميد/مسؤول ضمان الجودة بالمؤسسة."
         )
 
     institution = submitter.institution
     if not institution:
-        raise ValueError("حساب رئيس الجامعة غير مرتبط بأي مؤسسة تعليمية في النظام.")
+        raise ValueError("حساب مقدم الطلب غير مرتبط بأي مؤسسة تعليمية في النظام.")
 
     # Confirm institution matches decision
     if decision.application.institution_id != institution.pk:
         raise PermissionError("لا يمكن تقديم طعن على قرار لا يخص مؤسستك التعليمية.")
 
-    # ── Deadline Computation ──────────────────────────────────────────────────
+    # ── Deadline & Statutory Fee Computation ──────────────────────────────────
     deadline_data = check_statutory_deadline(decision)
+    fee_sched = get_applicable_grievance_fee_schedule(decision)
 
     grievance = GrievanceAppeal.objects.create(
         grievance_number=generate_grievance_number(),
@@ -121,6 +145,9 @@ def submit_grievance_petition(
         petition_summary=petition_summary,
         petition_document=petition_document,
         fee_receipt_document=fee_receipt_document,
+        fee_schedule=fee_sched,
+        fee_amount=fee_sched.amount_yer if fee_sched else None,
+        fee_receipt_number=fee_receipt_number or '',
         supporting_evidence_zip=supporting_evidence_zip,
         status=GrievanceAppeal.AppealStatus.SUBMITTED,
     )
@@ -133,23 +160,23 @@ def submit_grievance_petition(
         target_id=grievance.pk,
         details=(
             f"تم قيد عريضة تظلم رسمية برقم ({grievance.grievance_number}) "
-            f"من مؤسسة ({institution.name}) على القرار ({decision.decree_number}). "
-            f"الأيام المنقضية منذ القرار: {deadline_data['days_elapsed']} يوماً. "
-            f"{'مستوف للمهلة القانونية.' if deadline_data['within_deadline'] else 'تجاوز المهلة القانونية — يستلزم فحصاً قانونياً.'}"
+            f"من مؤسسة ({institution.name}) على القرار ({decision.decree_number}) "
+            f"ووصلت لسكرتارية الأمانة (القسم 6). رسم التظلم: {grievance.fee_amount or 'وفق اللائحة'} ر.ي. "
+            f"الأيام المنقضية منذ القرار: {deadline_data['days_elapsed']} يوماً."
         ),
     )
 
-    # ── Dispatch Notifications ────────────────────────────────────────────────
+    # ── Dispatch Notifications (Secretariat Section 6 + DG Finance) ──────────
     _notify_grievance_stakeholders(grievance, event='SUBMITTED')
 
     return grievance
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 3b. PETITION DRAFTS  (Quality Dean prepares → University President submits)
+# 3b. PETITION DRAFTS  (Quality Officer / President prepares & submits)
 # ──────────────────────────────────────────────────────────────────────────────
 
-DRAFT_AUTHOR_ROLES = (User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT)
+DRAFT_AUTHOR_ROLES = SUBMITTER_ALLOWED_ROLES
 
 
 def _assert_institution_owns_decision(user, decision):
@@ -255,15 +282,15 @@ def save_grievance_draft(
 @transaction.atomic
 def submit_grievance_draft(*, submitter, grievance) -> 'apps.grievances.models.GrievanceAppeal':
     """
-    The University President reviews a draft and files it officially:
-    assigns the official reference, stamps the submission date and the
-    statutory-deadline check, and moves DRAFT -> SUBMITTED.
+    University President or Quality Officer reviews a draft and files it officially:
+    assigns official reference, binds Grievance FeeSchedule, stamps submission date,
+    and moves DRAFT -> SUBMITTED (routed first to Secretariat Section 6 + DG Finance).
     """
     from apps.grievances.models import GrievanceAppeal
 
-    if submitter.role != User.Roles.UNIVERSITY_PRESIDENT:
+    if submitter.role not in SUBMITTER_ALLOWED_ROLES:
         raise PermissionError(
-            "يقتصر حق التقديم الرسمي لعرائض التظلمات على رئيس الجامعة بصفته الممثل القانوني للمؤسسة."
+            "يقتصر حق التقديم الرسمي لعرائض التظلمات على رئيس الجامعة أو عميد/مسؤول ضمان الجودة بالمؤسسة."
         )
     _assert_institution_owns_decision(submitter, grievance.decision)
     if grievance.status != GrievanceAppeal.AppealStatus.DRAFT:
@@ -282,11 +309,15 @@ def submit_grievance_draft(*, submitter, grievance) -> 'apps.grievances.models.G
         raise ValueError("لا يمكن التقديم الرسمي قبل استكمال: " + '، '.join(missing) + '.')
 
     deadline_data = check_statutory_deadline(grievance.decision)
+    fee_sched = get_applicable_grievance_fee_schedule(grievance.decision)
     grievance.grievance_number = generate_grievance_number()
     grievance.submitted_by = submitter
     grievance.submission_date = timezone.now()
     grievance.is_within_statutory_deadline = deadline_data['within_deadline']
     grievance.days_elapsed_at_submission = deadline_data['days_elapsed']
+    if fee_sched and not grievance.fee_schedule_id:
+        grievance.fee_schedule = fee_sched
+        grievance.fee_amount = fee_sched.amount_yer
     grievance.save()
 
     transition_grievance_status(
@@ -294,7 +325,7 @@ def submit_grievance_draft(*, submitter, grievance) -> 'apps.grievances.models.G
         new_status=GrievanceAppeal.AppealStatus.SUBMITTED,
         actor=submitter,
         notes=(
-            f"تقديم رسمي من رئيس الجامعة لمسودة أعدّها ({_display_name(grievance.prepared_by)}). "
+            f"تقديم رسمي من ({_display_name(submitter)}) لمسودة أعدّها ({_display_name(grievance.prepared_by)}). "
             f"الأيام المنقضية منذ القرار: {deadline_data['days_elapsed']} يوماً."
         ),
     )
@@ -387,8 +418,45 @@ def transition_grievance_status(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 5. LEGAL ADMISSIBILITY REVIEW SERVICE
+# 5. PHASE 2 STRICT ROUTING & FINANCIAL CLEARANCE SERVICES
+#    University -> Secretariat (Sec 6) -> Legal Director -> Secretariat -> SecGen -> Chairman
+#    + Parallel DG Finance Verification & Financial Clearance Certificate
 # ──────────────────────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def secretariat_forward_grievance_to_legal(
+    *,
+    grievance,
+    secretariat_user,
+    notes: str = '',
+) -> None:
+    """Secretariat (COUNCIL_SECRETARY) forwards incoming grievance to LEGAL_DIRECTOR."""
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    if secretariat_user.role != User.Roles.COUNCIL_SECRETARY and not secretariat_user.is_superuser:
+        raise PermissionError("إحالة التظلم إلى مدير عام الشؤون القانونية مقتصرة حصراً على سكرتارية الأمانة العامة.")
+    if grievance.status != GrievanceAppeal.AppealStatus.SUBMITTED:
+        raise ValueError("لا يمكن إحالة التظلم للقانونية إلا وهو في حالة التقديم الأولي لدى السكرتارية.")
+
+    grievance.sec_forwarded_legal_by = secretariat_user
+    grievance.sec_forwarded_legal_at = timezone.now()
+    grievance.save(update_fields=['sec_forwarded_legal_by', 'sec_forwarded_legal_at'])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.SENT_TO_LEGAL,
+        actor=secretariat_user,
+        notes=notes or "إحالة رسمية من سكرتارية الأمانة لمدير عام الشؤون القانونية للفحص والتوقيع",
+    )
+    record_audit_log(
+        user=secretariat_user,
+        action='GRIEVANCE_SEC_FORWARDED_TO_LEGAL',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=f"أحالت السكرتارية التظلم ({grievance.grievance_number}) لمدير عام الشؤون القانونية.",
+    )
+
 
 @transaction.atomic
 def conduct_legal_admissibility_review(
@@ -402,17 +470,25 @@ def conduct_legal_admissibility_review(
     legal_notes: str,
 ) -> 'apps.grievances.models.GrievanceLegalReview':
     """
-    LEGAL_DIRECTOR records formal admissibility examination.
-    Automatically transitions grievance status.
+    LEGAL_DIRECTOR examines formal compliance with regulations/decrees and digitally signs.
+    On ACCEPT_FORMALLY -> returns to Secretariat (LEGAL_SIGNED_RETURNED_SEC).
+    On REJECT_FORMALLY -> closes as FORMALLY_REJECTED.
     """
     from apps.grievances.models import GrievanceLegalReview, GrievanceAppeal
     from apps.accounts.models import record_audit_log
 
-    if legal_director.role != User.Roles.LEGAL_DIRECTOR:
-        raise PermissionError("الفحص القانوني مقتصر حصراً على مدير الشؤون القانونية والطعون.")
+    if legal_director.role != User.Roles.LEGAL_DIRECTOR and not legal_director.is_superuser:
+        raise PermissionError("الفحص والتوقيع القانوني مقتصر حصراً على مدير عام الشؤون القانونية والطعون.")
 
-    if grievance.status != GrievanceAppeal.AppealStatus.UNDER_LEGAL_REVIEW:
-        raise ValueError("لا يمكن إجراء الفحص القانوني إلا بعد إحالة التظلم لمرحلة الفحص الشكلي.")
+    if grievance.status == GrievanceAppeal.AppealStatus.SENT_TO_LEGAL:
+        transition_grievance_status(
+            grievance=grievance,
+            new_status=GrievanceAppeal.AppealStatus.UNDER_LEGAL_REVIEW,
+            actor=legal_director,
+            notes="استلام وبدء الفحص القانوني الشكلي لدى مدير عام الشؤون القانونية",
+        )
+    elif grievance.status != GrievanceAppeal.AppealStatus.UNDER_LEGAL_REVIEW:
+        raise ValueError("لا يمكن إجراء الفحص القانوني إلا بعد إحالة التظلم من سكرتارية الأمانة لمرحلة الفحص الشكلي.")
 
     review, _ = GrievanceLegalReview.objects.update_or_create(
         grievance=grievance,
@@ -426,10 +502,9 @@ def conduct_legal_admissibility_review(
         )
     )
 
-    # Auto-transition based on recommendation
     from apps.grievances.models import GrievanceLegalReview as GLR
     if admissibility_recommendation == GLR.Recommendation.ACCEPT_FORMALLY:
-        new_status = GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED
+        new_status = GrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC
     else:
         new_status = GrievanceAppeal.AppealStatus.FORMALLY_REJECTED
 
@@ -437,7 +512,7 @@ def conduct_legal_admissibility_review(
         grievance=grievance,
         new_status=new_status,
         actor=legal_director,
-        notes=f"نتيجة الفحص القانوني الشكلي: {review.get_admissibility_recommendation_display()}",
+        notes=f"توقيع ونتيجة الفحص القانوني الشكلي: {review.get_admissibility_recommendation_display()}",
     )
 
     record_audit_log(
@@ -446,7 +521,7 @@ def conduct_legal_admissibility_review(
         target_model='GrievanceLegalReview',
         target_id=review.pk,
         details=(
-            f"أتم مدير الشؤون القانونية الفحص الشكلي للتظلم ({grievance.grievance_number}). "
+            f"وقّع وأتم مدير عام الشؤون القانونية الفحص الشكلي للتظلم ({grievance.grievance_number}). "
             f"الصفة القانونية: {'✓' if standing_verified else '✗'} | "
             f"الميعاد: {'✓' if deadline_verified else '✗'} | "
             f"اكتمال الوثائق: {'✓' if documents_complete else '✗'}. "
@@ -454,6 +529,159 @@ def conduct_legal_admissibility_review(
         ),
     )
     return review
+
+
+@transaction.atomic
+def secretariat_forward_grievance_to_secgen(
+    *,
+    grievance,
+    secretariat_user,
+    notes: str = '',
+) -> None:
+    """Secretariat forwards legally-signed grievance to Secretary General."""
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    if secretariat_user.role != User.Roles.COUNCIL_SECRETARY and not secretariat_user.is_superuser:
+        raise PermissionError("إحالة التظلم للأمين العام مقتصرة حصراً على سكرتارية الأمانة العامة.")
+    if grievance.status not in (
+        GrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC,
+        GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
+    ):
+        raise ValueError("يجب أن يكون التظلم موقّعاً ومقبولاً شكلاً من الشؤون القانونية أولاً.")
+
+    grievance.sec_forwarded_secgen_by = secretariat_user
+    grievance.sec_forwarded_secgen_at = timezone.now()
+    grievance.save(update_fields=['sec_forwarded_secgen_by', 'sec_forwarded_secgen_at'])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.SENT_TO_SECGEN,
+        actor=secretariat_user,
+        notes=notes or "إحالة التظلم الموقع من الشؤون القانونية إلى أمين عام الأمانة العامة",
+    )
+    record_audit_log(
+        user=secretariat_user,
+        action='GRIEVANCE_SEC_FORWARDED_TO_SECGEN',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=f"أحالت السكرتارية التظلم الموقع ({grievance.grievance_number}) إلى الأمين العام.",
+    )
+
+
+@transaction.atomic
+def secgen_elevate_grievance_to_chairman_service(
+    *,
+    grievance,
+    secgen_user,
+    memo: str = '',
+) -> None:
+    """Secretary General elevates legally-cleared grievance to Council Chairman (+ SecGen copy)."""
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    if secgen_user.role != User.Roles.COUNCIL_SECRETARY_GENERAL and not secgen_user.is_superuser:
+        raise PermissionError("رفع التظلم بمذكرة الأمين العام مقتصر حصراً على أمين عام الأمانة العامة.")
+    if grievance.status not in (
+        GrievanceAppeal.AppealStatus.SENT_TO_SECGEN,
+        GrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC,
+        GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
+    ):
+        raise ValueError("لا يمكن رفع هذا التظلم لرئيس المجلس في مرحلته الحالية.")
+
+    grievance.secgen_elevated_by = secgen_user
+    grievance.secgen_elevated_at = timezone.now()
+    grievance.secgen_elevation_memo = memo
+    grievance.save(update_fields=['secgen_elevated_by', 'secgen_elevated_at', 'secgen_elevation_memo'])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN,
+        actor=secgen_user,
+        notes=memo or "رفع التظلم بمذكرة الأمين العام إلى رئيس المجلس لتشكيل لجنة التظلم",
+    )
+    record_audit_log(
+        user=secgen_user,
+        action='GRIEVANCE_SECGEN_ELEVATED_CHAIRMAN',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=f"رفع الأمين العام التظلم ({grievance.grievance_number}) إلى رئيس المجلس لتشكيل لجنة التظلم.",
+    )
+
+
+@transaction.atomic
+def issue_grievance_financial_clearance(
+    *,
+    grievance,
+    finance_user,
+    clearance_number: str = '',
+    notes: str = '',
+    approved: bool = True,
+) -> None:
+    """DG Finance verifies grievance fee receipt and issues official Financial Clearance Certificate."""
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log, send_notification
+
+    if finance_user.role != User.Roles.DG_FINANCE_ADMIN and not finance_user.is_superuser:
+        raise PermissionError("إصدار سند الإخلاء المالي للتظلمات مقتصر حصراً على مدير عام الشؤون المالية والإدارية.")
+
+    now = timezone.now()
+    if approved:
+        grievance.finance_clearance_status = GrievanceAppeal.FinanceClearanceStatus.CLEARED
+        grievance.finance_clearance_number = (
+            clearance_number.strip()
+            or f"GRV-FIN-CLR-{now.year}-{grievance.pk:04d}"
+        )
+    else:
+        grievance.finance_clearance_status = GrievanceAppeal.FinanceClearanceStatus.REJECTED
+
+    grievance.finance_cleared_by = finance_user
+    grievance.finance_cleared_at = now
+    grievance.finance_clearance_notes = notes
+    grievance.save(update_fields=[
+        'finance_clearance_status',
+        'finance_clearance_number',
+        'finance_cleared_by',
+        'finance_cleared_at',
+        'finance_clearance_notes',
+    ])
+
+    record_audit_log(
+        user=finance_user,
+        action='GRIEVANCE_FINANCE_CLEARANCE_ISSUED' if approved else 'GRIEVANCE_FINANCE_CLEARANCE_REJECTED',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=(
+            f"{'اعتماد وإصدار سند الإخلاء المالي' if approved else 'رفض سند رسوم التظلم'} "
+            f"للتظلم ({grievance.grievance_number}) — رقم الإخلاء: {grievance.finance_clearance_number or '—'}. {notes}"
+        ),
+    )
+
+    if approved:
+        for u in User.objects.filter(
+            role__in=[
+                User.Roles.COUNCIL_SECRETARY,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
+                User.Roles.COUNCIL_CHAIRMAN,
+            ],
+            is_active=True,
+        ):
+            send_notification(
+                user=u,
+                title=f"صدر سند الإخلاء المالي للتظلم: {grievance.grievance_number}",
+                message=(
+                    f"أصدر مدير عام الشؤون المالية سند الإخلاء المالي رقم ({grievance.finance_clearance_number}) "
+                    f"للتظلم ({grievance.grievance_number}) — {grievance.institution.name} (جاهز للإدراج في جلسة المجلس)."
+                ),
+                url=f"/grievances/{grievance.pk}/",
+            )
+    else:
+        send_notification(
+            user=grievance.submitted_by,
+            title=f"ملاحظات مالية على سند رسوم التظلم: {grievance.grievance_number}",
+            message=f"أفادت الشؤون المالية بملاحظات على سند سداد رسوم التظلم ({grievance.grievance_number}): {notes}",
+            url=f"/grievances/{grievance.pk}/",
+        )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -500,15 +728,16 @@ def get_eligible_committee_members(grievance) -> 'QuerySet':
 
     return User.objects.filter(
         role__in=[
-            User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
-            User.Roles.EXTERNAL_REVIEWER,
+            User.Roles.BOARD_MEMBER,
+            User.Roles.COUNCIL_VICE_CHAIRMAN,
         ],
         is_active=True,
+        approval_status=User.ApprovalStatus.APPROVED,
     ).exclude(
         pk__in=disqualified_pks
     ).exclude(
         institution_id=institution_id
-    )
+    ).order_by('first_name', 'username')
 
 
 @transaction.atomic
@@ -520,17 +749,21 @@ def form_grievance_committee(
     member_pks: list,
 ) -> 'apps.grievances.models.GrievanceCommittee':
     """
-    COUNCIL_CHAIRMAN forms the Independent Grievance Committee.
-    Enforces eligibility check; raises ValueError if any member is disqualified.
+    COUNCIL_CHAIRMAN forms the Grievance Committee strictly from eligible Board Members:
+    first assigning the Committee Chairperson, then assigning the Committee Members.
+    Enforces independence & conflict-of-interest exclusion gate.
     """
     from apps.grievances.models import GrievanceCommittee, GrievanceCommitteeMember, GrievanceAppeal
     from apps.accounts.models import record_audit_log
 
-    if chairman_user.role not in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.ADMIN]:
-        raise PermissionError("تشكيل لجنة التظلمات يقتصر حصراً على رئيس أو نائب رئيس المجلس.")
+    if chairman_user.role not in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.ADMIN] and not chairman_user.is_superuser:
+        raise PermissionError("تشكيل لجنة التظلم من بين أعضاء المجلس يقتصر حصراً على رئيس المجلس أو نائبه.")
 
-    if grievance.status != GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED:
-        raise ValueError("لا يمكن تشكيل اللجنة إلا بعد القبول الشكلي للتظلم من قبل الشؤون القانونية.")
+    if grievance.status not in (
+        GrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN,
+        GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
+    ):
+        raise ValueError("لا يمكن تشكيل اللجنة إلا بعد توقيع الشؤون القانونية ورفع التظلم عبر الأمين العام إلى رئيس المجلس.")
 
     eligible_qs = get_eligible_committee_members(grievance)
     eligible_pks = set(eligible_qs.values_list('pk', flat=True))
@@ -542,8 +775,7 @@ def form_grievance_committee(
             User.objects.filter(pk__in=disqualified).values_list('username', flat=True)
         )
         raise ValueError(
-            f"المستخدمون التاليون مستبعدون قانونياً من عضوية لجنة التظلم "
-            f"(شاركوا في التقييم الأصلي أو ينتمون للمؤسسة المتظلمة): {names}"
+            f"الأعضاء التاليون غير مؤهلين لعضوية لجنة التظلم (يجب أن يكونوا من أعضاء مجلس الإدارة غير المرتبطين بالجامعة المتظلمة أو التقييم السابق): {names}"
         )
 
     committee = GrievanceCommittee.objects.create(
@@ -552,14 +784,14 @@ def form_grievance_committee(
         chairperson=chairperson_user,
     )
 
-    # Add chairperson as member
+    # 1. Assign Committee Chairperson first
     GrievanceCommitteeMember.objects.create(
         committee=committee,
         user=chairperson_user,
         role_in_committee=GrievanceCommitteeMember.MemberRole.CHAIRPERSON,
     )
 
-    # Add other members
+    # 2. Assign Committee Members from Board Members
     for pk in member_pks:
         if pk == chairperson_user.pk:
             continue
@@ -573,7 +805,7 @@ def form_grievance_committee(
         grievance=grievance,
         new_status=GrievanceAppeal.AppealStatus.COMMITTEE_ASSIGNED,
         actor=chairman_user,
-        notes=f"تم تشكيل لجنة التظلمات المستقلة برئاسة {chairperson_user.get_full_name()}",
+        notes=f"تم تشكيل لجنة التظلم من أعضاء المجلس برئاسة {chairperson_user.get_full_name() or chairperson_user.username}",
     )
 
     record_audit_log(
@@ -582,9 +814,8 @@ def form_grievance_committee(
         target_model='GrievanceCommittee',
         target_id=committee.pk,
         details=(
-            f"تم تشكيل لجنة التظلمات المستقلة للتظلم ({grievance.grievance_number}) "
-            f"برئاسة ({chairperson_user.get_full_name()}) "
-            f"بقرار من رئيس المجلس ({chairman_user.get_full_name()})."
+            f"شكّل رئيس المجلس ({chairman_user.get_full_name() or chairman_user.username}) لجنة التظلم "
+            f"من أعضاء المجلس للتظلم ({grievance.grievance_number}) برئاسة ({chairperson_user.get_full_name() or chairperson_user.username})."
         ),
     )
 
@@ -593,7 +824,7 @@ def form_grievance_committee(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 7. COI DECLARATION SERVICE  (Level 5 Gate)
+# 7. COI DECLARATION SERVICE  (Accept Assignment + Sign COI -> Awaiting Dossier)
 # ──────────────────────────────────────────────────────────────────────────────
 
 @transaction.atomic
@@ -603,9 +834,10 @@ def declare_committee_member_coi(
     coi_statement: str,
 ) -> None:
     """
-    Records a COI digital declaration for one committee member.
-    When ALL members have signed, unlocks the case workspace and
-    transitions grievance to UNDER_COMMITTEE_INVESTIGATION.
+    Records assignment acceptance & COI digital declaration for one committee member.
+    When ALL members have accepted and signed COI, transitions grievance to
+    COI_COMPLETED_AWAITING_DOSSIER and notifies Chairman & Secretary General to
+    dispatch the complete 4-file evaluation dossier to the committee.
     """
     from apps.grievances.models import GrievanceAppeal
     from apps.accounts.models import record_audit_log
@@ -628,9 +860,9 @@ def declare_committee_member_coi(
         if grievance.status == GrievanceAppeal.AppealStatus.COMMITTEE_ASSIGNED:
             transition_grievance_status(
                 grievance=grievance,
-                new_status=GrievanceAppeal.AppealStatus.UNDER_COMMITTEE_INVESTIGATION,
+                new_status=GrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER,
                 actor=member_record.user,
-                notes="اكتمل توقيع جميع أعضاء اللجنة على إقرارات النزاهة والحياد — فُتح مجال التحقيق.",
+                notes="اكتمل قبول التكليف وتوقيع إقرارات النزاهة من جميع أعضاء اللجنة — بانتظار إرسال ملفات التقييم من رئيس المجلس أو الأمين العام.",
             )
 
     record_audit_log(
@@ -639,7 +871,7 @@ def declare_committee_member_coi(
         target_model='GrievanceCommitteeMember',
         target_id=member_record.pk,
         details=(
-            f"وقّع العضو ({member_record.user.get_full_name()}) إقرار النزاهة وعدم تعارض المصالح "
+            f"قبل العضو ({member_record.user.get_full_name() or member_record.user.username}) التكليف ووقّع إقرار النزاهة "
             f"للتظلم ({committee.grievance.grievance_number}). "
             f"اكتمال اللجنة: {'✓ كامل' if all_signed else '⏳ جزئي'}"
         ),
@@ -647,7 +879,67 @@ def declare_committee_member_coi(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 8. COMMITTEE REPORT SUBMISSION
+# 7b. EXPLICIT DISPATCH OF 4-FILE EVALUATION DOSSIER TO COMMITTEE
+# ──────────────────────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def dispatch_evaluation_dossier_to_committee(
+    *,
+    grievance,
+    dispatcher,
+    notes: str = '',
+) -> None:
+    """
+    Council Chairman or Secretary General explicitly dispatches the complete
+    evaluation dossier (Grievance + Self-Study Report & Evidences + External
+    Evaluation Report + Council Decision) to the COI-cleared Grievance Committee.
+    """
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    allowed_roles = (
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+    )
+    if dispatcher.role not in allowed_roles and not dispatcher.is_superuser:
+        raise PermissionError("إرسال حزمة ملفات التقييم إلى لجنة التظلم مقتصر على رئيس المجلس أو الأمين العام.")
+
+    committee = getattr(grievance, 'committee', None)
+    if not committee or not committee.coi_declared:
+        raise ValueError("لا يمكن إرسال ملفات التقييم للجنة قبل قبول جميع الأعضاء وتوقيع إقرارات النزاهة (COI).")
+
+    if grievance.status != GrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER:
+        raise ValueError("حزمة ملفات التقييم مُرسلة بالفعل أو أن التظلم ليس في مرحلة انتظار تسليم الملفات.")
+
+    grievance.dossier_dispatched_to_committee = True
+    grievance.dossier_dispatched_by = dispatcher
+    grievance.dossier_dispatched_at = timezone.now()
+    grievance.dossier_dispatch_notes = notes
+    grievance.save(update_fields=[
+        'dossier_dispatched_to_committee',
+        'dossier_dispatched_by',
+        'dossier_dispatched_at',
+        'dossier_dispatch_notes',
+    ])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.UNDER_COMMITTEE_INVESTIGATION,
+        actor=dispatcher,
+        notes=notes or "تم إرسال ملف التظلم والتقييم الذاتي والشواهد والتقرير الخارجي وقرار المجلس إلى لجنة التظلم.",
+    )
+    record_audit_log(
+        user=dispatcher,
+        action='GRIEVANCE_DOSSIER_DISPATCHED_TO_COMMITTEE',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=f"أرسل ({dispatcher.get_full_name() or dispatcher.username}) حزمة التقييم الكاملة للجنة التظلم ({grievance.grievance_number}).",
+    )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# 8. COMMITTEE REPORT SUBMISSION -> LEGAL DIRECTOR CO-SIGNATURE -> CHAIRMAN
 # ──────────────────────────────────────────────────────────────────────────────
 
 @transaction.atomic
@@ -661,19 +953,25 @@ def submit_committee_report(
 ) -> None:
     """
     Committee chairperson submits the final technical report and recommendation.
-    Transitions to COMMITTEE_REPORT_SUBMITTED → REFERRED_TO_COUNCIL.
+    Transitions to COMMITTEE_REPORT_PENDING_LEGAL so LEGAL_DIRECTOR reviews and
+    co-signs the committee report before it rises to Council Chairman.
     """
     from apps.grievances.models import GrievanceAppeal
     from apps.accounts.models import record_audit_log
 
     grievance = committee.grievance
 
-    if submitter.pk != committee.chairperson_id:
-        raise PermissionError("رفع تقرير اللجنة مقتصر حصراً على رئيس لجنة التظلمات.")
+    if submitter.pk != committee.chairperson_id and not submitter.is_superuser:
+        raise PermissionError("رفع تقرير اللجنة مقتصر حصراً على رئيس لجنة التظلم.")
 
     if not committee.coi_declared:
         raise PermissionError(
             "لا يمكن رفع تقرير اللجنة قبل اكتمال توقيع كافة أعضاء اللجنة على إقرارات النزاهة."
+        )
+
+    if not grievance.dossier_dispatched_to_committee:
+        raise PermissionError(
+            "لا يمكن رفع تقرير اللجنة قبل استلام حزمة ملفات التقييم الكاملة من رئيس المجلس أو الأمين العام."
         )
 
     committee.committee_recommendation = recommendation
@@ -685,17 +983,9 @@ def submit_committee_report(
 
     transition_grievance_status(
         grievance=grievance,
-        new_status=GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_SUBMITTED,
+        new_status=GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL,
         actor=submitter,
-        notes=f"تقرير اللجنة: {committee.get_committee_recommendation_display()}",
-    )
-
-    # Auto-refer to Council
-    transition_grievance_status(
-        grievance=grievance,
-        new_status=GrievanceAppeal.AppealStatus.REFERRED_TO_COUNCIL,
-        actor=submitter,
-        notes="تمت الإحالة التلقائية إلى مجلس الإدارة للمداولة والبت النهائي.",
+        notes=f"تقرير لجنة التظلم مرفوع لتوقيع مدير عام الشؤون القانونية: {committee.get_committee_recommendation_display()}",
     )
 
     record_audit_log(
@@ -704,12 +994,374 @@ def submit_committee_report(
         target_model='GrievanceCommittee',
         target_id=committee.pk,
         details=(
-            f"أودع رئيس لجنة التظلمات ({submitter.get_full_name()}) التقرير النهائي "
-            f"للتظلم ({grievance.grievance_number}). "
+            f"أودع رئيس لجنة التظلم ({submitter.get_full_name() or submitter.username}) التقرير النهائي "
+            f"للتظلم ({grievance.grievance_number}) لتوقيع مدير عام الشؤون القانونية. "
             f"التوصية: {committee.get_committee_recommendation_display()}"
         ),
     )
-    _notify_grievance_stakeholders(grievance, event='REFERRED_TO_COUNCIL')
+
+
+@transaction.atomic
+def legal_sign_committee_report(
+    *,
+    grievance,
+    legal_director,
+    notes: str = '',
+) -> None:
+    """
+    LEGAL_DIRECTOR reviews & digitally signs the Grievance Committee's report,
+    then elevates it to Council Chairman (COMMITTEE_REPORT_SUBMITTED) to convene
+    the official voting meeting.
+    """
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log
+
+    if legal_director.role != User.Roles.LEGAL_DIRECTOR and not legal_director.is_superuser:
+        raise PermissionError("التوقيع القانوني على تقرير لجنة التظلم مقتصر حصراً على مدير عام الشؤون القانونية.")
+
+    committee = getattr(grievance, 'committee', None)
+    if not committee or not committee.submitted_at:
+        raise ValueError("لا يوجد تقرير مرفوع من لجنة التظلم للتوقيع عليه.")
+
+    if grievance.status != GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL:
+        raise ValueError("تقرير اللجنة ليس في مرحلة انتظار توقيع الشؤون القانونية.")
+
+    committee.legal_signed = True
+    committee.legal_signed_by = legal_director
+    committee.legal_signed_at = timezone.now()
+    committee.legal_signature_notes = notes
+    committee.save(update_fields=[
+        'legal_signed',
+        'legal_signed_by',
+        'legal_signed_at',
+        'legal_signature_notes',
+    ])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_SUBMITTED,
+        actor=legal_director,
+        notes=notes or "تمت مراجعة وتوقيع تقرير لجنة التظلم من مدير عام الشؤون القانونية ورفعه لرئيس المجلس.",
+    )
+    record_audit_log(
+        user=legal_director,
+        action='GRIEVANCE_COMMITTEE_REPORT_LEGAL_SIGNED',
+        target_model='GrievanceCommittee',
+        target_id=committee.pk,
+        details=(
+            f"وقّع مدير عام الشؤون القانونية ({legal_director.get_full_name() or legal_director.username}) "
+            f"على تقرير لجنة التظلم ({grievance.grievance_number}) ورفعه لرئيس المجلس لإنشاء جلسة التصويت."
+        ),
+    )
+
+
+@transaction.atomic
+def issue_grievance_ruling_from_meeting(
+    *,
+    grievance,
+    chairman,
+    proposed_final_status: str,
+    final_decree_number: str,
+    final_resolution_notes: str,
+    overturn_target_decision_type: str = '',
+) -> None:
+    """
+    Phase 4: After the formal CouncilMeeting voting session concludes and ballots are closed,
+    Council Chairman issues the Grievance Ruling -> transitions to RULING_PENDING_LEGAL_SIGN
+    and sends it to LEGAL_DIRECTOR for final legal signature before dispatching to University.
+    """
+    from apps.grievances.models import GrievanceAppeal
+    from apps.decisions.models import CouncilMeeting, CouncilBallot
+    from apps.accounts.models import record_audit_log
+
+    if chairman.role not in (User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN) and not chairman.is_superuser:
+        raise PermissionError("إصدار قرار المجلس حول التظلم مقتصر حصراً على رئيس المجلس أو نائبه.")
+
+    if grievance.status != GrievanceAppeal.AppealStatus.REFERRED_TO_COUNCIL:
+        raise ValueError("لا يمكن إصدار قرار التظلم إلا بعد إدراجه والتصويت عليه في جلسة رسمية للمجلس.")
+
+    meeting = grievance.docketed_meeting
+    if not meeting or meeting.status not in (
+        CouncilMeeting.MeetingStatus.COMPLETED,
+        CouncilMeeting.MeetingStatus.ADJOURNED,
+        CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+    ):
+        raise ValueError("يجب إنهاء جلسة المجلس واستخلاص محضرها ونتائج التصويت قبل إصدار قرار التظلم.")
+
+    ballot = grievance.docketed_ballot
+    if not ballot or ballot.status != CouncilBallot.BallotStatus.CLOSED:
+        raise ValueError("يجب إغلاق صندوق الاقتراع وفرز الأصوات على بند التظلم قبل إصدار القرار.")
+
+    if ballot.total_votes_cast() < 1:
+        raise ValueError("لم يُسجل أي صوت في صندوق الاقتراع لهذا التظلم.")
+
+    valid_outcomes = (
+        GrievanceAppeal.AppealStatus.FINAL_UPHELD,
+        GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED,
+        GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_REEVALUATE,
+    )
+    if proposed_final_status not in valid_outcomes:
+        raise ValueError("منطوق القرار المختار غير صالح.")
+
+    if not final_decree_number.strip():
+        final_decree_number = f"GRV-DEC-{timezone.now().year}-{grievance.pk:04d}"
+
+    grievance.final_decree_number = final_decree_number.strip()
+    grievance.final_resolution_notes = final_resolution_notes.strip()
+    grievance.proposed_final_status = proposed_final_status
+    grievance.overturn_target_decision_type = (
+        overturn_target_decision_type.strip()
+        if proposed_final_status == GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED
+        else ''
+    )
+    grievance.resolved_by = chairman
+    grievance.resolved_at = timezone.now()
+    grievance.save(update_fields=[
+        'final_decree_number',
+        'final_resolution_notes',
+        'proposed_final_status',
+        'overturn_target_decision_type',
+        'resolved_by',
+        'resolved_at',
+    ])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=GrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN,
+        actor=chairman,
+        notes=(
+            f"صدر قرار المجلس رقم ({grievance.final_decree_number}) في الجلسة ({meeting.meeting_number}) "
+            f"بمنطوق: {GrievanceAppeal.AppealStatus(proposed_final_status).label} — أُرسل لتوقيع مدير عام الشؤون القانونية."
+        ),
+    )
+
+    record_audit_log(
+        user=chairman,
+        action='GRIEVANCE_MEETING_RULING_ISSUED',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=(
+            f"أصدر رئيس المجلس ({chairman.get_full_name() or chairman.username}) قرار التظلم رقم ({grievance.final_decree_number}) "
+            f"بناءً على نتائج الجلسة ({meeting.meeting_number}) وأرسله لمدير عام الشؤون القانونية للتوقيع. "
+            f"المنطوق: {GrievanceAppeal.AppealStatus(proposed_final_status).label}."
+        ),
+    )
+
+
+@transaction.atomic
+def legal_sign_and_dispatch_final_ruling(
+    *,
+    grievance,
+    legal_director,
+    notes: str = '',
+) -> None:
+    """
+    Phase 5: LEGAL_DIRECTOR reviews & digitally signs the Council's final Grievance Ruling
+    and officially dispatches it to the appealing University.
+    Immediately executes automated statutory side-effects:
+      1. Updates AccreditationDecision, AccreditationApplication, AccreditationCertificate (QR),
+         and National Registry (auto-creating/re-activating certificate when overturned & granted).
+      2. If grievance is upheld in favor of the university (FINAL_OVERTURNED_GRANTED or
+         FINAL_OVERTURNED_REEVALUATE), automatically issues a Fee Refund Directive to
+         DG_FINANCE_ADMIN to refund the grievance fee to the University President.
+      3. Dispatches official ruling notice to the University President & submitter.
+    """
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log, send_notification
+
+    if legal_director.role != User.Roles.LEGAL_DIRECTOR and not legal_director.is_superuser:
+        raise PermissionError("التوقيع القانوني على قرار التظلم وإرساله للجامعة مقتصر حصراً على مدير عام الشؤون القانونية.")
+
+    if grievance.status != GrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN:
+        raise ValueError("قرار التظلم ليس في مرحلة انتظار التوقيع القانوني النهائي.")
+
+    final_status = grievance.proposed_final_status
+    valid_outcomes = (
+        GrievanceAppeal.AppealStatus.FINAL_UPHELD,
+        GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED,
+        GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_REEVALUATE,
+    )
+    if final_status not in valid_outcomes:
+        raise ValueError("منطوق قرار المجلس المقترح غير محدد أو غير صالح.")
+
+    now = timezone.now()
+    grievance.ruling_legal_signed_by = legal_director
+    grievance.ruling_legal_signed_at = now
+    grievance.ruling_legal_notes = notes.strip()
+    grievance.ruling_dispatched_to_uni_by = legal_director
+    grievance.ruling_dispatched_to_uni_at = now
+    grievance.save(update_fields=[
+        'ruling_legal_signed_by',
+        'ruling_legal_signed_at',
+        'ruling_legal_notes',
+        'ruling_dispatched_to_uni_by',
+        'ruling_dispatched_to_uni_at',
+    ])
+
+    transition_grievance_status(
+        grievance=grievance,
+        new_status=final_status,
+        actor=legal_director,
+        notes=(
+            f"وقّع مدير عام الشؤون القانونية على قرار التظلم رقم ({grievance.final_decree_number}) "
+            f"وأرسله رسمياً للجامعة المتظلمة مع التنفيذ التلقائي في السجل الوطني."
+        ),
+    )
+
+    # Execute automated Certificate / Decision / National Registry / Refund Directive hooks
+    _execute_post_ruling_hooks(
+        grievance=grievance,
+        final_status=final_status,
+        chairman=grievance.resolved_by or legal_director,
+    )
+
+    record_audit_log(
+        user=legal_director,
+        action='GRIEVANCE_FINAL_RULING_LEGAL_SIGNED_DISPATCHED',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=(
+            f"وقّع مدير عام الشؤون القانونية ({legal_director.get_full_name() or legal_director.username}) "
+            f"على قرار المجلس رقم ({grievance.final_decree_number}) في التظلم ({grievance.grievance_number}) "
+            f"وأرسله للجامعة ({grievance.institution.name}) وتم التعديل في سجل القرارات والسجل الوطني. "
+            f"النتيجة: {GrievanceAppeal.AppealStatus(final_status).label}."
+        ),
+    )
+
+    # Notify University President + Submitter (deduplicated)
+    uni_recipients = {}
+    if grievance.submitted_by_id:
+        uni_recipients[grievance.submitted_by_id] = grievance.submitted_by
+    for pres in User.objects.filter(
+        role=User.Roles.UNIVERSITY_PRESIDENT,
+        institution=grievance.institution,
+        is_active=True,
+    ):
+        uni_recipients[pres.pk] = pres
+
+    refund_note = (
+        " كما تم توجيه الشؤون المالية تلقائياً بإرجاع رسوم التظلم إلى رئيس الجامعة."
+        if grievance.refund_status == GrievanceAppeal.RefundStatus.PENDING_REFUND
+        else ""
+    )
+    for u in uni_recipients.values():
+        send_notification(
+            user=u,
+            title=f"قرار المجلس النهائي الموقع في التظلم ({grievance.grievance_number}) — قرار رقم ({grievance.final_decree_number})",
+            message=(
+                f"صدر ووقّع مدير عام الشؤون القانونية قرار مجلس الإدارة النهائي رقم ({grievance.final_decree_number}) "
+                f"بشأن تظلمكم ({grievance.grievance_number}): [{grievance.get_status_display()}]. "
+                f"تم تحديث سجل قرارات المجلس والسجل الوطني تلقائياً.{refund_note}"
+            ),
+            url=f"/grievances/{grievance.pk}/",
+        )
+
+    # Notify Secretariat (Sec 6) + Chairman + SecGen
+    for u in User.objects.filter(
+        role__in=[
+            User.Roles.COUNCIL_SECRETARY,
+            User.Roles.COUNCIL_CHAIRMAN,
+            User.Roles.COUNCIL_SECRETARY_GENERAL,
+        ],
+        is_active=True,
+    ):
+        send_notification(
+            user=u,
+            title=f"تم توقيع وتنفيذ قرار التظلم ({grievance.grievance_number}) وإرساله للجامعة",
+            message=(
+                f"وقّع مدير عام الشؤون القانونية قرار التظلم رقم ({grievance.final_decree_number}) "
+                f"وأرسله لجامعة ({grievance.institution.name}) وتم تحديث السجل الوطني. "
+                f"النتيجة: {grievance.get_status_display()}."
+            ),
+            url=f"/grievances/{grievance.pk}/",
+        )
+
+    # If Grievance Succeeded -> Official Fee Refund Directive to DG Finance!
+    if grievance.refund_status == GrievanceAppeal.RefundStatus.PENDING_REFUND:
+        for fin in User.objects.filter(role=User.Roles.DG_FINANCE_ADMIN, is_active=True):
+            send_notification(
+                user=fin,
+                title=f"توجيه رسمي بإرجاع رسوم التظلم ({grievance.grievance_number}) إلى رئيس جامعة {grievance.institution.name}",
+                message=(
+                    f"بناءً على صحة التظلم وقرار المجلس النهائي رقم ({grievance.final_decree_number}) "
+                    f"لجامعة ({grievance.institution.name})، يُوجَّه سعادة مدير عام الشؤون المالية بإرجاع رسوم التظلم "
+                    f"({grievance.fee_amount or 'المبلغ المدفوع'} ر.ي — سند الإخلاء: {grievance.finance_clearance_number or '—'}) "
+                    f"إلى رئيس الجامعة وتوثيق سند الصرف/الاسترداد."
+                ),
+                url="/accreditation/dg-finance-hub/?section=2",
+            )
+
+
+@transaction.atomic
+def process_grievance_fee_refund(
+    *,
+    grievance,
+    finance_user,
+    refund_voucher_number: str = '',
+    refund_notes: str = '',
+) -> None:
+    """
+    Phase 5: DG_FINANCE_ADMIN executes the Fee Refund Directive and notifies the University President.
+    """
+    from apps.grievances.models import GrievanceAppeal
+    from apps.accounts.models import record_audit_log, send_notification
+
+    if finance_user.role != User.Roles.DG_FINANCE_ADMIN and not finance_user.is_superuser:
+        raise PermissionError("تنفيذ إرجاع رسوم التظلم مقتصر حصراً على مدير عام الشؤون المالية والإدارية.")
+
+    if grievance.refund_status != GrievanceAppeal.RefundStatus.PENDING_REFUND:
+        raise ValueError("لا يوجد توجيه قائم لإرجاع رسوم هذا التظلم أو تم تنفيذ الاسترداد مسبقاً.")
+
+    now = timezone.now()
+    grievance.refund_status = GrievanceAppeal.RefundStatus.REFUNDED
+    grievance.refund_processed_by = finance_user
+    grievance.refund_processed_at = now
+    grievance.refund_voucher_number = (
+        refund_voucher_number.strip()
+        or f"GRV-REFUND-{now.year}-{grievance.pk:04d}"
+    )
+    grievance.refund_notes = refund_notes.strip()
+    grievance.save(update_fields=[
+        'refund_status',
+        'refund_processed_by',
+        'refund_processed_at',
+        'refund_voucher_number',
+        'refund_notes',
+    ])
+
+    record_audit_log(
+        user=finance_user,
+        action='GRIEVANCE_FEE_REFUNDED',
+        target_model='GrievanceAppeal',
+        target_id=grievance.pk,
+        details=(
+            f"أتم مدير عام الشؤون المالية ({finance_user.get_full_name() or finance_user.username}) "
+            f"إرجاع رسوم التظلم ({grievance.grievance_number}) إلى رئيس جامعة ({grievance.institution.name}) "
+            f"بموجب سند استرداد رقم ({grievance.refund_voucher_number}). {refund_notes}"
+        ),
+    )
+
+    uni_recipients = {}
+    if grievance.submitted_by_id:
+        uni_recipients[grievance.submitted_by_id] = grievance.submitted_by
+    for pres in User.objects.filter(
+        role=User.Roles.UNIVERSITY_PRESIDENT,
+        institution=grievance.institution,
+        is_active=True,
+    ):
+        uni_recipients[pres.pk] = pres
+
+    for u in uni_recipients.values():
+        send_notification(
+            user=u,
+            title=f"تم إرجاع رسوم التظلم ({grievance.grievance_number}) — سند رقم ({grievance.refund_voucher_number})",
+            message=(
+                f"أتمت الإدارة العامة للشؤون المالية إرجاع رسوم التظلم ({grievance.grievance_number}) "
+                f"إلى رئاسة جامعة ({grievance.institution.name}) بموجب سند استرداد رقم ({grievance.refund_voucher_number}). "
+                f"{refund_notes}"
+            ),
+            url=f"/grievances/{grievance.pk}/",
+        )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -785,7 +1437,18 @@ def finalize_council_ruling(
     for v in votes:
         tally[v.vote_choice] = tally.get(v.vote_choice, 0) + 1
 
-    winning_choice = max(tally, key=tally.get)
+    max_votes = max(tally.values())
+    top_choices = [choice for choice, cnt in tally.items() if cnt == max_votes]
+    if len(top_choices) > 1:
+        # Article 6 Tie-Break: Chairman's recorded vote prevails among tied top choices
+        chair_vote = votes.filter(voter=chairman).first() or votes.filter(voter__role=User.Roles.COUNCIL_CHAIRMAN).first()
+        if chair_vote and chair_vote.vote_choice in top_choices:
+            winning_choice = chair_vote.vote_choice
+        else:
+            raise ValueError("نتيجة التصويت متعادلة؛ يجب تسجيل صوت رئيس المجلس المرجح لفض التعادل قبل إصدار الحكم النهائي.")
+    else:
+        winning_choice = top_choices[0]
+
     choice_to_status = {
         GrievanceVote.VoteChoice.UPHOLD_ORIGINAL: GrievanceAppeal.AppealStatus.FINAL_UPHELD,
         GrievanceVote.VoteChoice.OVERTURN_GRANT: GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED,
@@ -833,9 +1496,16 @@ def finalize_council_ruling(
 def _execute_post_ruling_hooks(*, grievance, final_status: str, chairman) -> None:
     """
     Executes all required automated side-effects after the Council issues final ruling.
+    XC-1: Full synchronization with AccreditationApplication, SecretariatHubState,
+    and Phase 10 6-Stage ImprovementSurveillanceCycle.
     """
     from apps.grievances.models import GrievanceAppeal, BlacklistedReviewerForApplication
-    from apps.accreditation.models import ReviewTeamMember
+    from apps.accreditation.models import (
+        ApplicationStatus,
+        ReviewTeamMember,
+        SecretariatHubState,
+        StageChoices,
+    )
 
     application = grievance.decision.application
 
@@ -845,30 +1515,102 @@ def _execute_post_ruling_hooks(*, grievance, final_status: str, chairman) -> Non
         grievance.save(update_fields=['is_closed'])
 
     elif final_status == GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED:
-        # Update AccreditationDecision — amend to FULL_ACCREDITATION
-        try:
-            from apps.decisions.models import AccreditationDecision, AccreditationCertificate
-            decision = grievance.decision
-            decision.legal_justifications = (
-                f"[معدّل بموجب حكم التظلم {grievance.grievance_number}] "
-                + decision.legal_justifications
-            )
-            decision.decision_type = AccreditationDecision.DecisionType.FULL_ACCREDITATION
-            decision.save(update_fields=['legal_justifications', 'decision_type'])
+        # Update AccreditationDecision, AccreditationApplication, Certificate (National Registry),
+        # activate Improvement Cycle, and trigger Fee Refund Directive!
+        from apps.decisions.models import AccreditationDecision, AccreditationCertificate
+        from apps.surveillance.cycle_service import auto_activate_improvement_cycle
 
-            # Update certificate status if exists
-            if hasattr(decision, 'certificate'):
-                cert = decision.certificate
-                cert.status = AccreditationCertificate.CertificateStatus.ACTIVE
-                cert.is_revoked = False
-                cert.save(update_fields=['status', 'is_revoked'])
+        now = timezone.now()
+        today = timezone.localdate()
+        target_type = (
+            grievance.overturn_target_decision_type
+            if grievance.overturn_target_decision_type in (
+                AccreditationDecision.DecisionType.FULL_ACCREDITATION,
+                AccreditationDecision.DecisionType.CONDITIONAL_ACCREDITATION,
+            )
+            else AccreditationDecision.DecisionType.FULL_ACCREDITATION
+        )
+        target_app_status = (
+            ApplicationStatus.CONDITIONAL_ACCREDITATION
+            if target_type == AccreditationDecision.DecisionType.CONDITIONAL_ACCREDITATION
+            else ApplicationStatus.FULL_ACCREDITATION
+        )
+
+        decision = grievance.decision
+        decision.legal_justifications = (
+            f"[معدّل بموجب قرار التظلم رقم {grievance.final_decree_number or grievance.grievance_number}] "
+            + (decision.legal_justifications or '')
+        )
+        decision.decision_type = target_type
+        decision.save(update_fields=['legal_justifications', 'decision_type'])
+
+        application.status = target_app_status
+        application.current_stage = StageChoices.STAGE_7
+        application.save(update_fields=['status', 'current_stage'])
+
+        # Update existing Certificate OR auto-create one & sync National Registry immediately
+        cert = getattr(decision, 'certificate', None)
+        if cert is None:
+            reg_code = f"CAQA-NR-{today.year}-GRV-{decision.pk:04d}"
+            if AccreditationCertificate.objects.filter(national_registry_code=reg_code).exists():
+                reg_code = f"CAQA-NR-{today.year}-GRV-{decision.pk:04d}-{grievance.pk}"
+            cert = AccreditationCertificate.objects.create(
+                decision=decision,
+                national_registry_code=reg_code,
+                issue_date=today,
+                status=AccreditationCertificate.CertificateStatus.ACTIVE,
+                is_revoked=False,
+                chairman_signed_by=chairman,
+                chairman_signed_at=now,
+                is_published_in_registry=True,
+                published_in_registry_at=now,
+                published_in_registry_by=chairman,
+                registry_verification_notes=(
+                    f"أُصدرت ونُشرت تلقائياً في السجل الوطني بموجب قرار التظلم النهائي رقم ({grievance.final_decree_number or grievance.grievance_number})."
+                ),
+            )
+            cert.generate_qr_code(f"/decisions/verify/{cert.certificate_uuid}/")
+            cert.save(update_fields=['qr_code_image'])
+        else:
+            cert.status = AccreditationCertificate.CertificateStatus.ACTIVE
+            cert.is_revoked = False
+            cert.is_published_in_registry = True
+            cert.published_in_registry_at = now
+            cert.registry_verification_notes = (
+                f"[محدّثة بموجب قرار التظلم رقم {grievance.final_decree_number or grievance.grievance_number}] "
+                + (cert.registry_verification_notes or '')
+            )
+            cert.save(update_fields=[
+                'status',
+                'is_revoked',
+                'is_published_in_registry',
+                'published_in_registry_at',
+                'registry_verification_notes',
+            ])
+
+        try:
+            auto_activate_improvement_cycle(decision, actor=chairman)
         except Exception:
-            pass  # Non-fatal; will be corrected manually
+            pass
+
+        grievance.is_closed = True
+        grievance.refund_status = GrievanceAppeal.RefundStatus.PENDING_REFUND
+        grievance.refund_ordered_at = now
+        grievance.refund_ordered_by = chairman
+        grievance.save(update_fields=['is_closed', 'refund_status', 'refund_ordered_at', 'refund_ordered_by'])
 
     elif final_status == GrievanceAppeal.AppealStatus.FINAL_OVERTURNED_REEVALUATE:
-        # 1. Reset application stage back to External Review Team Nomination (Stage 3)
-        application.current_stage = 3
-        application.save(update_fields=['current_stage'])
+        # 1. Reset application status, stage & SecretariatHubState back to External Review Team Nomination (Stage 3)
+        now = timezone.now()
+        application.status = ApplicationStatus.DESK_ACCEPTED
+        application.current_stage = StageChoices.STAGE_3
+        application.save(update_fields=['status', 'current_stage'])
+
+        hub = SecretariatHubState.for_app(application)
+        hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.SENT_TO_DG_EVAL
+        hub.sent_to_secgen = False
+        hub.ready_for_secgen = False
+        hub.save(update_fields=['desk_status', 'sent_to_secgen', 'ready_for_secgen', 'updated_at'])
 
         # 2. Blacklist previous ReviewTeam members from re-nomination
         previous_members = ReviewTeamMember.objects.filter(
@@ -887,6 +1629,12 @@ def _execute_post_ruling_hooks(*, grievance, final_status: str, chairman) -> Non
                     ),
                 }
             )
+        # 3. Trigger automatic Fee Refund Directive to DG Finance
+        grievance.is_closed = True
+        grievance.refund_status = GrievanceAppeal.RefundStatus.PENDING_REFUND
+        grievance.refund_ordered_at = now
+        grievance.refund_ordered_by = chairman
+        grievance.save(update_fields=['is_closed', 'refund_status', 'refund_ordered_at', 'refund_ordered_by'])
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -904,55 +1652,95 @@ def _notify_grievance_stakeholders(grievance, event: str) -> None:
     inst_name = grievance.institution.name
 
     if event == 'SUBMITTED':
-        # Notify Unified Secretariat (القسم 6: طلبات التظلم) so Secretariat routes to Grievance Chair
+        # 1. Notify Unified Secretariat (القسم 6: طلبات التظلم) — Strict Central Broker
         for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
             send_notification(
                 user=u,
                 title=f"وصول طلب تظلم جديد من جامعة: {grv_num} ({inst_name})",
                 message=(
                     f"وصلت عريضة تظلم رسمية رقم ({grv_num}) من مؤسسة ({inst_name}) "
-                    f"إلى القسم السادس (طلبات التظلم) بسكرتارية الأمانة لإرسالها إلى رئيس لجنة التظلمات والطعون."
+                    f"إلى القسم السادس بسكرتارية الأمانة لإرسالها إلى مدير عام الشؤون القانونية للفحص والتوقيع."
                 ),
                 url="/accreditation/secretariat-hub/?section=6",
             )
-        # Notify LEGAL_DIRECTOR
-        for u in User.objects.filter(role=User.Roles.LEGAL_DIRECTOR, is_active=True):
+        # 2. Notify DG Finance (القسم 2) to verify fee receipt & issue Financial Clearance Certificate
+        for u in User.objects.filter(role=User.Roles.DG_FINANCE_ADMIN, is_active=True):
             send_notification(
                 user=u,
-                title=f"طعن جديد مقيد للفحص القانوني: {grv_num}",
+                title=f"سند رسوم تظلم جديد بانتظار الإخلاء المالي: {grv_num}",
                 message=(
-                    f"تم تقديم عريضة تظلم رسمية برقم ({grv_num}) "
-                    f"من مؤسسة ({inst_name}). "
-                    f"يستلزم الأمر إجراء الفحص القانوني الشكلي للقبول أو الرد."
-                    + ('' if grievance.is_within_statutory_deadline
-                       else f" ⚠️ تنبيه: تجاوز الطعن المهلة القانونية ({grievance.days_elapsed_at_submission} يوماً).")
+                    f"أرفقت مؤسسة ({inst_name}) سند سداد رسوم التظلم ({grv_num}). "
+                    f"يرجى مراجعة السند وفق اللائحة المالية وإصدار سند الإخلاء المالي."
                 ),
-                url=f"/grievances/{grievance.pk}/legal-review/",
+                url="/accreditation/dg-finance-hub/?section=2",
             )
-        # Notify submitter (confirmation)
+        # 3. Notify submitter (confirmation)
         send_notification(
             user=grievance.submitted_by,
             title=f"تأكيد قيد عريضة التظلم: {grv_num}",
             message=(
-                f"تم استلام وقيد عريضة تظلمكم برقم ({grv_num}) رسمياً. "
+                f"تم استلام وقيد عريضة تظلمكم برقم ({grv_num}) لدى سكرتارية الأمانة العامة رسمياً. "
                 f"{'الملف مستوفٍ للميعاد القانوني.' if grievance.is_within_statutory_deadline else '⚠️ تنبيه: تجاوز الطعن المهلة القانونية — سيخضع للفحص الشكلي بشأن الميعاد.'}"
             ),
             url=f"/grievances/{grievance.pk}/",
         )
 
-    elif event == GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED:
+    elif event == GrievanceAppeal.AppealStatus.SENT_TO_LEGAL:
+        for u in User.objects.filter(role=User.Roles.LEGAL_DIRECTOR, is_active=True):
+            send_notification(
+                user=u,
+                title=f"تظلم محال من السكرتارية للفحص والتوقيع القانوني: {grv_num}",
+                message=(
+                    f"أحالت سكرتارية الأمانة طلب التظلم ({grv_num}) من ({inst_name}) "
+                    f"للتأكد من مطابقته للوائح والقرارات والتوقيع عليه وإعادته للسكرتارية."
+                ),
+                url="/accreditation/legal-hub/?section=1",
+            )
+
+    elif event == GrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC:
+        for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+            send_notification(
+                user=u,
+                title=f"عودة تظلم موقّع من الشؤون القانونية للترحيل للأمين العام: {grv_num}",
+                message=(
+                    f"وقّع مدير عام الشؤون القانونية على التظلم ({grv_num}) وأعاده للقسم 6 بالسكرتارية. "
+                    f"يرجى إرساله إلى أمين عام الأمانة العامة."
+                ),
+                url="/accreditation/secretariat-hub/?section=6",
+            )
+
+    elif event == GrievanceAppeal.AppealStatus.SENT_TO_SECGEN:
+        for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True):
+            send_notification(
+                user=u,
+                title=f"ملف تظلم موقّع قانونياً وارد من السكرتارية للرفع لرئيس المجلس: {grv_num}",
+                message=(
+                    f"أحالت السكرتارية ملف التظلم ({grv_num}) لمؤسسة ({inst_name}) بعد توقيع الشؤون القانونية "
+                    f"لرفعه بمذكرة الأمين العام إلى رئيس مجلس الإدارة لتشكيل لجنة التظلم."
+                ),
+                url="/accreditation/secgen-hub/?section=2",
+            )
+
+    elif event in (GrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN, GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED):
         for u in User.objects.filter(
             role__in=[User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN],
             is_active=True
         ):
             send_notification(
                 user=u,
-                title=f"تظلم مقبول شكلاً — يستلزم تشكيل اللجنة: {grv_num}",
+                title=f"تظلم مرفوع من الأمين العام لتشكيل لجنة التظلم: {grv_num}",
                 message=(
-                    f"قبل مدير الشؤون القانونية التظلم ({grv_num}) من ({inst_name}) شكلاً. "
-                    f"يرجى تشكيل لجنة التظلمات المستقلة."
+                    f"رفع الأمين العام التظلم ({grv_num}) لمؤسسة ({inst_name}) بعد توقيع الشؤون القانونية. "
+                    f"يرجى تشكيل لجنة التظلم من بين أعضاء مجلس الإدارة."
                 ),
                 url=f"/grievances/{grievance.pk}/form-committee/",
+            )
+        for u in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True):
+            send_notification(
+                user=u,
+                title=f"نسخة متابعة: رفع التظلم ({grv_num}) لرئيس المجلس لتشكيل اللجنة",
+                message=f"تم إرسال التظلم ({grv_num}) إلى رئيس المجلس لتشكيل لجنة التظلم من أعضاء المجلس.",
+                url="/accreditation/secgen-hub/?section=2",
             )
 
     elif event == 'COMMITTEE_FORMED':
@@ -962,27 +1750,111 @@ def _notify_grievance_stakeholders(grievance, event: str) -> None:
                     user=cm.user,
                     title=f"تكليف بعضوية لجنة التظلم: {grv_num}",
                     message=(
-                        f"تم تكليفكم عضواً في لجنة التظلمات المستقلة للتظلم ({grv_num}). "
-                        f"يستلزم توقيع إقرار النزاهة وعدم تعارض المصالح قبل الاطلاع على الملف."
+                        f"تم تكليفكم ({cm.get_role_in_committee_display()}) في لجنة التظلم للتظلم ({grv_num}) — ({inst_name}). "
+                        f"يرجى قبول التكليف وتوقيع إقرار النزاهة وعدم تعارض المصالح."
                     ),
                     url=f"/grievances/{grievance.pk}/coi-declaration/",
                 )
         except Exception:
             pass
 
+    elif event == GrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER:
+        for u in User.objects.filter(
+            role__in=[
+                User.Roles.COUNCIL_CHAIRMAN,
+                User.Roles.COUNCIL_VICE_CHAIRMAN,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
+            ],
+            is_active=True,
+        ):
+            target_url = (
+                "/accreditation/secgen-hub/?section=2"
+                if u.role == User.Roles.COUNCIL_SECRETARY_GENERAL
+                else "/decisions/chairman-hub/?section=4"
+            )
+            send_notification(
+                user=u,
+                title=f"اكتمال إقرارات النزاهة للجنة التظلم — بانتظار إرسال ملفات التقييم: {grv_num}",
+                message=(
+                    f"قبل جميع أعضاء لجنة التظلم التكليف ووقّعوا إقرارات النزاهة للتظلم ({grv_num}) — ({inst_name}). "
+                    f"يرجى إرسال حزمة ملفات التقييم (التظلم، التقييم الذاتي والشواهد، التقرير الخارجي، قرار المجلس) إلى اللجنة."
+                ),
+                url=target_url,
+            )
+
+    elif event == GrievanceAppeal.AppealStatus.UNDER_COMMITTEE_INVESTIGATION:
+        try:
+            for cm in grievance.committee.members.all().select_related('user'):
+                send_notification(
+                    user=cm.user,
+                    title=f"تم تسليم حزمة ملفات التقييم للجنة التظلم: {grv_num}",
+                    message=(
+                        f"أُرسلت حزمة ملفات التقييم الكاملة (التظلم، التقييم الذاتي، التقييم الخارجي، قرار المجلس) "
+                        f"للتظلم ({grv_num}) — ({inst_name}). يمكنكم الآن فحص الملفات وإعداد تقرير اللجنة."
+                    ),
+                    url=f"/grievances/{grievance.pk}/workspace/",
+                )
+        except Exception:
+            pass
+
+    elif event == GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL:
+        for u in User.objects.filter(role=User.Roles.LEGAL_DIRECTOR, is_active=True):
+            send_notification(
+                user=u,
+                title=f"تقرير لجنة التظلم بانتظار التوقيع القانوني: {grv_num}",
+                message=(
+                    f"أودعت لجنة التظلم تقريرها النهائي للتظلم ({grv_num}) — ({inst_name}). "
+                    f"يرجى مراجعة التقرير والتوقيع القانوني عليه لرفعه إلى رئيس المجلس."
+                ),
+                url="/accreditation/legal-hub/?section=1",
+            )
+
+    elif event == GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_SUBMITTED:
+        for u in User.objects.filter(
+            role__in=[User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN],
+            is_active=True,
+        ):
+            send_notification(
+                user=u,
+                title=f"تقرير لجنة التظلم موقّع قانونياً وجاهز لجلسة التصويت: {grv_num}",
+                message=(
+                    f"وقّع مدير عام الشؤون القانونية على تقرير لجنة التظلم ({grv_num}) — ({inst_name}). "
+                    f"الملف جاهز الآن لدى رئيس المجلس لإنشاء جلسة تصويت وإدراج كافة التقارير وسند الإخلاء المالي."
+                ),
+                url="/decisions/chairman-hub/?section=4",
+            )
+
     elif event == 'REFERRED_TO_COUNCIL':
+        target_url = (
+            f"/decisions/phase3/meetings/{grievance.docketed_meeting_id}/"
+            if grievance.docketed_meeting_id
+            else f"/grievances/{grievance.pk}/council-vote/"
+        )
         for u in User.objects.filter(
             role__in=[User.Roles.BOARD_MEMBER, User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN],
             is_active=True
         ):
             send_notification(
                 user=u,
-                title=f"ملف تظلم معروض على المجلس للبت: {grv_num}",
+                title=f"إدراج ملف التظلم في جلسة مجلس الإدارة: {grv_num}",
                 message=(
-                    f"أُحيل ملف التظلم ({grv_num}) من ({inst_name}) إلى مجلس الإدارة "
-                    f"للمداولة والتصويت والبت النهائي."
+                    f"أُدرج ملف التظلم ({grv_num}) لمؤسسة ({inst_name}) بكامل مرفقاته الـ 5 "
+                    f"(بما فيها تقرير لجنة التظلم وسند الإخلاء المالي) في جدول أعمال جلسة مجلس الإدارة للبت والتصويت."
                 ),
-                url=f"/grievances/{grievance.pk}/council-vote/",
+                url=target_url,
+            )
+
+    elif event == GrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN:
+        for u in User.objects.filter(role=User.Roles.LEGAL_DIRECTOR, is_active=True):
+            send_notification(
+                user=u,
+                title=f"قرار المجلس حول التظلم ({grv_num}) بانتظار التوقيع القانوني والإرسال للجامعة",
+                message=(
+                    f"أصدر رئيس مجلس الإدارة القرار رقم ({grievance.final_decree_number}) بشأن التظلم ({grv_num}) "
+                    f"لمؤسسة ({inst_name}) بناءً على نتائج التصويت في الجلسة الرسمية. "
+                    f"يرجى مراجعته والتوقيع القانوني عليه لإرساله للجامعة المتظلمة وتنفيذ أثره."
+                ),
+                url="/accreditation/legal-hub/?section=1",
             )
 
     elif event == 'FINAL_RULING':

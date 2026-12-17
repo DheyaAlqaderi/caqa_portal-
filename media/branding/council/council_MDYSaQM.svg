@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+
+        <circle cx="150" cy="150" r="138" fill="#ffffff" stroke="#c59d30" stroke-width="6"/>
+        <circle cx="150" cy="150" r="126" fill="#0b6848"/>
+        <circle cx="150" cy="150" r="114" fill="none" stroke="#c59d30" stroke-width="2"/>
+        <path d="M150 64 L161 90 L189 92 L167 110 L174 137 L150 122 L126 137 L133 110 L111 92 L139 90 Z" fill="#c59d30"/>
+        <path d="M92 162 Q150 144 208 162 L202 184 Q150 168 98 184 Z" fill="#ffffff" fill-opacity="0.95"/>
+        <text x="150" y="177" text-anchor="middle" font-family="Cairo, Tajawal, Arial, sans-serif" font-size="13" font-weight="800" fill="#0b6848">مجلس الاعتماد</text>
+        <text x="150" y="216" text-anchor="middle" font-family="Cairo, Tajawal, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff">الجمهورية اليمنية</text>
+        
+</svg>

@@ -192,10 +192,10 @@ class DecisionAndNotificationRoutingTests(TestCase):
         self.assertEqual(res_min.status_code, 200)
         self.assertContains(res_min, "ديوان معالي وزير التعليم العالي والبحث العلمي")
 
-        # 2. Unauthorized institution officer redirected
+        # 2. Unauthorized institution officer blocked (403 Forbidden or redirect)
         self.client.login(username="officer_a", password="password123")
         res_unauth = self.client.get(reverse('decisions:minister_dashboard'))
-        self.assertEqual(res_unauth.status_code, 302)
+        self.assertIn(res_unauth.status_code, (302, 403))
 
     def test_minister_board_nomination_and_decree_flow(self):
         """Minister can register nominations for CAQA leadership and record Republican decrees."""

@@ -1,0 +1,60 @@
+{% comment %}
+Reusable Electronic Signature & Official Stamp Block for a Single Role/Signer in Reports & Certificates.
+Parameters:
+  - signer: User object (renders signer.signature_url & signer.stamp_url automatically!)
+  - role_label: Role title displayed at top of the signature slot
+  - fallback_name: Optional fallback name if signer is None
+  - signed_at: Optional datetime of signature
+  - ref_code: Optional decree / endorsement reference
+  - compact: Optional True for tighter tables/grids
+{% endcomment %}
+<div class="caqa-signature-slot border rounded-3 bg-white text-center {% if compact %}p-2{% else %}p-3{% endif %} h-100 d-flex flex-column justify-content-between">
+    <div>
+        <div class="fw-bold text-secondary mb-1" style="font-size: {% if compact %}11px{% else %}12px{% endif %};">
+            {{ role_label }}
+        </div>
+        <div class="fw-bold text-dark" style="font-size: {% if compact %}12px{% else %}13px{% endif %};">
+            {% if signer %}
+                {{ signer.academic_title }} {{ signer.get_full_name|default:signer.username }}
+            {% else %}
+                {{ fallback_name|default:"—" }}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap my-2" style="min-height: {% if compact %}64px{% else %}82px{% endif %};">
+        {% if signer and signer.has_signature %}
+        <img src="{{ signer.signature_url }}" alt="توقيع {{ signer.get_full_name|default:signer.username }}"
+             class="caqa-sig-img"
+             style="max-height: {% if compact %}52px{% else %}68px{% endif %}; max-width: {% if compact %}140px{% else %}175px{% endif %}; object-fit: contain;">
+        {% endif %}
+
+        {% if signer and signer.has_stamp %}
+        <img src="{{ signer.stamp_url }}" alt="ختم {{ signer.get_full_name|default:signer.username }}"
+             class="caqa-stamp-img"
+             style="max-height: {% if compact %}62px{% else %}84px{% endif %}; max-width: {% if compact %}88px{% else %}110px{% endif %}; object-fit: contain; opacity: 0.92;">
+        {% endif %}
+
+        {% if not signer %}
+        <span class="text-muted fst-italic" style="font-size: 11px;">بانتظار التوقيع والاعتماد</span>
+        {% elif not signer.has_signature and not signer.has_stamp %}
+        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1" style="font-size: 11px;">
+            <i class="fa-solid fa-check-double me-1"></i> موقّع إلكترونياً
+        </span>
+        {% endif %}
+    </div>
+
+    <div class="border-top pt-1 text-muted" style="font-size: 10px;">
+        {% if signed_at %}
+        <div><i class="fa-solid fa-calendar-check text-success me-1"></i> {{ signed_at|date:"Y-m-d H:i" }}</div>
+        {% endif %}
+        {% if ref_code %}
+        <div class="font-monospace">{{ ref_code }}</div>
+        {% endif %}
+        {% if signer and signer.signature_hash %}
+        <div class="font-monospace text-truncate" title="بصمة التحقق SHA-256: {{ signer.signature_hash }}">
+            <i class="fa-solid fa-fingerprint text-success"></i> {{ signer.signature_hash|slice:":14" }}
+        </div>
+        {% endif %}
+    </div>
+</div>

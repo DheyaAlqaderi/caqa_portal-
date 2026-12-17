@@ -1,9 +1,17 @@
 from django.urls import path
-from . import views, reviewer_views, final_report_views, phase1_views, phase2_views, secretariat_hub_views, dg_accreditation_hub_views, dg_evaluation_hub_views, dg_finance_hub_views, legal_director_hub_views, secgen_hub_views, reviewer_hub_views
+from . import views, reviewer_views, final_report_views, phase1_views, phase2_views, secretariat_hub_views, dg_accreditation_hub_views, dg_evaluation_hub_views, dg_finance_hub_views, legal_director_hub_views, secgen_hub_views, reviewer_hub_views, dg_quality_hub_views
 
 app_name = 'accreditation'
 
 urlpatterns = [
+    # DG Quality & Qualification Dedicated 5-Section Hub (مدير عام ضمان الجودة والتأهيل)
+    path('dg-quality-hub/', dg_quality_hub_views.dg_quality_hub_dashboard, name='dg_quality_hub'),
+    path('dg-quality-hub/cip/<int:plan_pk>/review/', dg_quality_hub_views.dg_quality_review_cip, name='dg_quality_review_cip'),
+    path('dg-quality-hub/amr/<int:report_pk>/review/', dg_quality_hub_views.dg_quality_review_amr, name='dg_quality_review_amr'),
+    path('dg-quality-hub/training/create/', dg_quality_hub_views.dg_quality_create_training, name='dg_quality_create_training'),
+    path('dg-quality-hub/training/cert/<int:participant_pk>/', dg_quality_hub_views.dg_quality_issue_training_cert, name='dg_quality_issue_training_cert'),
+    path('dg-quality-hub/ticket/<int:ticket_pk>/reply/', dg_quality_hub_views.dg_quality_reply_ticket, name='dg_quality_reply_ticket'),
+
     # External Reviewer Dual-Role Hub (رئيس الفريق 4 أقسام | عضو الفريق 3 أقسام)
     path('reviewer-hub/', reviewer_hub_views.reviewer_hub_dashboard, name='reviewer_hub'),
 
@@ -22,6 +30,7 @@ urlpatterns = [
     # DG Finance & Administration Dedicated 4-Section Hub (مدير عام الشؤون المالية والإدارية)
     path('dg-finance-hub/', dg_finance_hub_views.dg_finance_hub_dashboard, name='dg_finance_hub'),
     path('dg-finance-hub/fee-schedule/create/', dg_finance_hub_views.dg_finance_create_fee_schedule, name='dg_finance_create_fee_schedule'),
+    path('dg-finance-hub/grievance/<int:grievance_pk>/clear-fee/', dg_finance_hub_views.dg_finance_clear_grievance_fee, name='dg_finance_clear_grievance_fee'),
 
     # DG Evaluation & External Review Dedicated 5-Section Hub (مدير عام التقييم والمراجعة الخارجية)
     path('dg-evaluation-hub/', dg_evaluation_hub_views.dg_evaluation_hub_dashboard, name='dg_evaluation_hub'),
@@ -46,6 +55,7 @@ urlpatterns = [
     path('secretariat-hub/<int:pk>/send-visit-plan-chair/', secretariat_hub_views.sec_send_visit_plan_to_chair, name='sec_send_visit_plan_chair'),
     path('secretariat-hub/<int:pk>/sec5-promote-secgen/', secretariat_hub_views.sec5_promote_to_secgen_queue, name='sec5_promote_secgen'),
     path('secretariat-hub/sec6-grievance/<int:grievance_pk>/forward-chair/', secretariat_hub_views.sec6_forward_grievance_to_chair, name='sec6_forward_grievance_chair'),
+    path('secretariat-hub/sec6-grievance/<int:grievance_pk>/forward-secgen/', secretariat_hub_views.sec6_forward_grievance_to_secgen, name='sec6_forward_grievance_secgen'),
     path('secretariat-hub/sec6-grievance/<int:grievance_pk>/send-ruling-uni/', secretariat_hub_views.sec6_send_grievance_ruling_to_institution, name='sec6_send_grievance_ruling_uni'),
     path('secretariat-hub/sec7-policy/<int:policy_pk>/dispatch/', secretariat_hub_views.sec7_dispatch_policy, name='sec7_dispatch_policy'),
     path('secretariat-hub/sec7-nomination/<int:nomination_pk>/dispatch/', secretariat_hub_views.sec7_dispatch_nomination, name='sec7_dispatch_nomination'),
@@ -104,12 +114,15 @@ urlpatterns = [
     path('<int:pk>/clarifications/', reviewer_views.reviewer_clarifications_manage, name='reviewer_clarifications_manage'),
     path('<int:pk>/clarifications/view/', reviewer_views.reviewer_clarifications_manage, name='reviewer_clarifications'),
     path('<int:pk>/clarifications/create/', reviewer_views.reviewer_clarification_create, name='reviewer_clarification_create'),
+    path('clarifications/<int:pk>/forward/', reviewer_views.reviewer_clarification_forward_to_uni, name='reviewer_clarification_forward'),
     path('clarifications/<int:pk>/respond/', reviewer_views.reviewer_clarification_respond, name='reviewer_clarification_respond'),
+    path('clarifications/<int:pk>/close/', reviewer_views.reviewer_clarification_close, name='reviewer_clarification_close'),
     path('<int:pk>/visit-minutes/', reviewer_views.reviewer_visit_minutes_manage, name='reviewer_visit_minutes_manage'),
     path('<int:pk>/visit-minutes/view/', reviewer_views.reviewer_visit_minutes_manage, name='reviewer_visit_minutes'),
     path('<int:pk>/preliminary-findings/', reviewer_views.reviewer_preliminary_findings_manage, name='reviewer_preliminary_findings_manage'),
     path('<int:pk>/preliminary-findings/view/', reviewer_views.reviewer_preliminary_findings_manage, name='reviewer_preliminary_findings'),
     path('<int:pk>/dossier-registry/', reviewer_views.reviewer_dossier_registry_view, name='reviewer_dossier_registry'),
+    path('deliverable/<str:doc_kind>/<int:pk>/download/', reviewer_views.reviewer_deliverable_download, name='reviewer_deliverable_download'),
     
     # المخرج رقم 7: التقرير النهائي للتقييم الخارجي والمسار التنظيمي الخماسي
     path('<int:pk>/final-report/', final_report_views.final_external_report_detail, name='final_external_report_detail'),
@@ -127,5 +140,6 @@ urlpatterns = [
     path('grievances/<int:pk>/review/', views.grievance_review, name='grievance_review'),
     path('<int:pk>/timeline/', views.application_timeline, name='application_timeline'),
     path('evidence/download/<int:pk>/', views.evidence_download, name='evidence_download'),
+    path('evidence/<int:pk>/edit/', views.evidence_edit, name='evidence_edit'),
     path('evidence/<int:pk>/delete/', views.evidence_delete, name='evidence_delete'),
 ]

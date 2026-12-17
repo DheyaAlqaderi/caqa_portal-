@@ -1,0 +1,1266 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>البوابة الوطنية لمجلس الاعتماد الأكاديمي ووزارة التعليم العالي — الجمهورية اليمنية</title>
+    <!-- Bootstrap 5 RTL -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css">
+    <!-- FontAwesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Arabic Font: Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-page: #f8fafc;
+            --bg-surface: #ffffff;
+            --emerald-primary: #0f766e;
+            --emerald-bright: #10b981;
+            --emerald-soft: #ecfdf5;
+            --sky-primary: #1d4ed8;
+            --sky-soft: #eff6ff;
+            --gold-primary: #b45309;
+            --gold-bright: #d97706;
+            --gold-soft: #fffbeb;
+            --ink-dark: #0f172a;
+            --ink-muted: #475569;
+            --border-soft: #e2e8f0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: var(--bg-page);
+            color: var(--ink-dark);
+            overflow-x: hidden;
+        }
+
+        /* 1. Sticky Light Glass Navbar */
+        .landing-navbar {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+            z-index: 1030;
+        }
+
+        .entity-logo-pill {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+            transition: transform 0.25s ease;
+        }
+
+        .entity-logo-pill:hover {
+            transform: translateY(-2px);
+        }
+
+        .entity-logo-pill img {
+            max-width: 36px;
+            max-height: 36px;
+            object-fit: contain;
+        }
+
+        .nav-link-clean {
+            color: var(--ink-muted) !important;
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 0.45rem 0.75rem !important;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link-clean:hover {
+            color: var(--emerald-primary) !important;
+            background-color: var(--emerald-soft);
+        }
+
+        /* 2. Light Radiant Hero */
+        .hero-light-section {
+            position: relative;
+            background:
+                radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.13) 0%, transparent 42%),
+                radial-gradient(circle at 88% 15%, rgba(59, 130, 246, 0.12) 0%, transparent 45%),
+                radial-gradient(circle at 50% 95%, rgba(245, 158, 11, 0.10) 0%, transparent 45%),
+                linear-gradient(180deg, #ffffff 0%, #f4fbf8 55%, #f8fafc 100%);
+            padding: 3.5rem 0 4rem;
+            border-bottom: 1px solid var(--border-soft);
+            overflow: hidden;
+        }
+
+        .hero-badge-dual {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #ffffff;
+            border: 1px solid #a7f3d0;
+            color: var(--emerald-primary);
+            padding: 0.45rem 1.1rem;
+            border-radius: 999px;
+            font-size: 0.86rem;
+            font-weight: 700;
+            box-shadow: 0 6px 18px rgba(15, 118, 110, 0.08);
+        }
+
+        .hero-title {
+            font-size: clamp(1.8rem, 3.6vw, 2.85rem);
+            font-weight: 900;
+            line-height: 1.35;
+            color: var(--ink-dark);
+        }
+
+        .hero-title .text-accent-emerald {
+            color: var(--emerald-primary);
+        }
+
+        .hero-title .text-accent-sky {
+            color: var(--sky-primary);
+        }
+
+        /* Multi-Mode Verification Glass Card */
+        .verify-glass-card {
+            background: rgba(255, 255, 255, 0.96);
+            border: 1px solid #d1fae5;
+            border-radius: 22px;
+            box-shadow: 0 20px 50px rgba(15, 118, 110, 0.09), 0 4px 14px rgba(15, 23, 42, 0.04);
+            padding: 1.5rem;
+        }
+
+        .verify-mode-btn {
+            border: 1px solid var(--border-soft);
+            background: #f8fafc;
+            color: var(--ink-muted);
+            font-weight: 700;
+            font-size: 0.88rem;
+            border-radius: 12px;
+            padding: 0.6rem 1rem;
+            transition: all 0.2s ease;
+        }
+
+        .verify-mode-btn:hover {
+            background: var(--emerald-soft);
+            color: var(--emerald-primary);
+            border-color: #a7f3d0;
+        }
+
+        .verify-mode-btn.active {
+            background: linear-gradient(135deg, #0f766e 0%, #10b981 100%);
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 6px 16px rgba(15, 118, 110, 0.25);
+        }
+
+        /* 3. Light KPI Cards */
+        .kpi-light-card {
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-radius: 18px;
+            padding: 1.4rem;
+            height: 100%;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+        }
+
+        .kpi-light-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 16px 34px rgba(15, 118, 110, 0.10);
+            border-color: #a7f3d0;
+        }
+
+        .kpi-icon-box {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+        }
+
+        .kpi-number {
+            font-size: 2.15rem;
+            font-weight: 900;
+            line-height: 1.1;
+        }
+
+        /* 4. Audience Tabs & Service Cards */
+        .audience-tab-btn {
+            border: 1.5px solid var(--border-soft);
+            background: #ffffff;
+            color: var(--ink-muted);
+            font-weight: 700;
+            border-radius: 14px;
+            padding: 0.75rem 1.2rem;
+            transition: all 0.22s ease;
+        }
+
+        .audience-tab-btn:hover {
+            border-color: #6ee7b7;
+            color: var(--emerald-primary);
+            background: var(--emerald-soft);
+        }
+
+        .audience-tab-btn.active {
+            background: var(--emerald-soft);
+            color: var(--emerald-primary);
+            border-color: var(--emerald-primary);
+            box-shadow: 0 6px 16px rgba(15, 118, 110, 0.12);
+        }
+
+        .service-tile {
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-radius: 16px;
+            padding: 1.35rem;
+            height: 100%;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.25s ease;
+        }
+
+        .service-tile:hover {
+            transform: translateY(-5px);
+            border-color: var(--emerald-bright);
+            box-shadow: 0 14px 30px rgba(15, 118, 110, 0.10);
+            color: inherit;
+        }
+
+        /* 5. Tiered Honor Roll Cards */
+        .tier-filter-btn {
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.86rem;
+            padding: 0.45rem 1.05rem;
+            border: 1.5px solid var(--border-soft);
+            background: #ffffff;
+            color: var(--ink-muted);
+            transition: all 0.2s ease;
+        }
+
+        .tier-filter-btn.active,
+        .tier-filter-btn:hover {
+            background: var(--emerald-primary);
+            color: #ffffff;
+            border-color: var(--emerald-primary);
+        }
+
+        .tier-filter-btn[data-tier="GOLD"].active { background: #b45309; border-color: #b45309; }
+        .tier-filter-btn[data-tier="SILVER"].active { background: #475569; border-color: #475569; }
+        .tier-filter-btn[data-tier="BRONZE"].active { background: #9a3412; border-color: #9a3412; }
+        .tier-filter-btn[data-tier="GOOD"].active { background: #0f766e; border-color: #0f766e; }
+
+        .cert-showcase-card {
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-top: 4px solid var(--emerald-primary);
+            border-radius: 16px;
+            padding: 1.25rem;
+            height: 100%;
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .cert-showcase-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
+        }
+
+        .cert-showcase-card[data-tier="GOLD"] { border-top-color: #d97706; background: linear-gradient(180deg, #fffdf5 0%, #ffffff 35%); }
+        .cert-showcase-card[data-tier="SILVER"] { border-top-color: #64748b; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 35%); }
+        .cert-showcase-card[data-tier="BRONZE"] { border-top-color: #b45309; background: linear-gradient(180deg, #fff7ed 0%, #ffffff 35%); }
+        .cert-showcase-card[data-tier="GOOD"] { border-top-color: #059669; background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 35%); }
+
+        /* 6. Cycle Explorer Steps */
+        .cycle-step-card {
+            background: #ffffff;
+            border: 1px solid var(--border-soft);
+            border-radius: 16px;
+            padding: 1.2rem;
+            height: 100%;
+            position: relative;
+            transition: all 0.25s ease;
+        }
+
+        .cycle-step-card:hover {
+            border-color: var(--sky-primary);
+            box-shadow: 0 10px 26px rgba(29, 78, 216, 0.08);
+            transform: translateY(-3px);
+        }
+
+        .step-num-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.9rem;
+        }
+
+        /* 7. Scroll Reveal */
+        .reveal-up {
+            opacity: 0;
+            transform: translateY(18px);
+            transition: opacity 0.55s ease, transform 0.55s ease;
+        }
+
+        .reveal-up.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* 8. Slim Light Public News Ticker */
+        .public-ticker-bar {
+            background: linear-gradient(90deg, #ecfdf5 0%, #ffffff 50%, #eff6ff 100%);
+            border-top: 1px solid #a7f3d0;
+            border-bottom: 1px solid #bfdbfe;
+            padding: 0.45rem 0;
+            overflow: hidden;
+        }
+
+        .public-ticker-track {
+            display: inline-flex;
+            white-space: nowrap;
+            gap: 2.5rem;
+            animation: caqaPublicMarquee 36s linear infinite;
+        }
+
+        .public-ticker-bar:hover .public-ticker-track {
+            animation-play-state: paused;
+        }
+
+        @keyframes caqaPublicMarquee {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        /* Light Accordion */
+        .accordion-light .accordion-item {
+            border: 1px solid var(--border-soft);
+            border-radius: 14px !important;
+            overflow: hidden;
+            margin-bottom: 0.7rem;
+            background: #ffffff;
+        }
+
+        .accordion-light .accordion-button {
+            font-weight: 700;
+            color: var(--ink-dark);
+            background: #ffffff;
+            box-shadow: none !important;
+        }
+
+        .accordion-light .accordion-button:not(.collapsed) {
+            background: var(--emerald-soft);
+            color: var(--emerald-primary);
+        }
+
+        .section-heading-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 0.82rem;
+            font-weight: 800;
+            padding: 0.35rem 0.9rem;
+            border-radius: 999px;
+            background: var(--emerald-soft);
+            color: var(--emerald-primary);
+            border: 1px solid #a7f3d0;
+            margin-bottom: 0.75rem;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================================================================== -->
+    <!-- TOP BAR: OFFICIAL LIGHT GLASS NAVBAR (MOHE + CAQA + YEMEN EMBLEM)  -->
+    <!-- ================================================================== -->
+    <nav class="navbar navbar-expand-lg sticky-top landing-navbar py-2">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2 m-0" href="{% url 'public_home' %}">
+                <div class="entity-logo-pill" title="الجمهورية اليمنية">
+                    {% include 'includes/yemen_emblem_svg.html' %}
+                </div>
+                {% if mohe_logo_url %}
+                <div class="entity-logo-pill" title="وزارة التعليم العالي والبحث العلمي">
+                    <img src="{{ mohe_logo_url }}" alt="شعار وزارة التعليم العالي">
+                </div>
+                {% endif %}
+                {% if council_logo_url %}
+                <div class="entity-logo-pill" title="مجلس الاعتماد الأكاديمي">
+                    <img src="{{ council_logo_url }}" alt="شعار مجلس الاعتماد الأكاديمي">
+                </div>
+                {% endif %}
+                <div class="lh-sm">
+                    <div class="fw-bold text-dark" style="font-size: 0.96rem;">مجلس الاعتماد الأكاديمي ووزارة التعليم العالي</div>
+                    <div class="text-muted" style="font-size: 0.74rem;">البوابة الوطنية الموحدة لجودة التعليم العالي — الجمهورية اليمنية</div>
+                </div>
+            </a>
+
+            <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#landingNavMenu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="landingNavMenu">
+                <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-1">
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#instant-verify">التحقق الفوري</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#audience-services">الخدمات</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#honor-roll">لوحة الشرف</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#cycles-explorer">مسارات الجودة</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#news-media">الأخبار والإعلانات</a></li>
+                    <li class="nav-item"><a class="nav-link nav-link-clean" href="#faq-section">الأسئلة الشائعة</a></li>
+                </ul>
+
+                <div class="d-flex align-items-center gap-2">
+                    {% if request.user.is_authenticated %}
+                    <a href="{% url 'core_dashboard' %}" class="btn btn-success btn-sm fw-bold px-3 rounded-pill shadow-sm" style="background: #0f766e; border-color: #0f766e;">
+                        <i class="fa-solid fa-gauge-high me-1"></i> الدخول إلى لوحة التحكم
+                    </a>
+                    {% else %}
+                    <a href="{% url 'accounts:register' %}" class="btn btn-outline-success btn-sm fw-bold px-3 rounded-pill">
+                        <i class="fa-solid fa-user-plus me-1"></i> إنشاء حساب
+                    </a>
+                    <a href="{% url 'accounts:login' %}" class="btn btn-success btn-sm fw-bold px-3 rounded-pill shadow-sm" style="background: #0f766e; border-color: #0f766e;">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> تسجيل الدخول
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 1: LIGHT RADIANT HERO + 3-MODE INTERACTIVE VERIFICATION    -->
+    <!-- ================================================================== -->
+    <section class="hero-light-section" id="instant-verify">
+        <div class="container">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-6">
+                    <div class="hero-badge-dual mb-3">
+                        <i class="fa-solid fa-shield-halved text-success"></i>
+                        <span>الجمهورية اليمنية • وزارة التعليم العالي والبحث العلمي × مجلس الاعتماد الأكاديمي</span>
+                    </div>
+                    <h1 class="hero-title mb-3">
+                        بوابتك الوطنية الموثوقة لـ
+                        <span class="text-accent-emerald">الاعتماد الأكاديمي</span>
+                        و<span class="text-accent-sky">التراخيص الجامعية</span>
+                        في اليمن
+                    </h1>
+                    <p class="text-muted fs-6 lh-lg mb-4">
+                        منصة رسمية موحّدة تُمكّن الطلبة وأولياء الأمور والجامعات ولجان المعادلة وأرباب العمل من التحقق الفوري من
+                        شهادات الاعتماد الأكاديمي المتدرجة (الذهبي، الفضي، البرونزي، الجيد)، والتراخيص الوزارية النهائية،
+                        والطاقة الاستيعابية، وتاريخ سريان البرامج الأكاديمية بكل شفافية.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{% url 'public_registry' %}" class="btn btn-success fw-bold px-4 py-2 rounded-pill shadow-sm" style="background: linear-gradient(135deg, #0f766e 0%, #10b981 100%); border: none;">
+                            <i class="fa-solid fa-certificate me-1"></i> تصفح السجل الوطني العام
+                        </a>
+                        <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="btn btn-outline-primary fw-bold px-4 py-2 rounded-pill bg-white">
+                            <i class="fa-solid fa-graduation-cap me-1"></i> التحقق التاريخي للمعادلة
+                        </a>
+                        {% if not request.user.is_authenticated %}
+                        <a href="{% url 'accounts:login' %}" class="btn btn-outline-dark fw-bold px-4 py-2 rounded-pill bg-white">
+                            <i class="fa-solid fa-right-to-bracket me-1"></i> بوابة المستفيدين (دخول)
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- 3-Mode Interactive Verification Widget -->
+                <div class="col-lg-6">
+                    <div class="verify-glass-card">
+                        <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                            <div class="fw-bold text-dark fs-6">
+                                <i class="fa-solid fa-magnifying-glass-chart text-success me-1"></i>
+                                مركز التحقق والبحث الوطني الفوري
+                            </div>
+                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3">
+                                متاح للجميع مجاناً
+                            </span>
+                        </div>
+
+                        <!-- Mode Switcher Buttons -->
+                        <div class="d-flex flex-wrap gap-2 mb-3" role="tablist">
+                            <button type="button" class="verify-mode-btn active flex-fill" data-verify-tab="code">
+                                <i class="fa-solid fa-qrcode me-1"></i> برقم الشهادة / الترخيص
+                            </button>
+                            <button type="button" class="verify-mode-btn flex-fill" data-verify-tab="directory">
+                                <i class="fa-solid fa-building-columns me-1"></i> بحث جامعة / برنامج
+                            </button>
+                            <button type="button" class="verify-mode-btn flex-fill" data-verify-tab="equivalency">
+                                <i class="fa-solid fa-calendar-check me-1"></i> معادلة حسب سنة التخرج
+                            </button>
+                        </div>
+
+                        <!-- Panel 1: Certificate / License Code -->
+                        <form method="GET" action="{% url 'public_registry' %}" class="verify-tab-panel" id="verify-panel-code">
+                            <input type="hidden" name="tab" value="verify">
+                            <label class="form-label small fw-bold text-muted mb-1">أدخل الرقم الوطني للشهادة (مثل CAQA-...) أو رقم الترخيص الوزاري النهائي:</label>
+                            <div class="input-group input-group-lg mb-2">
+                                <input type="text" name="verify_code" class="form-control border-success-subtle fs-6" placeholder="مثال: CAQA-2026-0001 أو LIC-FIN-..." required>
+                                <button type="submit" class="btn btn-success fw-bold px-4" style="background:#0f766e;">
+                                    <i class="fa-solid fa-shield-check me-1"></i> تحقّق الآن
+                                </button>
+                            </div>
+                            <div class="small text-muted">
+                                <i class="fa-solid fa-circle-info text-info me-1"></i>
+                                يظهر لك فوراً سريان الشهادة، درجة الاعتماد والختم، وتاريخ الانتهاء الرسمي.
+                            </div>
+                        </form>
+
+                        <!-- Panel 2: Directory Search -->
+                        <form method="GET" action="{% url 'public_registry' %}" class="verify-tab-panel d-none" id="verify-panel-directory">
+                            <input type="hidden" name="tab" value="institutions">
+                            <label class="form-label small fw-bold text-muted mb-1">ابحث باسم الجامعة الحكومية أو الأهلية، أو الكلية، أو التخصص، أو المحافظة:</label>
+                            <div class="input-group input-group-lg mb-2">
+                                <input type="text" name="q" class="form-control border-primary-subtle fs-6" placeholder="مثال: جامعة صنعاء، طب بشري، هندسة..." required>
+                                <button type="submit" class="btn btn-primary fw-bold px-4">
+                                    <i class="fa-solid fa-magnifying-glass me-1"></i> استعلام
+                                </button>
+                            </div>
+                            <div class="small text-muted">
+                                <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                                يعرض لك وضع الاعتماد المؤسسي والبرامجي والتراخيص النهائية الموثّقة.
+                            </div>
+                        </form>
+
+                        <!-- Panel 3: Historical Equivalency Check -->
+                        <form method="GET" action="{% url 'decisions:historical_equivalency_verifier' %}" class="verify-tab-panel d-none" id="verify-panel-equivalency">
+                            <label class="form-label small fw-bold text-muted mb-1">تحقق تاريخياً لمعادلة ومصادقة الشهادة حسب الجامعة وسنة التخرج:</label>
+                            <div class="row g-2 mb-2">
+                                <div class="col-sm-7">
+                                    <select name="institution_id" class="form-select border-warning-subtle" required>
+                                        <option value="">-- اختر الجامعة --</option>
+                                        {% for inst in public_institutions %}
+                                        <option value="{{ inst.pk }}">{{ inst.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-sm-5">
+                                    <input type="number" name="graduation_year" min="1980" max="2035" value="{{ current_year }}" class="form-control border-warning-subtle" placeholder="سنة التخرج" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-warning text-dark fw-bold w-100">
+                                <i class="fa-solid fa-file-circle-check me-1"></i> إصدار إفادة التحقق التاريخي للمعادلة
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- PUBLIC NEWS TICKER BAR (SLIM, LIGHT, MANAGED BY MEDIA DIRECTOR)    -->
+    <!-- ================================================================== -->
+    {% if ticker_items %}
+    <div class="public-ticker-bar">
+        <div class="container d-flex align-items-center gap-3">
+            <span class="badge bg-success text-white rounded-pill px-3 py-2 text-nowrap flex-shrink-0">
+                <i class="fa-solid fa-bullhorn me-1"></i> أخبار الوزارة والمجلس
+            </span>
+            <div class="overflow-hidden flex-grow-1">
+                <div class="public-ticker-track small fw-bold">
+                    {% for item in ticker_items %}
+                    <span style="color: #0f172a;">
+                        <i class="fa-solid fa-circle text-success me-1" style="font-size: 0.45rem; vertical-align: middle;"></i>
+                        {{ item.text }}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+            <span class="small text-muted fw-bold text-nowrap d-none d-md-inline flex-shrink-0" id="publicClockDisplay"></span>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================== -->
+    <!-- SECTION 2: ANIMATED LIVE NATIONAL KPI COUNTERS                     -->
+    <!-- ================================================================== -->
+    <section class="py-5">
+        <div class="container">
+            <div class="row g-3 reveal-up">
+                <div class="col-6 col-lg-3">
+                    <div class="kpi-light-card">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="kpi-icon-box" style="background: var(--sky-soft); color: var(--sky-primary);">
+                                <i class="fa-solid fa-university"></i>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary rounded-pill">التعليم العالي</span>
+                        </div>
+                        <div class="kpi-number text-primary count-up" data-target="{{ landing_stats.total_institutions }}">{{ landing_stats.total_institutions }}</div>
+                        <div class="fw-bold text-dark small mt-1">مؤسسة تعليم عالٍ مسجلة</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">{{ landing_stats.public_universities }} حكومية • {{ landing_stats.private_universities }} أهلية</div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="kpi-light-card">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="kpi-icon-box" style="background: var(--emerald-soft); color: var(--emerald-primary);">
+                                <i class="fa-solid fa-award"></i>
+                            </div>
+                            <span class="badge bg-success-subtle text-success rounded-pill">السجل الوطني</span>
+                        </div>
+                        <div class="kpi-number text-success count-up" data-target="{{ landing_stats.active_certs_count }}">{{ landing_stats.active_certs_count }}</div>
+                        <div class="fw-bold text-dark small mt-1">شهادة اعتماد أكاديمي سارية</div>
+                        <div class="text-muted" style="font-size: 0.76rem;">
+                            ذهبي {{ landing_stats.tier_counts.GOLD }} • فضي {{ landing_stats.tier_counts.SILVER }} • برونزي {{ landing_stats.tier_counts.BRONZE }} • جيد {{ landing_stats.tier_counts.GOOD }}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="kpi-light-card">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="kpi-icon-box" style="background: var(--gold-soft); color: var(--gold-primary);">
+                                <i class="fa-solid fa-file-shield"></i>
+                            </div>
+                            <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill">التراخيص النهائية</span>
+                        </div>
+                        <div class="kpi-number count-up" style="color: var(--gold-primary);" data-target="{{ landing_stats.active_final_licenses_count }}">{{ landing_stats.active_final_licenses_count }}</div>
+                        <div class="fw-bold text-dark small mt-1">ترخيص وزاري نهائي ساري</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">بإشراف الوزارة والمجلس الأعلى</div>
+                    </div>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <div class="kpi-light-card">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="kpi-icon-box" style="background: #f5f3ff; color: #6d28d9;">
+                                <i class="fa-solid fa-book-open-reader"></i>
+                            </div>
+                            <span class="badge rounded-pill" style="background:#ede9fe; color:#6d28d9;">البرامج والإعلانات</span>
+                        </div>
+                        <div class="kpi-number count-up" style="color: #6d28d9;" data-target="{{ landing_stats.total_programs }}">{{ landing_stats.total_programs }}</div>
+                        <div class="fw-bold text-dark small mt-1">برنامج أكاديمي في الدليل</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">{{ landing_stats.total_colleges }} كلية • {{ landing_stats.published_press_releases_count }} إعلان رسمي</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 3: INTERACTIVE AUDIENCE SERVICES SWITCHER (4 TABS)         -->
+    <!-- ================================================================== -->
+    <section class="py-5 bg-white border-top border-bottom" id="audience-services">
+        <div class="container">
+            <div class="text-center mb-4 reveal-up">
+                <span class="section-heading-pill"><i class="fa-solid fa-compass"></i> بوابة الخدمات الإلكترونية السريعة</span>
+                <h2 class="fw-bold text-dark mb-2">اختر فئتك للوصول المباشر إلى خدماتك</h2>
+                <p class="text-muted small mb-0">صُممت البوابة لتخدم جميع أطراف منظومة التعليم العالي في اليمن بوضوح وسهولة</p>
+            </div>
+
+            <div class="d-flex justify-content-center flex-wrap gap-2 mb-4 reveal-up">
+                <button type="button" class="audience-tab-btn active" data-audience="students">
+                    <i class="fa-solid fa-user-graduate me-1"></i> الطلبة وأولياء الأمور
+                </button>
+                <button type="button" class="audience-tab-btn" data-audience="universities">
+                    <i class="fa-solid fa-building-columns me-1"></i> الجامعات والكليات
+                </button>
+                <button type="button" class="audience-tab-btn" data-audience="employers">
+                    <i class="fa-solid fa-briefcase me-1"></i> أرباب العمل والسفارات والمعادلة
+                </button>
+                <button type="button" class="audience-tab-btn" data-audience="officials">
+                    <i class="fa-solid fa-landmark me-1"></i> الوزارة والمجلس والمحكّمون
+                </button>
+            </div>
+
+            <!-- Audience Panel 1: Students & Parents -->
+            <div class="row g-3 audience-panel" id="audience-students">
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'public_registry' %}?tab=programs" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--emerald-soft); color: var(--emerald-primary);"><i class="fa-solid fa-award"></i></div>
+                        <h6 class="fw-bold mb-2">تحقق من اعتماد تخصصك</h6>
+                        <p class="small text-muted mb-3">تأكد قبل التسجيل من أن البرنامج معتمد أكاديمياً ومرخّص نهائياً وغير موقوف القبول.</p>
+                        <span class="mt-auto small fw-bold text-success">افتح دليل البرامج <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'public_registry' %}?tab=institutions" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--sky-soft); color: var(--sky-primary);"><i class="fa-solid fa-school"></i></div>
+                        <h6 class="fw-bold mb-2">دليل الجامعات اليمنية</h6>
+                        <p class="small text-muted mb-3">استعرض الجامعات الحكومية والأهلية وكلياتها وتراخيصها الرسمية في مختلف المحافظات.</p>
+                        <span class="mt-auto small fw-bold text-primary">تصفح الدليل <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--gold-soft); color: var(--gold-primary);"><i class="fa-solid fa-graduation-cap"></i></div>
+                        <h6 class="fw-bold mb-2">التحقق التاريخي للمعادلة</h6>
+                        <p class="small text-muted mb-3">أصدر إفادة فورية توضّح حالة اعتماد وترخيص برنامجك خلال سنة تخرجك للمصادقة والمعادلة.</p>
+                        <span class="mt-auto small fw-bold" style="color:var(--gold-primary);">ابدأ التحقق <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'decisions:public_press_releases' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: #fdf2f8; color: #be185d;"><i class="fa-solid fa-newspaper"></i></div>
+                        <h6 class="fw-bold mb-2">إعلانات الاعتماد الرسمية</h6>
+                        <p class="small text-muted mb-3">تابع البيانات الصحفية المعتمدة حول الجامعات والبرامج الحاصلة على الاعتماد ومدة سريانه.</p>
+                        <span class="mt-auto small fw-bold" style="color:#be185d;">عرض الإعلانات <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Audience Panel 2: Universities & Colleges -->
+            <div class="row g-3 audience-panel d-none" id="audience-universities">
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'accounts:login' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--emerald-soft); color: var(--emerald-primary);"><i class="fa-solid fa-file-circle-plus"></i></div>
+                        <h6 class="fw-bold mb-2">التقدم للاعتماد المؤسسي والبرامجي</h6>
+                        <p class="small text-muted mb-3">إعداد دراسة التقييم الذاتي (SSR)، ورفع الشواهد، ومتابعة التقييم الخارجي وقرار المجلس.</p>
+                        <span class="mt-auto small fw-bold text-success">تسجيل الدخول <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'accounts:login' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--sky-soft); color: var(--sky-primary);"><i class="fa-solid fa-door-open"></i></div>
+                        <h6 class="fw-bold mb-2">طلب افتتاح كلية أو قسم أو برنامج</h6>
+                        <p class="small text-muted mb-3">دورة متكاملة من الترخيص الأولي وحتى التقييم الميداني والترخيص الوزاري النهائي.</p>
+                        <span class="mt-auto small fw-bold text-primary">بوابة الافتتاح <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'standards:guide' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--gold-soft); color: var(--gold-primary);"><i class="fa-solid fa-book-bookmark"></i></div>
+                        <h6 class="fw-bold mb-2">أدلة المعايير الوطنية القطاعية</h6>
+                        <p class="small text-muted mb-3">تصفح المعايير والمؤشرات المعتمدة للقطاعات الطبية والهندسية والإنسانية والدراسات العليا.</p>
+                        <span class="mt-auto small fw-bold" style="color:var(--gold-primary);">تصفح المعايير <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a href="{% url 'accounts:register' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: #f5f3ff; color: #6d28d9;"><i class="fa-solid fa-user-plus"></i></div>
+                        <h6 class="fw-bold mb-2">تسجيل مسؤولي الجودة والعمداء</h6>
+                        <p class="small text-muted mb-3">انضم للبوابة واطلب توصيف دورك المؤسسي وإدارة بيانات الجامعة والشعارات والتواقيع.</p>
+                        <span class="mt-auto small fw-bold" style="color:#6d28d9;">إنشاء حساب <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Audience Panel 3: Employers, Embassies & Equivalency -->
+            <div class="row g-3 audience-panel d-none" id="audience-employers">
+                <div class="col-md-6 col-lg-4">
+                    <a href="{% url 'public_registry' %}?tab=verify" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--emerald-soft); color: var(--emerald-primary);"><i class="fa-solid fa-qrcode"></i></div>
+                        <h6 class="fw-bold mb-2">التحقق الرقمي عبر رقم القيد وQR</h6>
+                        <p class="small text-muted mb-3">فحص فوري لصحة أي شهادة اعتماد أو ترخيص نهائي مع التأكد من عدم تعليقها أو سحبها.</p>
+                        <span class="mt-auto small fw-bold text-success">التحقق الفوري <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--sky-soft); color: var(--sky-primary);"><i class="fa-solid fa-stamp"></i></div>
+                        <h6 class="fw-bold mb-2">لجان معادلة ومصادقة الشهادات</h6>
+                        <p class="small text-muted mb-3">أداة تحقق تاريخية قابلة للطباعة بشعاري الوزارة والمجلس تفحص سريان الاعتماد في سنة التخرج.</p>
+                        <span class="mt-auto small fw-bold text-primary">أداة المعادلة <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-12 col-lg-4">
+                    <a href="{% url 'public_registry_export_csv' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--gold-soft); color: var(--gold-primary);"><i class="fa-solid fa-file-csv"></i></div>
+                        <h6 class="fw-bold mb-2">تصدير بيانات السجل الوطني المعتمد</h6>
+                        <p class="small text-muted mb-3">تحميل نسخة رسمية محدثة ببيانات الشهادات السارية ودرجات الاعتماد بصيغة CSV للجهات المعنية.</p>
+                        <span class="mt-auto small fw-bold" style="color:var(--gold-primary);">تحميل السجل <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Audience Panel 4: Officials & Reviewers -->
+            <div class="row g-3 audience-panel d-none" id="audience-officials">
+                <div class="col-md-6 col-lg-4">
+                    <a href="{% url 'accounts:login' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--sky-soft); color: var(--sky-primary);"><i class="fa-solid fa-landmark"></i></div>
+                        <h6 class="fw-bold mb-2">بوابات وزارة التعليم العالي والمجلس الأعلى</h6>
+                        <p class="small text-muted mb-3">ديوان معالي الوزير، قطاع الشؤون التعليمية، المجلس الأعلى، وإدارة القبول والتنسيق الموحد.</p>
+                        <span class="mt-auto small fw-bold text-primary">تسجيل الدخول <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <a href="{% url 'accounts:login' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--emerald-soft); color: var(--emerald-primary);"><i class="fa-solid fa-gavel"></i></div>
+                        <h6 class="fw-bold mb-2">بوابات مجلس الإدارة والأمانة العامة</h6>
+                        <p class="small text-muted mb-3">جلسات التصويت الخماسي، المقارنة التحليلية، السكرتارية المركزية، التظلمات، والتحسين المستمر.</p>
+                        <span class="mt-auto small fw-bold text-success">تسجيل الدخول <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+                <div class="col-md-12 col-lg-4">
+                    <a href="{% url 'accounts:login' %}" class="service-tile">
+                        <div class="kpi-icon-box mb-3" style="background: var(--gold-soft); color: var(--gold-primary);"><i class="fa-solid fa-user-check"></i></div>
+                        <h6 class="fw-bold mb-2">بوابة المحكّمين والخبراء الخارجيين</h6>
+                        <p class="small text-muted mb-3">إقرار النزاهة، الزيارات الميدانية، تقييم المؤشرات، ورفع التقارير النهائية وتقارير التحقق.</p>
+                        <span class="mt-auto small fw-bold" style="color:var(--gold-primary);">تسجيل الدخول <i class="fa-solid fa-arrow-left ms-1"></i></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 4: INTERACTIVE HONOR ROLL (FILTER BY ACCREDITATION TIER)   -->
+    <!-- ================================================================== -->
+    <section class="py-5" id="honor-roll">
+        <div class="container">
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal-up">
+                <div>
+                    <span class="section-heading-pill"><i class="fa-solid fa-trophy"></i> لوحة الشرف الوطنية للاعتماد</span>
+                    <h2 class="fw-bold text-dark mb-1">أحدث المؤسسات والبرامج الحاصلة على الاعتماد الأكاديمي</h2>
+                    <p class="text-muted small mb-0">مرتبطة مباشرة بالشهادات المنشورة والسارية في السجل الوطني مع تصنيف الدرجة والختم</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="tier-filter-btn active" data-tier="ALL">الكل ({{ featured_certificates|length }})</button>
+                    <button type="button" class="tier-filter-btn" data-tier="GOLD"><i class="fa-solid fa-crown me-1"></i> ذهبي</button>
+                    <button type="button" class="tier-filter-btn" data-tier="SILVER"><i class="fa-solid fa-medal me-1"></i> فضي</button>
+                    <button type="button" class="tier-filter-btn" data-tier="BRONZE"><i class="fa-solid fa-award me-1"></i> برونزي</button>
+                    <button type="button" class="tier-filter-btn" data-tier="GOOD"><i class="fa-solid fa-certificate me-1"></i> جيد</button>
+                </div>
+            </div>
+
+            {% if featured_certificates %}
+            <div class="row g-3" id="honorRollGrid">
+                {% for item in featured_certificates %}
+                <div class="col-md-6 col-lg-4 honor-card-col" data-tier="{{ item.tier_code }}">
+                    <div class="cert-showcase-card d-flex flex-column" data-tier="{{ item.tier_code }}">
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="entity-logo-pill flex-shrink-0">
+                                    {% if item.institution.logo_url %}
+                                    <img src="{{ item.institution.logo_url }}" alt="{{ item.institution.name }}">
+                                    {% else %}
+                                    <i class="fa-solid fa-university text-success"></i>
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <div class="fw-bold text-dark small">{{ item.institution.name }}</div>
+                                    <div class="text-muted" style="font-size: 0.76rem;">
+                                        {% if item.is_programmatic %}
+                                        برنامج: {{ item.program.name }}
+                                        {% else %}
+                                        اعتماد مؤسسي شامل
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% if item.tier_meta %}
+                            <span class="badge rounded-pill px-2 py-1 text-nowrap" style="background: {{ item.tier_meta.bg_soft }}; color: {{ item.tier_meta.primary }}; border: 1px solid {{ item.tier_meta.border }};">
+                                <i class="fa-solid {{ item.tier_meta.icon }} me-1"></i> {{ item.tier_meta.label_ar }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">مُعتمد</span>
+                            {% endif %}
+                        </div>
+
+                        <div class="small text-muted mb-3">
+                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                <span>رقم القيد الوطني:</span>
+                                <strong class="font-monospace text-dark">{{ item.cert.national_registry_code }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 border-bottom">
+                                <span>نوع القرار:</span>
+                                <strong class="text-success">{{ item.decision.get_decision_type_display }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1">
+                                <span>السريان حتى:</span>
+                                <strong class="font-monospace text-dark">{{ item.decision.expiry_date|default:"سارية" }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="mt-auto d-flex justify-content-between align-items-center gap-2">
+                            <a href="{% url 'decisions:verify_certificate_public' item.cert.certificate_uuid %}" class="btn btn-sm btn-outline-success fw-bold rounded-pill flex-grow-1">
+                                <i class="fa-solid fa-qrcode me-1"></i> التحقق وبطاقة الشهادة
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="alert alert-light border text-center small text-muted mt-3 d-none" id="honorRollEmptyFilter">
+                لا توجد شهادات منشورة بهذه الدرجة في العرض المختصر حالياً — يمكنك تصفح كافة الشهادات في <a href="{% url 'public_registry' %}" class="fw-bold text-success">السجل الوطني العام</a>.
+            </div>
+            {% else %}
+            <div class="card border-0 shadow-sm text-center p-4 bg-white">
+                <div class="text-success fs-1 mb-2"><i class="fa-solid fa-award"></i></div>
+                <h6 class="fw-bold">السجل الوطني جاهز لاستقبال الشهادات المعتمدة</h6>
+                <p class="small text-muted mb-3">بمجرد صدور قرار الاعتماد من مجلس الإدارة تُنشر الشهادة بختمها ورمز QR تلقائياً في هذه اللوحة وفي السجل الوطني.</p>
+                <div>
+                    <a href="{% url 'public_registry' %}" class="btn btn-sm btn-success rounded-pill px-4 fw-bold">زيارة السجل الوطني ودليل الجامعات</a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 5: INTERACTIVE VISUAL CYCLE EXPLORER                       -->
+    <!-- ================================================================== -->
+    <section class="py-5 bg-white border-top border-bottom" id="cycles-explorer">
+        <div class="container">
+            <div class="text-center mb-4 reveal-up">
+                <span class="section-heading-pill" style="background: var(--sky-soft); color: var(--sky-primary); border-color: #bfdbfe;">
+                    <i class="fa-solid fa-diagram-project"></i> كيف تتكامل الوزارة ومجلس الاعتماد؟
+                </span>
+                <h2 class="fw-bold text-dark mb-2">رحلة الجودة والتراخيص في التعليم العالي اليمني</h2>
+                <p class="text-muted small mb-0">تصفّح تفاعلياً مراحل الدورات الوطنية الثلاث المحوكمة داخل النظام</p>
+            </div>
+
+            <div class="d-flex justify-content-center flex-wrap gap-2 mb-4">
+                <button type="button" class="audience-tab-btn active" data-cycle-tab="opening">
+                    <i class="fa-solid fa-door-open me-1"></i> دورة الترخيص والافتتاح (6 مراحل)
+                </button>
+                <button type="button" class="audience-tab-btn" data-cycle-tab="accreditation">
+                    <i class="fa-solid fa-award me-1"></i> دورة الاعتماد الأكاديمي (7 مراحل)
+                </button>
+                <button type="button" class="audience-tab-btn" data-cycle-tab="improvement">
+                    <i class="fa-solid fa-arrows-spin me-1"></i> دورة التحسين والمتابعة (6 مراحل)
+                </button>
+            </div>
+
+            <!-- Cycle 1: Opening & Licensing -->
+            <div class="row g-3 cycle-panel" id="cycle-opening">
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-primary-subtle text-primary mb-2">1</span><h6 class="fw-bold small">تقديم الطلب بالجامعة</h6><p class="text-muted mb-0" style="font-size:0.78rem;">دراسة الجدوى ومؤشرات الجاهزية وتوقيع العميد ورئيس الجامعة.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-warning-subtle text-warning-emphasis mb-2">2</span><h6 class="fw-bold small">الفحص والترخيص الأولي</h6><p class="text-muted mb-0" style="font-size:0.78rem;">قطاع الشؤون التعليمية والوزير (ترخيص أولي للتجهيز بلا قبول).</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-info-subtle text-info-emphasis mb-2">3</span><h6 class="fw-bold small">الإبراء والفحص المكتبي</h6><p class="text-muted mb-0" style="font-size:0.78rem;">سداد رسوم التقييم والتحقق المكتبي للمؤشرات بمجلس الاعتماد.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-success-subtle text-success mb-2">4</span><h6 class="fw-bold small">النزول الميداني والسعة</h6><p class="text-muted mb-0" style="font-size:0.78rem;">فريق التقييم يتحقق ميدانياً ويحتسب الطاقة الاستيعابية الدقيقة.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-secondary-subtle text-dark mb-2">5</span><h6 class="fw-bold small">توصية مجلس الإدارة</h6><p class="text-muted mb-0" style="font-size:0.78rem;">تصويت سري بالمجلس على الجاهزية التامة أو المشروطة.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-success text-white mb-2">6</span><h6 class="fw-bold small">الترخيص النهائي والقبول</h6><p class="text-muted mb-0" style="font-size:0.78rem;">مصادقة المجلس الأعلى وقرار الوزير وتفعيل بوابة التنسيق الموحد.</p></div></div>
+            </div>
+
+            <!-- Cycle 2: Accreditation -->
+            <div class="row g-3 cycle-panel d-none" id="cycle-accreditation">
+                <div class="col-md-4 col-lg-3"><div class="cycle-step-card"><span class="step-num-badge bg-success-subtle text-success mb-2">1–2</span><h6 class="fw-bold small">التقديم والتقييم الذاتي (SSR)</h6><p class="text-muted mb-0" style="font-size:0.78rem;">تقديم طلب مؤسسي/برامجي بترخيص نهائي ساري، وتعبئة المعايير وبنك الشواهد.</p></div></div>
+                <div class="col-md-4 col-lg-3"><div class="cycle-step-card"><span class="step-num-badge bg-info-subtle text-info-emphasis mb-2">3–4</span><h6 class="fw-bold small">الفحص المكتبي وفريق المراجعة</h6><p class="text-muted mb-0" style="font-size:0.78rem;">فحص السكرتارية، وتشكيل فريق محكمين محايد يوقّع إقرار النزاهة وينفّذ الزيارة الميدانية.</p></div></div>
+                <div class="col-md-4 col-lg-3"><div class="cycle-step-card"><span class="step-num-badge bg-warning-subtle text-warning-emphasis mb-2">5–6</span><h6 class="fw-bold small">التقرير النهائي وجلسة التصويت الخماسي</h6><p class="text-muted mb-0" style="font-size:0.78rem;">المقارنة التحليلية داخل الجلسة والتصويت السري (ذهبي/فضي/برونزي/جيد/مرفوض).</p></div></div>
+                <div class="col-md-12 col-lg-3"><div class="cycle-step-card"><span class="step-num-badge bg-success text-white mb-2">7</span><h6 class="fw-bold small">الشهادة المتدرجة والسجل الوطني</h6><p class="text-muted mb-0" style="font-size:0.78rem;">نشر تلقائي فوري في السجل الوطني وQR وإخطار رسمي لوزارة التعليم العالي.</p></div></div>
+            </div>
+
+            <!-- Cycle 3: Continuous Improvement -->
+            <div class="row g-3 cycle-panel d-none" id="cycle-improvement">
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-primary-subtle text-primary mb-2">1</span><h6 class="fw-bold small">تفعيل سجل المتابعة</h6><p class="text-muted mb-0" style="font-size:0.78rem;">يُفتح تلقائياً فور قرار المجلس متضمناً الفجوات والمواعيد.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-success-subtle text-success mb-2">2</span><h6 class="fw-bold small">خطة التحسين والإنجاز</h6><p class="text-muted mb-0" style="font-size:0.78rem;">تقدم الجامعة الخطة التنفيذية ثم تقارير الإنجاز والشواهد الجديدة.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-info-subtle text-info-emphasis mb-2">3</span><h6 class="fw-bold small">المراجعة المكتبية</h6><p class="text-muted mb-0" style="font-size:0.78rem;">استدراك أو اعتماد مكتبي وتحديد الحاجة لزيارة تحقق ميدانية.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-warning-subtle text-warning-emphasis mb-2">4</span><h6 class="fw-bold small">زيارة التحقق الميدانية</h6><p class="text-muted mb-0" style="font-size:0.78rem;">مُقيّم محايد يتحقق ميدانياً من إغلاق الفجوات على أرض الواقع.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-secondary-subtle text-dark mb-2">5</span><h6 class="fw-bold small">التحليل المقارن</h6><p class="text-muted mb-0" style="font-size:0.78rem;">احتساب نسبة الإغلاق لكل معيار ورفع الملف لمجلس الإدارة.</p></div></div>
+                <div class="col-md-4 col-lg-2"><div class="cycle-step-card"><span class="step-num-badge bg-success text-white mb-2">6</span><h6 class="fw-bold small">القرار وتحديث السجل</h6><p class="text-muted mb-0" style="font-size:0.78rem;">ترقية للاعتماد الكامل أو تمديد أو تعليق/سحب مع إخطار القبول الموحد.</p></div></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 6: LIVE NEWS & OFFICIAL ACCREDITATION PRESS RELEASES       -->
+    <!-- ================================================================== -->
+    <section class="py-5" id="news-media">
+        <div class="container">
+            <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 reveal-up">
+                <div>
+                    <span class="section-heading-pill"><i class="fa-solid fa-newspaper"></i> المركز الإعلامي والإعلانات الرسمية</span>
+                    <h2 class="fw-bold text-dark mb-0">أحدث الأخبار والبيانات الصحفية المعتمدة</h2>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'decisions:public_news_posts' %}" class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3">كافة أخبار المركز الإعلامي</a>
+                    <a href="{% url 'decisions:public_press_releases' %}" class="btn btn-sm btn-outline-primary fw-bold rounded-pill px-3">إعلانات الاعتماد الصحفية</a>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <!-- Media Center Posts -->
+                <div class="col-lg-7">
+                    <div class="row g-3">
+                        {% for post in latest_news_posts|slice:":4" %}
+                        <div class="col-md-6">
+                            <div class="card border-0 shadow-sm h-100 rounded-4 overflow-hidden">
+                                {% if post.image %}
+                                <img src="{{ post.image.url }}" alt="{{ post.title }}" style="height: 150px; object-fit: cover;">
+                                {% else %}
+                                <div class="d-flex align-items-center justify-content-center" style="height: 110px; background: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 100%);">
+                                    <i class="fa-solid fa-newspaper fa-2x text-success opacity-50"></i>
+                                </div>
+                                {% endif %}
+                                <div class="card-body d-flex flex-column small">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-success-subtle text-success rounded-pill">{{ post.get_category_display }}</span>
+                                        <span class="text-muted" style="font-size: 0.74rem;">{{ post.published_at|date:"Y-m-d" }}</span>
+                                    </div>
+                                    <h6 class="fw-bold text-dark mb-1">{{ post.title|truncatechars:75 }}</h6>
+                                    <p class="text-muted mb-3">{{ post.summary|default:post.body|truncatechars:100 }}</p>
+                                    <a href="{% url 'decisions:public_news_posts' %}" class="mt-auto fw-bold text-success text-decoration-none">
+                                        قراءة الخبر والتفاعل <i class="fa-solid fa-arrow-left ms-1"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                        {% empty %}
+                        <div class="col-12">
+                            <div class="card border-0 shadow-sm p-4 text-center text-muted small rounded-4">
+                                <i class="fa-solid fa-bullhorn fa-2x text-success opacity-50 mb-2"></i>
+                                <div>تُنشر هنا أحدث أخبار مجلس الاعتماد ووزارة التعليم العالي فور نشرها من المركز الإعلامي.</div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Official Accreditation Press Releases -->
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm rounded-4 h-100">
+                        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="fw-bold mb-0 text-primary"><i class="fa-solid fa-bullhorn me-1"></i> البيانات الصحفية الرسمية للاعتماد</h6>
+                            <span class="badge bg-primary-subtle text-primary rounded-pill">موثّقة</span>
+                        </div>
+                        <div class="list-group list-group-flush small">
+                            {% for pr in latest_press_releases %}
+                            <div class="list-group-item py-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="font-monospace fw-bold text-success">{{ pr.release_number }}</span>
+                                    <span class="text-muted" style="font-size: 0.75rem;">{{ pr.published_at|date:"Y-m-d" }}</span>
+                                </div>
+                                <div class="fw-bold text-dark mb-1">{{ pr.headline|truncatechars:90 }}</div>
+                                <div class="text-muted mb-2">{{ pr.summary|truncatechars:115 }}</div>
+                                <a href="{% url 'decisions:public_press_release_print' pr.pk %}" target="_blank" class="btn btn-sm btn-outline-primary py-0 rounded-pill">عرض البيان الرسمي</a>
+                            </div>
+                            {% empty %}
+                            <div class="p-4 text-center text-muted">لا توجد بيانات صحفية منشورة حالياً.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 7: DUAL INSTITUTIONAL PROFILE + INTERACTIVE FAQ ACCORDION  -->
+    <!-- ================================================================== -->
+    <section class="py-5 bg-white border-top" id="faq-section">
+        <div class="container">
+            <div class="row g-4 align-items-start">
+                <!-- Dual Profile Cards -->
+                <div class="col-lg-6 reveal-up">
+                    <span class="section-heading-pill"><i class="fa-solid fa-handshake"></i> الشراكة الوطنية المؤسسية</span>
+                    <h3 class="fw-bold text-dark mb-3">تكامل الأدوار بين الوزارة ومجلس الاعتماد في اليمن</h3>
+
+                    <div class="card border-0 shadow-sm rounded-4 mb-3" style="background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%); border: 1px solid #a7f3d0 !important;">
+                        <div class="card-body">
+                            <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-award me-1"></i> مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي (CAQA)</h6>
+                            <p class="small text-muted mb-0 lh-lg">
+                                هيئة وطنية مستقلة ذات شخصية اعتبارية وذمة مالية مستقلة (القرار الجمهوري رقم 210 لسنة 2009م والمادة 41 من قانون 13/2010)،
+                                تختص بوضع المعايير الوطنية وأدلة الطاقة الاستيعابية، والتقييم الفني المستقل لمؤسسات وبرامج التعليم العالي،
+                                ومنح شهادات الاعتماد الأكاديمي المتدرجة ومتابعة خطط التحسين المستمر.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm rounded-4" style="background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); border: 1px solid #bfdbfe !important;">
+                        <div class="card-body">
+                            <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-landmark me-1"></i> وزارة التعليم العالي والبحث العلمي والمجلس الأعلى للتعليم العالي</h6>
+                            <p class="small text-muted mb-0 lh-lg">
+                                الجهة السيادية والتنفيذية العليا المسؤولة عن رسم السياسات الوطنية للتعليم العالي، وإصدار التراخيص الأولية والنهائية
+                                للجامعات والكليات والبرامج، وإدارة بوابة التنسيق والقبول الموحد والطاقة الاستيعابية، ومعادلة ومصادقة الشهادات،
+                                والمصادقة الوزارية على اللوائح وأدلة المعايير الوطنية.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive FAQ Accordion -->
+                <div class="col-lg-6 reveal-up">
+                    <span class="section-heading-pill" style="background: var(--gold-soft); color: var(--gold-primary); border-color: #fde68a;">
+                        <i class="fa-solid fa-circle-question"></i> أسئلة شائعة
+                    </span>
+                    <h3 class="fw-bold text-dark mb-3">إجابات سريعة للطلبة والجامعات</h3>
+
+                    <div class="accordion accordion-light" id="publicFaqAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                    كيف أتأكد أن التخصص الذي أرغب بالتسجيل فيه مرخّص ومعتمد رسمياً؟
+                                </button>
+                            </h2>
+                            <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#publicFaqAccordion">
+                                <div class="accordion-body small text-muted">
+                                    استخدم مربع «التحقق والبحث الوطني الفوري» أعلى هذه الصفحة أو ادخل إلى <a href="{% url 'public_registry' %}" class="fw-bold text-success">السجل الوطني العام</a> للبحث باسم الجامعة أو التخصص؛ ستظهر لك حالة الترخيص النهائي والاعتماد الأكاديمي وتاريخ سريانه فوراً دون الحاجة لتسجيل الدخول.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                    ما الفرق بين الترخيص الأولي والترخيص النهائي والاعتماد الأكاديمي؟
+                                </button>
+                            </h2>
+                            <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#publicFaqAccordion">
+                                <div class="accordion-body small text-muted">
+                                    <strong>الترخيص الأولي</strong> مهلة تجهيز فقط ويُحظر فيه قبول الطلاب. <strong>الترخيص النهائي</strong> يصدر من الوزير بعد التحقق الميداني لمجلس الاعتماد ويسمح بفتح القبول بسعة محددة. أما <strong>الاعتماد الأكاديمي</strong> (ذهبي/فضي/برونزي/جيد) فهو شهادة جودة شاملة تمنح بعد تقييم ذاتي وخارجي شامل.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                    كيف تتحقق لجان المعادلة أو السفارات من اعتماد برنامج في سنة تخرج سابقة؟
+                                </button>
+                            </h2>
+                            <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#publicFaqAccordion">
+                                <div class="accordion-body small text-muted">
+                                    عبر <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="fw-bold text-primary">أداة التحقق التاريخي للمعادلة والمصادقة</a> بإدخال اسم الجامعة والبرنامج وسنة التخرج، ليصدر النظام إفادة تحقق رسمية قابلة للطباعة بشعاري الوزارة والمجلس.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                                    كيف تسجّل الجامعة أو المحكّم الخارجي للحصول على حساب في البوابة؟
+                                </button>
+                            </h2>
+                            <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#publicFaqAccordion">
+                                <div class="accordion-body small text-muted">
+                                    اضغط على زر <a href="{% url 'accounts:register' %}" class="fw-bold text-success">إنشاء حساب</a> أعلى الصفحة، واختر صفتك الوظيفية ومؤسستك؛ وبعد اعتماد الحساب تُفعّل لك لوحة التحكم المخصصة لصلاحياتك تلقائياً.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SECTION 8: CLEAN LIGHT NATIONAL FOOTER                             -->
+    <!-- ================================================================== -->
+    <footer class="bg-light border-top py-4 mt-auto">
+        <div class="container">
+            <div class="row g-3 align-items-center small">
+                <div class="col-md-6">
+                    <div class="fw-bold text-dark">
+                        البوابة الوطنية لمجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي ووزارة التعليم العالي والبحث العلمي
+                    </div>
+                    <div class="text-muted">الجمهورية اليمنية — جميع الحقوق محفوظة &copy; {{ current_year }}</div>
+                </div>
+                <div class="col-md-6 d-flex flex-wrap justify-content-md-end gap-3 fw-bold">
+                    <a href="{% url 'public_registry' %}" class="text-decoration-none text-success">السجل الوطني</a>
+                    <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="text-decoration-none text-primary">التحقق للمعادلة</a>
+                    <a href="{% url 'standards:guide' %}" class="text-decoration-none text-dark">أدلة المعايير</a>
+                    <a href="{% url 'decisions:public_press_releases' %}" class="text-decoration-none text-dark">الإعلانات الصحفية</a>
+                    <a href="{% url 'accounts:login' %}" class="text-decoration-none text-success">تسجيل الدخول</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            // 1. 3-Mode Verification Tab Switcher
+            document.querySelectorAll('.verify-mode-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('.verify-mode-btn').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    var target = btn.getAttribute('data-verify-tab');
+                    document.querySelectorAll('.verify-tab-panel').forEach(function (p) { p.classList.add('d-none'); });
+                    var activePanel = document.getElementById('verify-panel-' + target);
+                    if (activePanel) activePanel.classList.remove('d-none');
+                });
+            });
+
+            // 2. Audience Quick-Services Switcher
+            document.querySelectorAll('[data-audience]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('[data-audience]').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    var aud = btn.getAttribute('data-audience');
+                    document.querySelectorAll('.audience-panel').forEach(function (p) { p.classList.add('d-none'); });
+                    var panel = document.getElementById('audience-' + aud);
+                    if (panel) panel.classList.remove('d-none');
+                });
+            });
+
+            // 3. Honor Roll Instant Tier Filter
+            document.querySelectorAll('.tier-filter-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('.tier-filter-btn').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    var tier = btn.getAttribute('data-tier');
+                    var visibleCount = 0;
+                    document.querySelectorAll('.honor-card-col').forEach(function (col) {
+                        var match = (tier === 'ALL' || col.getAttribute('data-tier') === tier);
+                        col.classList.toggle('d-none', !match);
+                        if (match) visibleCount++;
+                    });
+                    var emptyNotice = document.getElementById('honorRollEmptyFilter');
+                    if (emptyNotice) emptyNotice.classList.toggle('d-none', visibleCount > 0);
+                });
+            });
+
+            // 4. Cycle Explorer Switcher
+            document.querySelectorAll('[data-cycle-tab]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('[data-cycle-tab]').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    var cyc = btn.getAttribute('data-cycle-tab');
+                    document.querySelectorAll('.cycle-panel').forEach(function (p) { p.classList.add('d-none'); });
+                    var panel = document.getElementById('cycle-' + cyc);
+                    if (panel) panel.classList.remove('d-none');
+                });
+            });
+
+            // 5. Scroll Reveal & Count-Up KPI Animation
+            var revealEls = document.querySelectorAll('.reveal-up');
+            function animateCountUp(el) {
+                var target = parseInt(el.getAttribute('data-target') || '0', 10);
+                if (!target || target <= 0) { el.textContent = target; return; }
+                var duration = 700;
+                var startTime = null;
+                function step(ts) {
+                    if (!startTime) startTime = ts;
+                    var progress = Math.min((ts - startTime) / duration, 1);
+                    el.textContent = Math.floor(progress * target);
+                    if (progress < 1) requestAnimationFrame(step);
+                    else el.textContent = target;
+                }
+                requestAnimationFrame(step);
+            }
+
+            if ('IntersectionObserver' in window) {
+                var obs = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            entry.target.querySelectorAll('.count-up').forEach(animateCountUp);
+                            obs.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.12 });
+                revealEls.forEach(function (el) { obs.observe(el); });
+            } else {
+                revealEls.forEach(function (el) { el.classList.add('is-visible'); });
+            }
+
+            // 6. Live Arabic Clock on Public Ticker
+            var clockEl = document.getElementById('publicClockDisplay');
+            if (clockEl) {
+                function updateClock() {
+                    var now = new Date();
+                    clockEl.textContent = now.toLocaleDateString('ar-YE', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }) + ' • ' + now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+                }
+                updateClock();
+                setInterval(updateClock, 30000);
+            }
+        })();
+    </script>
+</body>
+</html>

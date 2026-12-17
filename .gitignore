@@ -23,6 +23,21 @@ backups/
 Thumbs.db
 .idea/
 .vscode/
+.claude/
 
 # Office lock files
 ~$*
+
+# Bulky runtime/test uploaded media (keep branding logos & user signatures/stamps)
+media/media_center/videos/
+media/grievances/
+media/institutions/
+media/evidences/
+media/invoices/
+media/meetings/
+media/reports/
+media/reviewer_tasks/
+media/site_visits/
+media/surveillance/
+media/transactions/
+media/uploads/

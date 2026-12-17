@@ -100,24 +100,12 @@
                     </div>
                 </div>
 
-                <!-- 3. College selector (for institutional track in multi-college university, or locked for college QO) -->
-                {% if not is_single_college %}
-                <div class="mb-3" id="college_group">
-                    <label class="form-label fw-bold">الكلية المعنية بالطلب:</label>
-                    {% if is_college_qo and user_college %}
-                    <input type="hidden" name="college" value="{{ user_college.id }}">
-                    <input type="text" class="form-control bg-light fw-bold" value="{{ user_college.name }} (مربوط بحسابك)" readonly>
-                    {% else %}
-                    <select name="college" id="college_select" class="form-select">
-                        <option value="">-- على مستوى الجامعة بالكامل (يُرسل مباشرة لرئيس الجامعة) --</option>
-                        {% for col in colleges %}
-                        <option value="{{ col.id }}">{{ col.name }} (العميد: {{ col.effective_dean_name }})</option>
-                        {% endfor %}
-                    </select>
-                    <small class="text-muted">عند اختيار كلية معينة أو برنامج يتبع كلية، يُرسل تقرير الطلب أولاً لعميد الكلية للتوقيع ثم إلى رئيس الجامعة.</small>
-                    {% endif %}
+                <!-- Comprehensive Institutional Accreditation Banner (Whole University) -->
+                <div class="alert alert-success border mb-3" id="inst_comprehensive_banner">
+                    <i class="fa-solid fa-university me-1"></i>
+                    <strong>اعتماد مؤسسي شامل للجامعة ككل:</strong>
+                    يشمل هذا الطلب مؤسسة <strong>{{ institution.name }}</strong> بكافة كلياتها ({{ colleges|length }}) وبرامجها الأكاديمية ({{ programs|length }}) ككيان مؤسسي متكامل، ويُرفع مباشرة إلى <strong>رئيس الجامعة</strong> للتوقيع والإرسال الرسمي.
                 </div>
-                {% endif %}
 
                 <!-- 4. Program selector (for programmatic & medical tracks) -->
                 <div class="mb-3" id="program_group" style="{% if default_track == 'INSTITUTIONAL' %}display: none;{% endif %}">
@@ -148,9 +136,30 @@
                     </div>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">وثيقة قرار الإنشاء / الترخيص الوزاري (اختياري PDF/صورة):</label>
-                    <input type="file" name="initial_license_document" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                <div class="card border-success bg-success bg-opacity-10 p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <label class="form-label fw-bold text-success mb-0">
+                            <i class="fa-solid fa-file-shield me-1"></i>
+                            ربط شهادة الترخيص الوزاري النهائي (من خزنة التراخيص المعتمدة):
+                        </label>
+                        <a href="{% url 'institutions:licenses_vault' %}" target="_blank" class="btn btn-sm btn-outline-success">
+                            <i class="fa-solid fa-folder-open me-1"></i> فتح خزنة التراخيص
+                        </a>
+                    </div>
+                    <select name="selected_license_id" class="form-select form-select-sm mb-2">
+                        <option value="">-- اختياري: اختر شهادة ترخيص نهائي سارية من خزنة الجامعة --</option>
+                        {% for vlic in usable_final_licenses %}
+                        <option value="{{ vlic.id }}">
+                            [ترخيص نهائي ساري] {{ vlic.license_number }} — {{ vlic.entity_name }} ({{ vlic.get_entity_type_display }}){% if vlic.approved_seat_capacity %} | سعة: {{ vlic.approved_seat_capacity }}{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <small class="text-muted d-block mb-2">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        تُعرض هنا التراخيص <strong>النهائية السارية</strong> فقط؛ يُحظر قانوناً ربط «الترخيص الأولي» بطلبات الاعتماد الأكاديمي.
+                    </small>
+                    <label class="form-label fw-bold small mb-1">أو إرفاق وثيقة قرار الإنشاء / الترخيص الوزاري يدوياً (اختياري PDF/صورة):</label>
+                    <input type="file" name="initial_license_document" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
                 </div>
 
                 <div class="mb-4">
@@ -188,21 +197,17 @@ function toggleProgramField() {
     const isProg = document.getElementById('track_prog').checked || document.getElementById('track_med').checked;
     const progGroup = document.getElementById('program_group');
     const progSelect = document.getElementById('program_select');
-    const colGroup = document.getElementById('college_group');
+    const instBanner = document.getElementById('inst_comprehensive_banner');
 
     if (isProg) {
         progGroup.style.display = 'block';
         progSelect.required = true;
-        if (colGroup && document.getElementById('college_select')) {
-            colGroup.style.display = 'none';
-        }
+        if (instBanner) instBanner.style.display = 'none';
     } else {
         progGroup.style.display = 'none';
         progSelect.required = false;
         progSelect.value = '';
-        if (colGroup) {
-            colGroup.style.display = 'block';
-        }
+        if (instBanner) instBanner.style.display = 'block';
     }
 }
 document.addEventListener('DOMContentLoaded', toggleProgramField);

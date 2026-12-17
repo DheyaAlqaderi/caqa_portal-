@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}تعديل معيار جاهزية الافتتاح — {{ ostd.code }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+    <div class="col-lg-7">
+        <div class="card card-custom border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
+                <div>
+                    <span class="badge bg-success font-monospace mb-1">{{ ostd.code }}</span>
+                    <h4 class="fw-bold text-dark mb-0">تعديل معيار جاهزية الافتتاح وربطه باللائحة الوزارية</h4>
+                </div>
+                <a href="{% url 'standards:manage_dashboard' %}?section=opening" class="btn btn-outline-secondary btn-sm">عودة</a>
+            </div>
+
+            <form method="POST">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">عنوان المعيار: <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control" value="{{ ostd.title }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">وصف المعيار:</label>
+                    <textarea name="description" class="form-control" rows="3">{{ ostd.description }}</textarea>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">ترتيب المعيار:</label>
+                        <input type="number" min="1" name="order" class="form-control" value="{{ ostd.order }}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label fw-bold">اللائحة الوزارية الحاكمة (اختياري):</label>
+                        <select name="governing_policy_id" class="form-select">
+                            <option value="">-- غير مربوط بلائحة محددة --</option>
+                            {% for p in policies %}
+                            <option value="{{ p.id }}" {% if ostd.governing_policy_id == p.id %}selected{% endif %}>{{ p.title }} (v{{ p.version_number }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" name="is_active" id="ostdActive" {% if ostd.is_active %}checked{% endif %}>
+                    <label class="form-check-label fw-bold" for="ostdActive">معيار مفعّل في دليل طلبات الافتتاح</label>
+                </div>
+                <div class="d-flex justify-content-end gap-2">
+                    <a href="{% url 'standards:manage_dashboard' %}?section=opening" class="btn btn-outline-secondary">إلغاء</a>
+                    <button type="submit" class="btn btn-success fw-bold px-4"><i class="fa-solid fa-save me-1"></i> حفظ التعديلات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -71,6 +71,7 @@ class UnifiedSecretariatHubTests(TestCase):
         self.chair = self._mk_user('sec_test_chair', User.Roles.EXTERNAL_REVIEWER)
         self.member = self._mk_user('sec_test_member', User.Roles.EXTERNAL_REVIEWER)
         self.grievance_chair = self._mk_user('sec_test_grv_chair', User.Roles.GRIEVANCE_COMMITTEE_MEMBER)
+        self.legal_dir = self._mk_user('sec_test_legal', User.Roles.LEGAL_DIRECTOR)
         self.minister = self._mk_user('sec_test_minister', User.Roles.MINISTER)
         self.chairman = self._mk_user('sec_test_chairman', User.Roles.COUNCIL_CHAIRMAN)
 
@@ -432,10 +433,10 @@ class UnifiedSecretariatHubTests(TestCase):
             fee_receipt_document=pdf,
             status=RegistryGrievanceAppeal.AppealStatus.SUBMITTED,
         )
-        # Forward incoming grievance to Grievance Committee Chair
+        # Forward incoming grievance to Legal Director (rebuilt Grievance Cycle Stage 2: Secretariat -> Legal Director)
         self._clear_notifs()
         self.client.post(reverse('accreditation:sec6_forward_grievance_chair', kwargs={'grievance_pk': grv.pk}))
-        self.assertIn(User.Roles.GRIEVANCE_COMMITTEE_MEMBER, self._notif_roles())
+        self.assertIn(User.Roles.LEGAL_DIRECTOR, self._notif_roles())
 
         # Send Final Council Grievance Ruling to Institution
         grv.status = RegistryGrievanceAppeal.AppealStatus.FINAL_OVERTURNED_GRANTED
@@ -471,3 +472,83 @@ class UnifiedSecretariatHubTests(TestCase):
         self.assertEqual(self._notif_roles(), {User.Roles.COUNCIL_CHAIRMAN})
         self.assertGreaterEqual(SecretariatItemDispatch.objects.count(), 4)
         self.assertGreaterEqual(SecretariatActionLog.objects.count(), 12)
+
+    def test_quality_officer_indicators_ssr_and_evidences_arrive_at_secretariat_sec2(self):
+        """
+        التحقق المباشر من وصول تقرير التقييم الذاتي (عبر صفحة المؤشرات التفصيلية)
+        والأدلة والشواهد المرفوعة من مسؤول الجودة حصراً إلى سكرتارية الأمانة العامة (القسم 2)
+        مع إمكانية عرض التقرير وتنزيل الشواهد فعلياً دون أي تجاوز للإدارات.
+        """
+        app = AccreditationApplication.objects.create(
+            application_number='CAQA-SSR-VERIFY-2026',
+            institution=self.inst,
+            college=self.college,
+            program=self.program,
+            applicant_user=self.uni_qo,
+            track=AccreditationTrackType.PROGRAMMATIC,
+            standard_version=self.version,
+            status=ApplicationStatus.ACCEPTED_PENDING_SELF_EVALUATION,
+        )
+        hub = SecretariatHubState.for_app(app)
+        hub.app_intake_status = SecretariatHubState.AppIntakeStatus.DG_ACC_SIGNED
+        hub.finance_status = SecretariatHubState.FinanceStatus.FINANCIALLY_CLEARED
+        hub.save()
+
+        # 1. Quality Officer uploads an Evidence PDF -> notifies ONLY COUNCIL_SECRETARY (Section 2)
+        self._clear_notifs()
+        self._login(self.uni_qo)
+        ev_pdf = SimpleUploadedFile('governance_charter.pdf', b'%PDF-1.4 evidence content', content_type='application/pdf')
+        resp_ev = self.client.post(
+            reverse('accreditation:evidence_manage', kwargs={'pk': app.pk}),
+            {
+                'indicator': str(self.ind.pk),
+                'code': 'EV-001',
+                'title': 'لائحة الحوكمة المعتمدة للكلية',
+                'description': 'شاهد رسمي للمعيار الأول',
+                'document_file': ev_pdf,
+            },
+        )
+        self.assertEqual(resp_ev.status_code, 302)
+        self.assertEqual(app.evidences.count(), 1)
+        self.assertEqual(self._notif_roles(), {User.Roles.COUNCIL_SECRETARY})
+
+        # 2. Quality Officer submits detailed Indicators SSR -> updates Hub Section 2 & notifies ONLY COUNCIL_SECRETARY
+        self._clear_notifs()
+        resp_ssr = self.client.post(
+            reverse('accreditation:self_study_indicators_edit', kwargs={'pk': app.pk}),
+            {
+                f'compliance_{self.ind.pk}': 'FULL',
+                f'justification_{self.ind.pk}': 'تحقق كامل مدعوم بالشاهد EV-001',
+                'executive_summary': 'ملخص التقييم الذاتي المكتمل للشواهد',
+                'internal_committee_names': 'لجنة ضمان الجودة الداخلية',
+                'submit_self_study_official': '1',
+            },
+        )
+        self.assertEqual(resp_ssr.status_code, 302)
+        app.refresh_from_db()
+        hub.refresh_from_db()
+        self.assertEqual(app.status, ApplicationStatus.SELF_EVALUATION_SUBMITTED)
+        self.assertTrue(app.self_study_report.is_locked)
+        self.assertEqual(hub.uni_report_status, SecretariatHubState.UniReportStatus.SSR_RECEIVED_FROM_UNI)
+        self.assertEqual(self._notif_roles(), {User.Roles.COUNCIL_SECRETARY})
+        sec_notif = Notification.objects.filter(recipient=self.secretary).order_by('-created_at').first()
+        self.assertEqual(sec_notif.url, '/accreditation/secretariat-hub/?section=2')
+
+        # 3. Council Secretary opens Section 2, views SSR report, views Evidences list, and downloads Evidence PDF
+        self._login(self.secretary)
+        sec2_resp = self.client.get(reverse('accreditation:secretariat_hub') + '?section=2')
+        self.assertEqual(sec2_resp.status_code, 200)
+        self.assertContains(sec2_resp, app.application_number)
+
+        ssr_view_resp = self.client.get(reverse('accreditation:self_study_report_view', kwargs={'pk': app.pk}))
+        self.assertEqual(ssr_view_resp.status_code, 200)
+        self.assertContains(ssr_view_resp, 'ملخص التقييم الذاتي المكتمل للشواهد')
+
+        ev_list_resp = self.client.get(reverse('accreditation:evidence_manage', kwargs={'pk': app.pk}))
+        self.assertEqual(ev_list_resp.status_code, 200)
+        self.assertContains(ev_list_resp, 'لائحة الحوكمة المعتمدة للكلية')
+
+        ev_obj = app.evidences.first()
+        ev_dl_resp = self.client.get(reverse('accreditation:evidence_download', kwargs={'pk': ev_obj.pk}))
+        self.assertEqual(ev_dl_resp.status_code, 200)
+        ev_dl_resp.close()

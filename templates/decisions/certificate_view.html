@@ -81,37 +81,62 @@
     </div>
 </div>
 
+<!-- Execution & Public Promulgation Status Banner -->
+<div class="alert {% if cert.is_published_in_registry %}alert-success{% else %}alert-warning{% endif %} d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print shadow-sm">
+    <div>
+        {% if cert.is_published_in_registry %}
+        <i class="fa-solid fa-globe me-1"></i>
+        <strong>منشورة ومفعّلة في السجل الوطني العام ورمز QR</strong>
+        {% if cert.published_in_registry_at %}<span class="small ms-2">({{ cert.published_in_registry_at|date:"Y-m-d H:i" }})</span>{% endif %}
+        {% else %}
+        <i class="fa-solid fa-hourglass-half me-1"></i>
+        <strong>شهادة موقّعة داخلياً — بانتظار مراجعة الأمانة العامة وتفعيل النشر في السجل الوطني ورمز التحقق QR</strong>
+        {% endif %}
+    </div>
+    {% if not cert.is_published_in_registry %}
+        {% if user.is_superuser or user.role == 'COUNCIL_SECRETARY_GENERAL' or user.role == 'DG_ACCREDITATION' or user.role == 'COUNCIL_SECRETARY' or user.role == 'ADMIN' %}
+        <form method="post" action="{% url 'decisions:publish_certificate_to_registry' cert.pk %}" class="d-flex gap-2 align-items-center">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="/decisions/certificate/{{ cert.pk }}/">
+            <button type="submit" class="btn btn-success btn-sm fw-bold">
+                <i class="fa-solid fa-check-double me-1"></i> تفعيل النشر في السجل الوطني وتفعيل QR
+            </button>
+        </form>
+        {% endif %}
+    {% endif %}
+</div>
+
 <div class="row justify-content-center">
     <div class="col-xl-11 certificate-container">
-        <div class="certificate-border text-center">
-            
-            <!-- Republic Header -->
-            <div class="row align-items-center mb-4">
-                <div class="col-3 text-start">
-                    <div class="fw-bold text-dark" style="font-size: 0.95rem;">الجمهورية اليمنية</div>
-                    <div class="small text-muted">وزارة التعليم العالي والبحث العلمي</div>
-                    <div class="small fw-bold text-success">مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</div>
-                </div>
-                <div class="col-6 text-center">
-                    <div class="mb-2">
-                        {% include 'includes/yemen_emblem_svg.html' with width='70' height='58' %}
-                    </div>
-                    <div class="text-muted font-monospace small">رقم القيد الوطني: <strong>{{ cert.national_registry_code }}</strong></div>
-                </div>
-                <div class="col-3 text-end">
-                    <div class="small text-muted">تاريخ الإصدار: <strong>{{ cert.issue_date }}</strong></div>
-                    <div class="small text-muted">رقم القرار: <strong>{{ cert.decision.decree_number }}</strong></div>
-                </div>
+        {% with tm=cert.tier_meta %}
+        <div class="certificate-border text-center"
+             data-cert-tier="{{ tm.code|default:'STD' }}"
+             style="border: 12px double {{ tm.primary_hex }}; background-color: {{ tm.light_bg_hex }};">
+
+            <!-- Multi-Entity Logos Header (Council + MOHE + University + College) -->
+            {% include 'includes/report_header_logos.html' with institution=cert.decision.application.institution college=cert.decision.application.effective_college show_council=True show_mohe=True report_title=tm.full_title report_subtitle=cert.national_registry_code %}
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-muted mb-2 px-1">
+                <div>رقم القيد الوطني: <strong class="font-monospace text-dark">{{ cert.national_registry_code }}</strong></div>
+                <div>رقم القرار: <strong class="font-monospace text-dark">{{ cert.decision.decree_number }}</strong></div>
+                <div>تاريخ الإصدار: <strong class="text-dark">{{ cert.issue_date }}</strong></div>
             </div>
 
-            <hr style="border-color: #c49a45; opacity: 0.4;">
+            <hr style="border-color: {{ tm.accent_hex }}; opacity: 0.55;">
 
             <!-- Certificate Body -->
             <div class="py-4">
-                <div class="cert-title mb-3">شهادة اعتماد أكاديمي</div>
+                <div class="cert-title mb-2" style="color: {{ tm.text_hex }};">{{ tm.full_title }}</div>
+                {% if cert.accreditation_tier %}
+                <div class="mb-3">
+                    <span class="badge rounded-pill px-4 py-2 fs-5 shadow-sm" style="{{ tm.badge_style }}">
+                        <i class="fa-solid {{ tm.icon }} me-2"></i>
+                        الدرجة الممنوحة: {{ tm.label }}
+                    </span>
+                </div>
+                {% endif %}
                 <div class="fs-5 text-muted mb-3">يشهد مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي بالجمهورية اليمنية بأن:</div>
 
-                <div class="cert-entity-name">{{ cert.decision.application.institution.name }}</div>
+                <div class="cert-entity-name" style="border-bottom-color: {{ tm.accent_hex }};">{{ cert.decision.application.institution.name }}</div>
 
                 {% if cert.decision.application.program %}
                 <div class="fs-4 fw-bold text-primary mb-3">
@@ -119,7 +144,7 @@
                     <div class="fs-6 text-muted fw-normal">كلية {{ cert.decision.application.program.college.name }}</div>
                 </div>
                 {% else %}
-                <div class="fs-5 text-success fw-bold mb-3">
+                <div class="fs-5 fw-bold mb-3" style="color: {{ tm.text_hex }};">
                     <i class="fa-solid fa-university me-1"></i> (مسار الاعتماد المؤسسي الكامل لمؤسسة التعليم العالي)
                 </div>
                 {% endif %}
@@ -128,51 +153,44 @@
                     قد استوفى كافة معايير وضوابط ضمان الجودة والاعتماد الأكاديمي الوطنية المقرة من المجلس، واجتاز بنجاح كافة مراحل التقييم الذاتي، والفحص المكتبي، والزيارة الميدانية للجنة الخبراء والمحكمين المستقلين، وبناءً على قرار مجلس الإدارة رقم ({{ cert.decision.decree_number }}).
                 </p>
 
-                <div class="badge bg-success fs-4 px-4 py-2 mb-4" style="background-color: #0b6848 !important;">
-                    <i class="fa-solid fa-certificate me-2"></i> {{ cert.decision.get_decision_type_display }}
+                <div class="badge fs-4 px-4 py-2 mb-4 shadow-sm" style="{{ tm.badge_style }}">
+                    <i class="fa-solid {{ tm.icon }} me-2"></i>
+                    {{ cert.decision.get_decision_type_display }}{% if cert.accreditation_tier %} — {{ tm.label }}{% endif %}
                 </div>
 
                 <div class="fs-6 text-dark fw-bold mb-4">
-                    مدة سريان الاعتماد: <span class="text-success fw-black fs-5">{{ cert.decision.validity_years }} سنوات</span>
+                    مدة سريان الاعتماد: <span class="fw-black fs-5" style="color: {{ tm.text_hex }};">{{ cert.decision.validity_years }} سنوات</span>
                     (اعتباراً من {{ cert.decision.start_date }} حتى {{ cert.decision.expiry_date }})
                 </div>
             </div>
 
-            <!-- Signatures & Verification QR & Council Seal -->
-            <div class="row align-items-center mt-4 pt-4 border-top">
-                <div class="col-3 text-center">
-                    <div class="fw-bold fs-6 text-dark">أمين عام المجلس</div>
-                    <div class="text-muted small mb-3">{{ secretary_general_name|default:"أ.د. محمد عبدالرحمن" }}</div>
-                    <div class="border-top pt-2 d-inline-block px-3 small text-muted">التوقيع الرسمي</div>
+            <!-- Signatures, Stamps, Tiered Metallic Council Seal & Verification QR -->
+            <div class="row align-items-stretch mt-4 pt-4 border-top g-3">
+                <div class="col-md-4">
+                    {% include 'includes/user_signature_stamp.html' with signer=sec_general_user role_label="أمين عام مجلس الاعتماد الأكاديمي" fallback_name=secretary_general_name|default:"أمين عام المجلس" compact=True %}
                 </div>
 
-                <div class="col-3 text-center">
-                    <div class="d-flex justify-content-center">
-                        {% include 'includes/council_seal_svg.html' with size='95' %}
+                <div class="col-md-4 text-center d-flex flex-column justify-content-center align-items-center">
+                    <div class="d-flex justify-content-center align-items-center gap-3">
+                        {% include 'includes/council_seal_svg.html' with size='106' tier_meta=tm %}
+                        {% if cert.qr_code_image %}
+                        <img src="{{ cert.qr_code_image.url }}" alt="QR Code" class="img-thumbnail shadow-sm" style="width: 92px; height: 92px;">
+                        {% else %}
+                        <div class="p-2 border rounded bg-light"><i class="fa-solid fa-qrcode fs-2 text-dark"></i></div>
+                        {% endif %}
                     </div>
-                    <div class="small text-muted mt-1" style="font-size: 0.72rem;">الختم الرسمي المعتمد للمجلس</div>
-                </div>
-
-                <div class="col-3 text-center">
-                    {% if cert.qr_code_image %}
-                    <img src="{{ cert.qr_code_image.url }}" alt="QR Code" class="img-thumbnail shadow-sm mb-1" style="width: 95px; height: 95px;">
-                    {% else %}
-                    <div class="p-2 border rounded bg-light mb-1 d-inline-block">
-                        <i class="fa-solid fa-qrcode fs-2 text-dark"></i>
+                    <div class="small fw-bold mt-1" style="font-size: 0.76rem; color: {{ tm.text_hex }};">
+                        الختم الرسمي للمجلس ({{ tm.seal_ribbon }}) ورمز التحقق السريع QR
                     </div>
-                    {% endif %}
-                    <div class="small font-monospace text-muted" style="font-size: 0.7rem;">رمز التحقق الرقمي السريع</div>
-                    <div class="small text-muted" style="font-size: 0.68rem;">السجل الوطني للاعتماد</div>
                 </div>
 
-                <div class="col-3 text-center">
-                    <div class="fw-bold fs-6 text-dark">رئيس مجلس الاعتماد الأكاديمي</div>
-                    <div class="text-muted small mb-3">{{ chairman_name|default:"أ.د. أحمد علي الحبوبي" }}</div>
-                    <div class="border-top pt-2 d-inline-block px-3 small text-muted">التوقيع والاعتماد</div>
+                <div class="col-md-4">
+                    {% include 'includes/user_signature_stamp.html' with signer=chairman_user role_label="رئيس مجلس الاعتماد الأكاديمي" fallback_name=chairman_name|default:"رئيس المجلس" signed_at=cert.chairman_signed_at ref_code=cert.decision.decree_number compact=True %}
                 </div>
             </div>
 
         </div>
+        {% endwith %}
     </div>
 </div>
 {% endblock %}

@@ -88,9 +88,12 @@
                     <td><small>{{ d.start_date }} - {{ d.expiry_date }} ({{ d.validity_years }} سنوات)</small></td>
                     <td><span class="badge bg-light text-dark border">{{ d.annual_reports.count }} تقارير</span></td>
                     <td><span class="badge bg-light text-dark border">{{ d.surveillance_visits.count }} زيارات</span></td>
-                    <td class="text-center">
-                        <a href="{% url 'surveillance:manage' d.pk %}" class="btn btn-sm btn-primary">
-                            <i class="fa-solid fa-sliders me-1"></i> متابعة الخطة والتقارير
+                    <td class="text-center text-nowrap">
+                        <a href="{% url 'surveillance:cycle_detail' d.pk %}" class="btn btn-sm btn-success fw-bold">
+                            <i class="fa-solid fa-arrows-spin me-1"></i> دورة التحسين (6 مراحل)
+                        </a>
+                        <a href="{% url 'surveillance:manage' d.pk %}" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-solid fa-sliders me-1"></i> العرض التفصيلي
                         </a>
                     </td>
                 </tr>

@@ -149,6 +149,39 @@
                         </table>
                     </div>
                     {% endif %}
+
+                    <!-- طلبات افتتاح الكليات والبرامج بانتظار إصدار إشعار رسوم التقييم -->
+                    <div class="border-top pt-3 mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-primary mb-0">
+                                <i class="fa-solid fa-door-open me-1"></i>
+                                طلبات افتتاح بانتظار إصدار إشعار رسوم تقييم الجاهزية ({{ sec1_opening_fees_pending|length }})
+                            </h6>
+                            <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-outline-primary py-0">كافة طلبات الافتتاح</a>
+                        </div>
+                        {% if sec1_opening_fees_pending %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الطلب</th><th>الجامعة</th><th>الكيان المقترح</th><th>المرحلة</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for op in sec1_opening_fees_pending %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold text-primary">{{ op.request_number }}</td>
+                                        <td>{{ op.institution.name }}</td>
+                                        <td><strong>{{ op.proposed_name }}</strong> ({{ op.get_entity_type_display }})</td>
+                                        <td><span class="badge bg-warning text-dark">{{ op.get_stage_display }}</span></td>
+                                        <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-primary fw-bold py-0">إصدار إشعار الرسوم</a></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-0">لا توجد طلبات افتتاح بانتظار إصدار إشعار رسوم حالياً.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
@@ -228,6 +261,165 @@
                         </table>
                     </div>
                     {% endif %}
+
+                    <!-- سندات سداد رسوم طلبات الافتتاح بانتظار اعتماد الإبراء المالي -->
+                    <div class="border-top pt-3 mt-4">
+                        <h6 class="fw-bold text-primary mb-2">
+                            <i class="fa-solid fa-door-open me-1"></i>
+                            سندات سداد رسوم طلبات الافتتاح بانتظار التحقق والإبراء المالي ({{ sec2_opening_fee_verify|length }})
+                        </h6>
+                        {% if sec2_opening_fee_verify %}
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الطلب</th><th>الجامعة / الكيان</th><th>مبلغ الرسوم</th><th>رقم الإشعار</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for op in sec2_opening_fee_verify %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold text-primary">{{ op.request_number }}</td>
+                                        <td><strong>{{ op.institution.name }}</strong> — {{ op.proposed_name }}</td>
+                                        <td class="fw-bold text-success">{{ op.evaluation_fee_amount|default:"—" }}</td>
+                                        <td class="font-monospace">{{ op.fee_invoice_number|default:"—" }}</td>
+                                        <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-success fw-bold py-0">مراجعة السند واعتماد الإبراء</a></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-3">لا توجد سندات سداد لطلبات افتتاح بانتظار الإبراء المالي حالياً.</div>
+                        {% endif %}
+
+                        <!-- سندات رسوم التظلمات والطعون (إصدار سند الإخلاء المالي للتظلم) -->
+                        <h6 class="fw-bold text-danger mb-2">
+                            <i class="fa-solid fa-scale-balanced me-1"></i>
+                            سندات سداد رسوم التظلمات بانتظار إصدار سند الإخلاء المالي ({{ sec2_grievance_fees|length }})
+                        </h6>
+                        {% if sec2_grievance_fees %}
+                        {% for g in sec2_grievance_fees %}
+                        <div class="card border-danger border-opacity-50 mb-2 shadow-sm">
+                            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                                <div>
+                                    <span class="badge bg-danger font-monospace">{{ g.grievance_number }}</span>
+                                    <strong class="ms-1">{{ g.institution.name }}</strong>
+                                    {% if g.fee_amount %}<span class="badge bg-success ms-1 font-monospace">{{ g.fee_amount|floatformat:0 }} ر.ي</span>{% endif %}
+                                    {% if g.fee_receipt_number %}<span class="badge bg-secondary ms-1 font-monospace">سند: {{ g.fee_receipt_number }}</span>{% endif %}
+                                </div>
+                                <div class="d-flex gap-2">
+                                    {% if g.fee_receipt_document %}
+                                    <a href="{{ g.fee_receipt_document.url }}" target="_blank" class="btn btn-xs btn-outline-dark py-0 px-2"><i class="fa-solid fa-file-pdf me-1"></i> عرض سند الرسوم</a>
+                                    {% endif %}
+                                    <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-xs btn-outline-danger py-0 px-2">ملف التظلم</a>
+                                </div>
+                            </div>
+                            <div class="card-body py-2 small">
+                                <form method="POST" action="{% url 'accreditation:dg_finance_clear_grievance_fee' g.pk %}" class="row g-2 align-items-center">
+                                    {% csrf_token %}
+                                    <div class="col-md-3">
+                                        <input type="text" name="finance_clearance_number" class="form-control form-control-sm" placeholder="رقم سند الإخلاء (تلقائي)">
+                                    </div>
+                                    <div class="col-md-5">
+                                        <input type="text" name="finance_clearance_notes" class="form-control form-control-sm" placeholder="ملاحظات التحقق المالي من سداد رسوم التظلم...">
+                                    </div>
+                                    <div class="col-md-4 d-flex gap-1">
+                                        <button type="submit" name="clearance_action" value="APPROVE" class="btn btn-sm btn-success fw-bold flex-fill">
+                                            <i class="fa-solid fa-shield-check me-1"></i> إصدار سند الإخلاء المالي
+                                        </button>
+                                        <button type="submit" name="clearance_action" value="REJECT" class="btn btn-sm btn-outline-danger">ملاحظات</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-2">لا توجد سندات رسوم تظلمات بانتظار الإخلاء المالي حالياً.</div>
+                        {% endif %}
+
+                        {% if sec2_grievance_refunds_pending or sec2_grievance_refunds_done %}
+                        <div class="border-top pt-3 mt-4">
+                            <h6 class="fw-bold text-primary mb-2">
+                                <i class="fa-solid fa-rotate-left me-1"></i>
+                                توجيهات إرجاع رسوم التظلم لرؤساء الجامعات (التظلمات المقبولة موضوعاً) ({{ sec2_grievance_refunds_pending|length }} بانتظار التنفيذ)
+                            </h6>
+                            {% if sec2_grievance_refunds_pending %}
+                            {% for g in sec2_grievance_refunds_pending %}
+                            <div class="card border-primary mb-2 shadow-sm">
+                                <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                                    <div>
+                                        <span class="badge bg-primary font-monospace">{{ g.grievance_number }}</span>
+                                        <strong class="ms-1">{{ g.institution.name }}</strong>
+                                        <span class="badge bg-dark font-monospace ms-1">قرار: {{ g.final_decree_number }}</span>
+                                        {% if g.fee_amount %}<span class="badge bg-success ms-1 font-monospace">{{ g.fee_amount|floatformat:0 }} ر.ي</span>{% endif %}
+                                    </div>
+                                    <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-xs btn-outline-primary py-0 px-2">ملف التظلم</a>
+                                </div>
+                                <div class="card-body py-2 small">
+                                    <form method="POST" action="{% url 'grievances:finance_refund_fee' g.pk %}" class="row g-2 align-items-center">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="/accreditation/dg-finance-hub/?section=2">
+                                        <div class="col-md-3">
+                                            <input type="text" name="refund_voucher_number" class="form-control form-control-sm" placeholder="رقم سند الاسترداد (تلقائي)">
+                                        </div>
+                                        <div class="col-md-5">
+                                            <input type="text" name="refund_notes" class="form-control form-control-sm" placeholder="بيانات التحويل/الشيك لإرجاع الرسوم لرئيس الجامعة...">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <button type="submit" class="btn btn-sm btn-primary fw-bold w-100">
+                                                <i class="fa-solid fa-money-bill-transfer me-1"></i> تنفيذ إرجاع الرسوم وإشعار رئيس الجامعة
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                            {% endfor %}
+                            {% endif %}
+
+                            {% if sec2_grievance_refunds_done %}
+                            <div class="table-responsive mt-2">
+                                <table class="table table-sm table-bordered align-middle small mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم التظلم</th><th>الجامعة</th><th>رقم سند الاسترداد</th><th>المبلغ</th><th>تاريخ الإرجاع</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for g in sec2_grievance_refunds_done %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold"><a href="{% url 'grievances:detail' g.pk %}">{{ g.grievance_number }}</a></td>
+                                            <td>{{ g.institution.name }}</td>
+                                            <td class="font-monospace text-primary fw-bold">{{ g.refund_voucher_number }}</td>
+                                            <td class="font-monospace">{{ g.fee_amount|default:"—" }}</td>
+                                            <td class="font-monospace text-muted">{{ g.refund_processed_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if sec2_grievance_cleared %}
+                        <h6 class="fw-bold text-success mt-3 mb-2">أحدث سندات الإخلاء المالي المعتمدة للتظلمات ({{ sec2_grievance_cleared|length }})</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم التظلم</th><th>الجامعة</th><th>رقم سند الإخلاء المالي</th><th>المبلغ</th><th>التاريخ</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for g in sec2_grievance_cleared %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold"><a href="{% url 'grievances:detail' g.pk %}">{{ g.grievance_number }}</a></td>
+                                        <td>{{ g.institution.name }}</td>
+                                        <td class="font-monospace text-success fw-bold">{{ g.finance_clearance_number }}</td>
+                                        <td class="font-monospace">{{ g.fee_amount|default:"—" }}</td>
+                                        <td class="font-monospace text-muted">{{ g.finance_cleared_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 

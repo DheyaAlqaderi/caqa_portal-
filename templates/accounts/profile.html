@@ -1,67 +1,551 @@
 {% extends 'base.html' %}
 
-{% block title %}الملف الشخصي | {{ user.get_full_name|default:user.username }}{% endblock %}
+{% block title %}الملف الشخصي والتوقيع الإلكتروني | {{ user.get_full_name|default:user.username }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-8">
-        <div class="card card-custom p-4">
-            <div class="d-flex align-items-center mb-4">
+<style>
+    .preset-card {
+        cursor: pointer;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        transition: all 0.2s ease;
+        background: #ffffff;
+    }
+    .preset-card:hover {
+        border-color: #0b6848;
+        box-shadow: 0 4px 12px rgba(11, 104, 72, 0.12);
+    }
+    .preset-radio:checked + .preset-card {
+        border-color: #0b6848;
+        background: #f0fdf4;
+        box-shadow: 0 0 0 3px rgba(11, 104, 72, 0.18);
+    }
+    .sig-pad-wrap {
+        border: 2px dashed #94a3b8;
+        border-radius: 12px;
+        background: repeating-linear-gradient(
+            0deg,
+            #ffffff,
+            #ffffff 28px,
+            #f8fafc 29px
+        );
+        position: relative;
+        touch-action: none;
+    }
+    #signatureCanvas {
+        width: 100%;
+        height: 200px;
+        display: block;
+        cursor: crosshair;
+        touch-action: none;
+    }
+    .report-sig-preview-box {
+        border: 1px dashed #cbd5e1;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 16px;
+        position: relative;
+    }
+    .ink-dot {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: inline-block;
+        border: 2px solid #fff;
+        box-shadow: 0 0 0 1px #cbd5e1;
+        vertical-align: middle;
+        cursor: pointer;
+    }
+    .ink-radio:checked + .ink-dot {
+        box-shadow: 0 0 0 2px #0b6848, 0 0 0 4px rgba(11,104,72,0.25);
+        transform: scale(1.12);
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-id-card text-primary me-2"></i> الملف الشخصي والهوية التوقيعية المعتمدة
+        </h3>
+        <p class="text-muted small mb-0">
+            إدارة بياناتك الوظيفية، وإنشاء أو اختيار توقيعك الإلكتروني وختمك الرسمي ليظهرا تلقائياً أسفل التقارير التي تنشئها أو توقعها حسب دورك.
+        </p>
+    </div>
+    <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary btn-sm fw-bold">
+        <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة التحكم
+    </a>
+</div>
+
+<div class="row g-4">
+    <!-- العمود الأول: بيانات الحساب + المعاينة الحية للتوقيع والختم المعتمد -->
+    <div class="col-lg-4">
+        <!-- بطاقة بيانات المستخدم -->
+        <div class="card card-custom p-4 shadow-sm mb-4">
+            <div class="d-flex align-items-center mb-3">
                 <div class="me-3 fs-1 text-primary">
                     <i class="fa-solid fa-circle-user"></i>
                 </div>
                 <div>
-                    <h4 class="fw-bold mb-0">{{ user.academic_title }} {{ user.get_full_name|default:user.username }}</h4>
-                    <span class="badge bg-success fs-6 mt-1">{{ user.get_role_display }}</span>
+                    <h5 class="fw-bold mb-0">{{ user.academic_title }} {{ user.get_full_name|default:user.username }}</h5>
+                    <span class="badge bg-success mt-1">{{ user.get_role_display }}</span>
                     {% if user.is_certified_evaluator %}
-                    <span class="badge bg-warning text-dark fs-6 mt-1"><i class="fa-solid fa-certificate me-1"></i> محكّم وطني معتمد</span>
+                    <span class="badge bg-warning text-dark mt-1"><i class="fa-solid fa-certificate me-1"></i> محكّم وطني معتمد</span>
                     {% endif %}
                 </div>
             </div>
 
             <div class="table-responsive">
-                <table class="table table-bordered">
+                <table class="table table-sm table-bordered mb-0 small">
                     <tbody>
                         <tr>
-                            <th class="bg-light" style="width: 250px;">اسم المستخدم</th>
-                            <td>{{ user.username }}</td>
+                            <th class="bg-light" style="width: 115px;">اسم المستخدم</th>
+                            <td class="font-monospace">{{ user.username }}</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">البريد الإلكتروني</th>
+                            <th class="bg-light">البريد</th>
                             <td>{{ user.email|default:'-' }}</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الهاتف / الواتساب</th>
+                            <th class="bg-light">الهاتف</th>
                             <td>{{ user.phone|default:'-' }}</td>
                         </tr>
                         <tr>
-                            <th class="bg-light">الرقم الوطني</th>
-                            <td>{{ user.national_id|default:'-' }}</td>
+                            <th class="bg-light">الجهة</th>
+                            <td>{{ default_org_name }}</td>
                         </tr>
+                        {% if user.college %}
                         <tr>
-                            <th class="bg-light">التخصص الدقيق</th>
-                            <td>{{ user.specialization|default:'-' }}</td>
+                            <th class="bg-light">الكلية</th>
+                            <td>{{ user.college.name }}</td>
                         </tr>
+                        {% endif %}
+                        {% if user.specialization %}
                         <tr>
-                            <th class="bg-light">المؤسسة التابع لها</th>
-                            <td>{{ user.institution.name|default:'مجلس الاعتماد الأكاديمي' }}</td>
-                        </tr>
-                        {% if user.is_certified_evaluator %}
-                        <tr>
-                            <th class="bg-light">رقم شهادة المحكم الوطني</th>
-                            <td><span class="fw-bold text-success">{{ user.evaluator_certificate_number }}</span></td>
+                            <th class="bg-light">التخصص</th>
+                            <td>{{ user.specialization }}</td>
                         </tr>
                         {% endif %}
                     </tbody>
                 </table>
             </div>
+        </div>
 
-            <div class="mt-3 text-start">
-                <a href="{% url 'core_dashboard' %}" class="btn btn-secondary">
-                    <i class="fa-solid fa-arrow-right me-1"></i> العودة للرئيسية
-                </a>
+        <!-- بطاقة المعاينة الحية كما ستظهر أسفل التقارير -->
+        <div class="card card-custom p-4 shadow-sm border-top border-4 border-success">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold text-success mb-0">
+                    <i class="fa-solid fa-file-signature me-1"></i> التوقيع والختم المعتمد حالياً
+                </h6>
+                {% if user.has_signature or user.has_stamp %}
+                <span class="badge bg-success"><i class="fa-solid fa-circle-check me-1"></i> معتمد آلياً</span>
+                {% else %}
+                <span class="badge bg-warning text-dark">غير مضبوط بعد</span>
+                {% endif %}
+            </div>
+            <p class="small text-muted mb-3">
+                هكذا سيظهر توقيعك وختمك الرسمي تلقائياً في تذييل التقارير والقرارات التي تنشئها أو توقعها:
+            </p>
+
+            <div class="report-sig-preview-box text-center mb-3">
+                <div class="small fw-bold text-secondary mb-1">{{ user.get_role_display }}</div>
+                <div class="fw-bold text-dark mb-2">{{ default_sig_name }}</div>
+
+                <div class="d-flex justify-content-center align-items-center gap-3 flex-wrap my-2" style="min-height: 92px;">
+                    {% if user.has_signature %}
+                    <div>
+                        <img src="{{ user.signature_url }}" alt="التوقيع الإلكتروني" style="max-height: 74px; max-width: 190px; object-fit: contain;">
+                        <div class="text-muted" style="font-size: 10px;">التوقيع الإلكتروني</div>
+                    </div>
+                    {% else %}
+                    <div class="text-muted small border rounded px-3 py-2 bg-light">
+                        <i class="fa-solid fa-pen-nib d-block mb-1 opacity-50"></i> لم يُعتمد توقيع بعد
+                    </div>
+                    {% endif %}
+
+                    {% if user.has_stamp %}
+                    <div>
+                        <img src="{{ user.stamp_url }}" alt="الختم الرسمي" style="max-height: 92px; max-width: 120px; object-fit: contain; opacity: 0.92;">
+                        <div class="text-muted" style="font-size: 10px;">الختم الرسمي</div>
+                    </div>
+                    {% else %}
+                    <div class="text-muted small border rounded px-3 py-2 bg-light">
+                        <i class="fa-solid fa-stamp d-block mb-1 opacity-50"></i> لم يُعتمد ختم بعد
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if user.signature_updated_at %}
+                <div class="border-top pt-2 mt-2 text-muted" style="font-size: 11px;">
+                    <div><i class="fa-solid fa-clock me-1"></i> تاريخ الاعتماد: {{ user.signature_updated_at|date:"Y-m-d H:i" }}</div>
+                    {% if user.signature_hash %}
+                    <div class="font-monospace text-truncate" title="{{ user.signature_hash }}">
+                        <i class="fa-solid fa-fingerprint text-success me-1"></i> SHA256: {{ user.signature_hash|slice:":18" }}…
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap">
+                {% if user.has_signature %}
+                <form method="POST" action="{% url 'accounts:profile_delete_signature' %}" class="flex-fill" onsubmit="return confirm('هل تريد إزالة التوقيع الإلكتروني الحالي؟');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                        <i class="fa-solid fa-trash-can me-1"></i> إزالة التوقيع
+                    </button>
+                </form>
+                {% endif %}
+                {% if user.has_stamp %}
+                <form method="POST" action="{% url 'accounts:profile_delete_stamp' %}" class="flex-fill" onsubmit="return confirm('هل تريد إزالة الختم الرسمي الحالي؟');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                        <i class="fa-solid fa-trash-can me-1"></i> إزالة الختم
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- العمود الثاني: استوديو اختيار / إنشاء / رسم التوقيع والختم -->
+    <div class="col-lg-8">
+        <!-- 1. قسم التوقيع الإلكتروني الشخصي -->
+        <div class="card card-custom shadow-sm mb-4">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-signature text-primary me-2"></i>
+                        1. إعداد وتعديل التوقيع الإلكتروني الشخصي
+                    </h5>
+                    <small class="text-muted">اختر من التوقيعات الجاهزة أو ارسم توقيعك مباشرة بيدك أو ارفع صورة توقيعك</small>
+                </div>
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">يُعتمد فوراً ويقبل التغيير دائماً</span>
+            </div>
+
+            <div class="card-body p-4">
+                <ul class="nav nav-pills mb-4 gap-2" id="sigModeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="tab-sig-presets" data-bs-toggle="pill" data-bs-target="#pane-sig-presets" type="button">
+                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i> اختيار من معرض التوقيعات (6 أنماط)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="tab-sig-draw" data-bs-toggle="pill" data-bs-target="#pane-sig-draw" type="button">
+                            <i class="fa-solid fa-pen-nib me-1"></i> رسم التوقيع باليد / الماوس
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="tab-sig-upload" data-bs-toggle="pill" data-bs-target="#pane-sig-upload" type="button">
+                            <i class="fa-solid fa-upload me-1"></i> رفع صورة توقيع
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- أ) معرض التوقيعات الـ 6 -->
+                    <div class="tab-pane fade show active" id="pane-sig-presets">
+                        <form method="POST" action="{% url 'accounts:profile_save_signature' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="sig_mode" value="PRESET">
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-5">
+                                    <label class="form-label fw-bold small">الاسم الظاهر في التوقيع:</label>
+                                    <input type="text" name="sig_display_name" class="form-control form-control-sm" value="{{ default_sig_name }}" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold small">الصفة / اللقب أسفل التوقيع:</label>
+                                    <input type="text" name="sig_subtitle" class="form-control form-control-sm" value="{{ default_role_title }}">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label fw-bold small d-block">لون الحبر الرسمي:</label>
+                                    <div class="d-flex gap-2 align-items-center pt-1">
+                                        {% for hex_val, hex_label in ink_colors %}
+                                        <label title="{{ hex_label }}">
+                                            <input type="radio" name="sig_ink_color" value="{{ hex_val }}" class="d-none ink-radio" {% if forloop.first %}checked{% endif %}>
+                                            <span class="ink-dot" style="background-color: {{ hex_val }};"></span>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                {% for p in signature_presets %}
+                                <div class="col-md-4 col-sm-6">
+                                    <label class="w-100 h-100">
+                                        <input type="radio" name="preset_code" value="{{ p.code }}" class="d-none preset-radio" {% if user.signature_style == p.code or forloop.first and not user.signature_style %}checked{% endif %}>
+                                        <div class="preset-card p-2 text-center h-100 d-flex flex-column justify-content-between">
+                                            <div class="py-2">
+                                                <img src="{{ p.preview_uri }}" alt="{{ p.label }}" class="img-fluid" style="max-height: 76px;">
+                                            </div>
+                                            <div class="small fw-bold text-dark border-top pt-1">{{ p.label }}</div>
+                                        </div>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-check-double me-1"></i> حفظ واعتماد التوقيع المختار
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- ب) لوحة رسم التوقيع المباشر -->
+                    <div class="tab-pane fade" id="pane-sig-draw">
+                        <form method="POST" action="{% url 'accounts:profile_save_signature' %}" id="drawSigForm" onsubmit="return submitDrawnSignature()">
+                            {% csrf_token %}
+                            <input type="hidden" name="sig_mode" value="DRAW">
+                            <input type="hidden" name="canvas_data_url" id="canvasDataUrlInput">
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-3 flex-wrap">
+                                    <div class="small fw-bold text-dark">
+                                        لون القلم:
+                                        {% for hex_val, hex_label in ink_colors %}
+                                        <button type="button" class="btn btn-sm p-0 border-0 ms-1" title="{{ hex_label }}" onclick="setPadColor('{{ hex_val }}')">
+                                            <span class="ink-dot" style="background-color: {{ hex_val }};"></span>
+                                        </button>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="small fw-bold text-dark">
+                                        السماكة:
+                                        <select id="padWidthSelect" class="form-select form-select-sm d-inline-block w-auto ms-1" onchange="setPadWidth(this.value)">
+                                            <option value="2">رفيع</option>
+                                            <option value="3.2" selected>متوسط رسمي</option>
+                                            <option value="5">عريض</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearSignaturePad()">
+                                    <i class="fa-solid fa-eraser me-1"></i> مسح اللوحة وإعادة الرسم
+                                </button>
+                            </div>
+
+                            <div class="sig-pad-wrap mb-3">
+                                <canvas id="signatureCanvas"></canvas>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <small class="text-muted"><i class="fa-solid fa-hand-pointer me-1"></i> ارسم توقيعك بالماوس أو بإصبعك داخل الإطار المنقّط أعلاه.</small>
+                                <button type="submit" class="btn btn-primary fw-bold px-4">
+                                    <i class="fa-solid fa-floppy-disk me-1"></i> حفظ واعتماد التوقيع المرسوم
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- ج) رفع صورة توقيع -->
+                    <div class="tab-pane fade" id="pane-sig-upload">
+                        <form method="POST" action="{% url 'accounts:profile_save_signature' %}" enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <input type="hidden" name="sig_mode" value="UPLOAD">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small">اختر ملف صورة التوقيع (يُفضل PNG بخلفية شفافة):</label>
+                                <input type="file" name="signature_file" class="form-control" accept=".png,.jpg,.jpeg,.webp,.svg" required>
+                                <div class="form-text">الصيغ المسموحة: PNG, JPG, WEBP, SVG — الحد الأقصى 3 ميجابايت.</div>
+                            </div>
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-cloud-arrow-up me-1"></i> رفع واعتماد صورة التوقيع
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. قسم الختم الرسمي الشخصي / الوظيفي -->
+        <div class="card card-custom shadow-sm">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-stamp text-warning me-2"></i>
+                        2. إعداد وتعديل الختم الرسمي الخاص بك
+                    </h5>
+                    <small class="text-muted">اختر تصميماً من معرض الأختام الرسمية المولّدة ببيانات جهتك ودورك، أو ارفع صورة ختمك الجاهز</small>
+                </div>
+                <span class="badge bg-warning text-dark">يظهر بجانب التوقيع في التقارير</span>
+            </div>
+
+            <div class="card-body p-4">
+                <ul class="nav nav-pills mb-4 gap-2" id="stampModeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="tab-stamp-presets" data-bs-toggle="pill" data-bs-target="#pane-stamp-presets" type="button">
+                            <i class="fa-solid fa-shapes me-1"></i> اختيار من معرض الأختام الرسمية (4 تصاميم)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="tab-stamp-upload" data-bs-toggle="pill" data-bs-target="#pane-stamp-upload" type="button">
+                            <i class="fa-solid fa-upload me-1"></i> رفع صورة ختم جاهز
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- أ) معرض الأختام الـ 4 -->
+                    <div class="tab-pane fade show active" id="pane-stamp-presets">
+                        <form method="POST" action="{% url 'accounts:profile_save_stamp' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="stamp_mode" value="PRESET">
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold small">اسم الجهة بالختم:</label>
+                                    <input type="text" name="stamp_org_name" class="form-control form-control-sm" value="{{ default_org_name }}" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold small">الصفة الوظيفية بالختم:</label>
+                                    <input type="text" name="stamp_role_title" class="form-control form-control-sm" value="{{ default_role_title }}" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold small">الاسم بالختم:</label>
+                                    <input type="text" name="stamp_person_name" class="form-control form-control-sm" value="{{ default_sig_name }}">
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small me-2">لون حبر الختم الرسمي:</label>
+                                {% for hex_val, hex_label in ink_colors %}
+                                <label class="me-2" title="{{ hex_label }}">
+                                    <input type="radio" name="stamp_ink_color" value="{{ hex_val }}" class="d-none ink-radio" {% if forloop.first %}checked{% endif %}>
+                                    <span class="ink-dot" style="background-color: {{ hex_val }};"></span>
+                                </label>
+                                {% endfor %}
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                {% for st in stamp_presets %}
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="w-100 h-100">
+                                        <input type="radio" name="stamp_preset_code" value="{{ st.code }}" class="d-none preset-radio" {% if user.stamp_style == st.code or forloop.first and not user.stamp_style %}checked{% endif %}>
+                                        <div class="preset-card p-2 text-center h-100 d-flex flex-column justify-content-between">
+                                            <div class="py-2 d-flex align-items-center justify-content-center" style="min-height: 112px;">
+                                                <img src="{{ st.preview_uri }}" alt="{{ st.label }}" class="img-fluid" style="max-height: 105px;">
+                                            </div>
+                                            <div class="small fw-bold text-dark border-top pt-1">{{ st.label }}</div>
+                                        </div>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-warning text-dark fw-bold px-4">
+                                    <i class="fa-solid fa-stamp me-1"></i> حفظ واعتماد الختم الرسمي
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- ب) رفع صورة ختم -->
+                    <div class="tab-pane fade" id="pane-stamp-upload">
+                        <form method="POST" action="{% url 'accounts:profile_save_stamp' %}" enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <input type="hidden" name="stamp_mode" value="UPLOAD">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small">اختر ملف صورة الختم الرسمي (يُفضل PNG شفاف):</label>
+                                <input type="file" name="stamp_file" class="form-control" accept=".png,.jpg,.jpeg,.webp,.svg" required>
+                                <div class="form-text">الصيغ المسموحة: PNG, JPG, WEBP, SVG — الحد الأقصى 3 ميجابايت.</div>
+                            </div>
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-warning text-dark fw-bold px-4">
+                                    <i class="fa-solid fa-cloud-arrow-up me-1"></i> رفع واعتماد صورة الختم
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+(function() {
+    const canvas = document.getElementById('signatureCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    let hasStroke = false;
+    let padColor = '#0a2e6e';
+    let padWidth = 3.2;
+
+    function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(200 * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = padColor;
+        ctx.lineWidth = padWidth;
+    }
+
+    // Resize when Draw tab becomes visible
+    const drawTabBtn = document.getElementById('tab-sig-draw');
+    if (drawTabBtn) {
+        drawTabBtn.addEventListener('shown.bs.tab', function() {
+            if (!hasStroke) resizeCanvas();
+        });
+    }
+    window.addEventListener('load', resizeCanvas);
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        if (canvas.width === 0) resizeCanvas();
+        drawing = true;
+        hasStroke = true;
+        const p = getPos(e);
+        ctx.strokeStyle = padColor;
+        ctx.lineWidth = padWidth;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', function(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+    });
+
+    canvas.addEventListener('pointerup', function() { drawing = false; });
+    canvas.addEventListener('pointercancel', function() { drawing = false; });
+
+    window.setPadColor = function(hex) {
+        padColor = hex;
+        ctx.strokeStyle = padColor;
+    };
+    window.setPadWidth = function(w) {
+        padWidth = parseFloat(w) || 3.2;
+        ctx.lineWidth = padWidth;
+    };
+    window.clearSignaturePad = function() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        hasStroke = false;
+    };
+    window.submitDrawnSignature = function() {
+        if (!hasStroke) {
+            alert('يرجى رسم توقيعك داخل لوحة الرسم أولاً قبل الحفظ.');
+            return false;
+        }
+        document.getElementById('canvasDataUrlInput').value = canvas.toDataURL('image/png');
+        return true;
+    };
+})();
+</script>
 {% endblock %}

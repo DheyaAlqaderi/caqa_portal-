@@ -56,11 +56,12 @@ def run_seed():
             'academic_title': "د.",
             'role': User.Roles.COUNCIL_SECRETARY,
             'is_staff': True,
-            'is_superuser': True,
+            'is_superuser': False,
             'email': "secretary@caqa-yemen.gov.ye",
             'specialization': "إدارة التعليم العالي وضمان الجودة",
         }
     )
+    council_sec.is_superuser = False
     council_sec.set_password(pwd)
     council_sec.save()
 

@@ -292,16 +292,15 @@ class Phase3StrictCouncilDecisionCycleTests(TestCase):
         # ======================================================================
         # STEP 3.6 & 3.7: Invited Members review Dossier & accept until Quorum -> Chairman starts Session
         # ======================================================================
-        # First 2 members accept -> Chairman notified on each, but Quorum (2/3) NOT met yet!
-        for bm in [self.bm1, self.bm2]:
-            self._clear_notifs()
-            self.client.force_login(bm)
-            self.assertEqual(self.client.get(reverse('decisions:phase3_meeting_room', args=[meeting.pk])).status_code, 200)
-            self.assertEqual(self.client.get(reverse('decisions:phase3_dossier_detail', args=[self.app.pk])).status_code, 200)
-            r_acc = self.client.post(reverse('decisions:phase3_accept_invite', args=[meeting.pk]))
-            self.assertEqual(r_acc.status_code, 302)
-            # EXCLUSIVELY notifies Chairman ONLY!
-            self.assertEqual(self._notif_usernames(), {'chairman_p3'})
+        # First 1 member accepts -> Chairman (auto-enrolled=1) + bm1 (1) = 2/3, Quorum NOT met yet!
+        self._clear_notifs()
+        self.client.force_login(self.bm1)
+        self.assertEqual(self.client.get(reverse('decisions:phase3_meeting_room', args=[meeting.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('decisions:phase3_dossier_detail', args=[self.app.pk])).status_code, 200)
+        r_acc = self.client.post(reverse('decisions:phase3_accept_invite', args=[meeting.pk]))
+        self.assertEqual(r_acc.status_code, 302)
+        # EXCLUSIVELY notifies Chairman ONLY!
+        self.assertEqual(self._notif_usernames(), {'chairman_p3'})
 
         # Chairman CANNOT start session yet because quorum is 2/3!
         self.client.force_login(self.chairman)
@@ -309,11 +308,15 @@ class Phase3StrictCouncilDecisionCycleTests(TestCase):
         meeting.refresh_from_db()
         self.assertEqual(meeting.status, CouncilMeeting.MeetingStatus.INVITATIONS_SENT)
 
-        # 3rd member accepts -> Quorum (3/3) reached!
-        self._clear_notifs()
-        self.client.force_login(self.bm3)
-        self.client.post(reverse('decisions:phase3_accept_invite', args=[meeting.pk]))
-        self.assertEqual(self._notif_usernames(), {'chairman_p3'})
+        # 2nd & 3rd members accept -> Quorum (3/3 and 4/3) reached!
+        for bm in [self.bm2, self.bm3]:
+            self._clear_notifs()
+            self.client.force_login(bm)
+            self.assertEqual(self.client.get(reverse('decisions:phase3_meeting_room', args=[meeting.pk])).status_code, 200)
+            self.assertEqual(self.client.get(reverse('decisions:phase3_dossier_detail', args=[self.app.pk])).status_code, 200)
+            r_acc = self.client.post(reverse('decisions:phase3_accept_invite', args=[meeting.pk]))
+            self.assertEqual(r_acc.status_code, 302)
+            self.assertEqual(self._notif_usernames(), {'chairman_p3'})
         self.assertTrue(meeting.is_quorum_met())
 
         # Non-Chairman CANNOT start session
@@ -392,5 +395,5 @@ class Phase3StrictCouncilDecisionCycleTests(TestCase):
         self.assertEqual(decision.decree_number, 'قرار-مجلس-2026-88')
         self.assertEqual(decision.votes_in_favor, 3)
         self.assertTrue(AccreditationCertificate.objects.filter(decision=decision).exists())
-        # Official decision notifications delivered to University Trio + Secretary General
-        self.assertEqual(self._notif_usernames(), {'pres_p3', 'dean_p3', 'qo_p3', 'secgen_p3'})
+        # Official decision notifications delivered to University Trio + General Secretariat (SecGen & DG Accreditation for Execution & Promulgation)
+        self.assertEqual(self._notif_usernames(), {'pres_p3', 'dean_p3', 'qo_p3', 'secgen_p3', 'dg_acc_p3'})

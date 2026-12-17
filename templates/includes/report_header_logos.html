@@ -1,0 +1,73 @@
+{% comment %}
+Reusable Official Letterhead & Multi-Entity Logos Header for Printable Reports & Certificates.
+Parameters (all optional):
+  - institution: Institution instance (renders institution.logo_url)
+  - college: College instance (renders college.logo_url beside institution logo!)
+  - show_council: True/False (default True -> renders global council_logo_url)
+  - show_mohe: True/False (default False -> renders global mohe_logo_url)
+  - report_title: Arabic main report title
+  - report_subtitle: Arabic subtitle / ref line
+{% endcomment %}
+<div class="caqa-official-letterhead border-bottom border-2 border-dark pb-3 mb-4">
+    <div class="row align-items-center g-2">
+        <!-- الجانب الأيمن: شعارات الدولة / وزارة التعليم العالي / مجلس الاعتماد الأكاديمي -->
+        <div class="col-4 d-flex align-items-center justify-content-start gap-2 flex-wrap">
+            {% if show_mohe and mohe_logo_url %}
+            <div class="text-center">
+                <img src="{{ mohe_logo_url }}" alt="شعار وزارة التعليم العالي" class="caqa-report-logo" style="max-height: 76px; max-width: 82px; object-fit: contain;">
+                <div class="text-muted fw-bold" style="font-size: 9px;">وزارة التعليم العالي</div>
+            </div>
+            {% endif %}
+            {% if show_council|default:True and council_logo_url %}
+            <div class="text-center">
+                <img src="{{ council_logo_url }}" alt="شعار مجلس الاعتماد الأكاديمي" class="caqa-report-logo" style="max-height: 76px; max-width: 82px; object-fit: contain;">
+                <div class="text-muted fw-bold" style="font-size: 9px;">مجلس الاعتماد الأكاديمي</div>
+            </div>
+            {% endif %}
+            {% if not council_logo_url and not mohe_logo_url %}
+            <div class="small fw-bold text-dark lh-sm">
+                الجمهورية اليمنية<br>
+                <span class="text-success">مجلس الاعتماد الأكاديمي</span><br>
+                <span class="text-muted" style="font-size: 11px;">وضمان جودة التعليم العالي</span>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- الوسط: عنوان الوثيقة الرسمي -->
+        <div class="col-4 text-center">
+            <div class="fw-bold text-muted" style="font-size: 11px;">الجمهورية اليمنية</div>
+            {% if show_mohe %}
+            <div class="fw-bold text-dark" style="font-size: 12px;">وزارة التعليم العالي والبحث العلمي</div>
+            {% endif %}
+            <div class="fw-bold text-success" style="font-size: 12px;">مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</div>
+            {% if report_title %}
+            <div class="fw-bold text-dark mt-1" style="font-size: 14px;">{{ report_title }}</div>
+            {% endif %}
+            {% if report_subtitle %}
+            <div class="small text-muted">{{ report_subtitle }}</div>
+            {% endif %}
+        </div>
+
+        <!-- الجانب الأيسر: شعار الجامعة + شعار الكلية (يظهران معاً في تقارير الجامعة والكلية) -->
+        <div class="col-4 d-flex align-items-center justify-content-end gap-2 flex-wrap">
+            {% if institution and institution.logo_url %}
+            <div class="text-center">
+                <img src="{{ institution.logo_url }}" alt="شعار {{ institution.name }}" class="caqa-report-logo" style="max-height: 76px; max-width: 82px; object-fit: contain;">
+                <div class="text-muted fw-bold text-truncate" style="font-size: 9px; max-width: 96px;">{{ institution.name }}</div>
+            </div>
+            {% endif %}
+            {% if college and college.logo_url %}
+            <div class="text-center">
+                <img src="{{ college.logo_url }}" alt="شعار {{ college.name }}" class="caqa-report-logo" style="max-height: 76px; max-width: 82px; object-fit: contain;">
+                <div class="text-muted fw-bold text-truncate" style="font-size: 9px; max-width: 96px;">{{ college.name }}</div>
+            </div>
+            {% endif %}
+            {% if institution and not institution.logo_url and not college.logo_url %}
+            <div class="text-end small fw-bold text-dark lh-sm">
+                {{ institution.name }}
+                {% if college %}<div class="text-muted" style="font-size: 11px;">{{ college.name }}</div>{% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>

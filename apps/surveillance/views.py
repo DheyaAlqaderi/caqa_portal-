@@ -60,11 +60,17 @@ def surveillance_dashboard(request):
     ).select_related(
         'application__institution',
         'application__program',
-        'meeting'
+        'meeting',
+        'surveillance_cycle',
     ).prefetch_related('annual_reports', 'surveillance_visits')
 
-    # Tenant Isolation for Institution Officers
-    if user.role == User.Roles.INSTITUTION_OFFICER:
+    # Tenant Isolation for ALL University Representatives (President, Quality Officer, Dean, College Quality)
+    if user.role in [
+        User.Roles.INSTITUTION_OFFICER,
+        User.Roles.UNIVERSITY_PRESIDENT,
+        User.Roles.COLLEGE_DEAN,
+        User.Roles.COLLEGE_QUALITY_OFFICER,
+    ]:
         if not user.institution:
             messages.warning(request, "حسابك غير مرتبط بأي مؤسسة تعليمية معتمدة.")
             return render(request, 'surveillance/dashboard.html', {
@@ -435,9 +441,8 @@ def plan_council_decision(request, plan_pk):
     plan = get_object_or_404(ContinuousImprovementPlan.objects.select_related('decision__application__institution'), pk=plan_pk)
     decision = plan.decision
 
-    if not (request.user.is_board or request.user.role == User.Roles.ADMIN or request.user.is_superuser):
-        messages.error(request, "غير مصرح لك: اعتماد وقرارات خطط التحسين اختصاص أصيل لمجلس الإدارة.")
-        return redirect('surveillance:manage', decision_pk=decision.pk)
+    if not (request.user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.ADMIN] or request.user.is_superuser):
+        return HttpResponseForbidden("غير مصرح لك: اعتماد وقرارات خطط التحسين اختصاص أصيل لرئاسة مجلس الإدارة بقرار مجلس رسمي.")
 
     if request.method == 'POST':
         decision_action = request.POST.get('council_decision_action')
@@ -590,18 +595,20 @@ def action_item_edit(request, item_pk):
 
 @login_required
 def action_item_delete(request, item_pk):
-    """Deletes an action item if the plan is in an editable state."""
+    """Deletes an action item if the plan is in an editable state (XC-2 / H2: strictly POST-only)."""
+    from django.http import HttpResponseNotAllowed
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     item = get_object_or_404(CorrectiveActionItem.objects.select_related('plan__decision__application__institution'), pk=item_pk)
     plan = item.plan
     decision = plan.decision
 
     if not _check_institution_access(request.user, decision):
-        messages.error(request, "غير مصرح لك بحذف هذا الإجراء.")
-        return redirect('surveillance:dashboard')
+        return HttpResponseForbidden("غير مصرح لك بحذف هذا الإجراء.")
 
-    if request.user.role == User.Roles.INSTITUTION_OFFICER and not plan.is_editable_by_institution:
-        messages.error(request, "لا يمكن حذف بنود من خطة قيد المراجعة أو معتمدة.")
-        return redirect('surveillance:manage', decision_pk=decision.pk)
+    if request.user.is_institution_rep and not plan.is_editable_by_institution:
+        return HttpResponseForbidden("لا يمكن حذف بنود من خطة قيد المراجعة أو معتمدة.")
 
     title = item.deficiency_title
     item.delete()
@@ -750,9 +757,8 @@ def report_council_decision(request, report_pk):
     report = get_object_or_404(AnnualMonitoringReport.objects.select_related('decision__application__institution'), pk=report_pk)
     decision = report.decision
 
-    if not (request.user.is_board or request.user.role == User.Roles.ADMIN or request.user.is_superuser):
-        messages.error(request, "غير مصرح لك: قرارات التقارير السنوية اختصاص أصيل لمجلس الإدارة.")
-        return redirect('surveillance:manage', decision_pk=decision.pk)
+    if not (request.user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.ADMIN] or request.user.is_superuser):
+        return HttpResponseForbidden("غير مصرح لك: قرارات التقارير السنوية وترقية الاعتماد اختصاص أصيل لرئاسة مجلس الإدارة بقرار مجلس رسمي.")
 
     if request.method == 'POST':
         action = request.POST.get('council_action')
@@ -1058,9 +1064,8 @@ def visit_conclude(request, visit_pk):
     )
     decision = visit.decision
 
-    if not (request.user.is_board or request.user.role == User.Roles.ADMIN or request.user.is_superuser):
-        messages.error(request, "غير مصرح لك: اعتماد نتائج وتقرير الزيارات الرقابية اختصاص أصيل لمجلس الإدارة.")
-        return redirect('surveillance:manage', decision_pk=decision.pk)
+    if not (request.user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN, User.Roles.ADMIN] or request.user.is_superuser):
+        return HttpResponseForbidden("غير مصرح لك: اعتماد نتائج الزيارات الرقابية وترقية الاعتماد اختصاص أصيل لرئاسة مجلس الإدارة بقرار مجلس رسمي.")
 
     if request.method == 'POST':
         council_compliance_result = request.POST.get('compliance_result', visit.compliance_result)
@@ -1146,11 +1151,22 @@ def download_plan_evidence(request, evidence_pk):
     ev = get_object_or_404(ImprovementPlanEvidence.objects.select_related('plan__decision__application__institution'), pk=evidence_pk)
     decision = ev.plan.decision
 
-    # Authorization Check
+    # Authorization Check (XC-2 / H2: includes SecGen, DG Quality, DG Acc, DG Eval, Chairman, Vice Chairman, Board, owning uni)
     authorized = False
-    if request.user.is_superuser or request.user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.BOARD_MEMBER, User.Roles.ADMIN]:
+    surveillance_download_roles = {
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_QUALITY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+        User.Roles.ADMIN,
+    }
+    if request.user.is_superuser or request.user.role in surveillance_download_roles:
         authorized = True
-    elif request.user.role == User.Roles.INSTITUTION_OFFICER:
+    elif request.user.is_institution_rep:
         inst = _get_institution_for_decision(decision)
         if inst and request.user.institution_id == inst.id:
             authorized = True
@@ -1180,9 +1196,20 @@ def download_annual_report_file(request, report_pk):
     decision = report.decision
 
     authorized = False
-    if request.user.is_superuser or request.user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.BOARD_MEMBER, User.Roles.ADMIN]:
+    surveillance_download_roles = {
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_QUALITY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+        User.Roles.ADMIN,
+    }
+    if request.user.is_superuser or request.user.role in surveillance_download_roles:
         authorized = True
-    elif request.user.role == User.Roles.INSTITUTION_OFFICER:
+    elif request.user.is_institution_rep:
         inst = _get_institution_for_decision(decision)
         if inst and request.user.institution_id == inst.id:
             authorized = True

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+
+        <circle cx="150" cy="150" r="136" fill="#ffffff" stroke="#0b6848" stroke-width="7"/>
+        <circle cx="150" cy="150" r="122" fill="none" stroke="#c59d30" stroke-width="2.5" stroke-dasharray="6,4"/>
+        <circle cx="150" cy="150" r="96" fill="#0b6848" fill-opacity="0.08" stroke="#0b6848" stroke-width="2"/>
+        <path d="M108 118 L150 96 L192 118 L150 136 Z" fill="#0b6848"/>
+        <rect x="124" y="138" width="10" height="36" rx="2" fill="#0b6848"/>
+        <rect x="145" y="138" width="10" height="36" rx="2" fill="#c59d30"/>
+        <rect x="166" y="138" width="10" height="36" rx="2" fill="#0b6848"/>
+        <rect x="114" y="176" width="72" height="7" rx="3" fill="#0b6848"/>
+        <circle cx="46" cy="150" r="4" fill="#c59d30"/>
+        <circle cx="254" cy="150" r="4" fill="#c59d30"/>
+        <text x="150" y="74" text-anchor="middle" font-family="Cairo, Tajawal, Arial, sans-serif" font-size="14" font-weight="700" fill="#0b6848">الجمهورية اليمنية</text>
+        <text x="150" y="218" text-anchor="middle" font-family="Cairo, Tajawal, Arial, sans-serif" font-size="15" font-weight="800" fill="#0b6848">وزارة التعليم العالي</text>
+        
+</svg>

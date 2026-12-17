@@ -98,7 +98,43 @@
                     </div>
                     {% endfor %}
                     {% else %}
-                    <div class="text-center py-4 text-muted">لا توجد ملفات تقييم جامعة جديدة بانتظار الإدراج في جلسة حالياً.</div>
+                    <div class="text-center py-3 text-muted">لا توجد ملفات اعتماد أكاديمي جديدة بانتظار الإدراج في جلسة حالياً.</div>
+                    {% endif %}
+
+                    <!-- طلبات افتتاح الكليات والأقسام والبرامج الواردة من أمين عام المجلس -->
+                    <h6 class="fw-bold text-success border-top pt-3 mt-3 mb-2">
+                        <i class="fa-solid fa-door-open me-1"></i>
+                        ملفات طلبات افتتاح الكليات والأقسام والبرامج الواردة من أمين عام المجلس ({{ sec1_incoming_openings|length }})
+                    </h6>
+                    {% if sec1_incoming_openings %}
+                    {% for op in sec1_incoming_openings %}
+                    <div class="card border-success mb-3 shadow-sm">
+                        <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-success font-monospace">{{ op.request_number }}</span>
+                                <strong class="ms-2">{{ op.institution.name }}</strong>
+                                <span class="badge bg-dark ms-1">{{ op.get_entity_type_display }}: {{ op.proposed_name }}</span>
+                            </div>
+                            <span class="badge bg-warning text-dark">مرفوع من الأمين العام — جاهز لجلسة التصويت</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-2">
+                                <strong>السعة المقترحة ميدانياً:</strong> <span class="badge bg-primary">{{ op.field_recommended_capacity|default:op.proposed_capacity }} مقعداً</span>
+                                {% if op.secgen_endorsement_notes %}
+                                <div class="alert alert-light border py-1 px-2 mt-2 mb-0"><strong>توصية أمين عام المجلس:</strong> {{ op.secgen_endorsement_notes }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-outline-success fw-bold">استعراض ملف الافتتاح الكامل</a>
+                                <a href="{% url 'decisions:phase3_meeting_create' %}?opening_id={{ op.pk }}" class="btn btn-sm btn-success fw-bold">
+                                    <i class="fa-solid fa-calendar-plus me-1"></i> إنشاء جلسة وإدراج طلب الافتتاح للتصويت
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="text-muted small mb-2">لا توجد طلبات افتتاح جديدة بانتظار الإدراج في جلسة حالياً.</div>
                     {% endif %}
 
                     {% if sec1_docketed_dossiers %}
@@ -207,7 +243,7 @@
                 <div class="card-body small">
                     {% if sec3_items %}
                     {% for row in sec3_items %}
-                    {% with d=row.dossier b=row.ballot app=row.dossier.application %}
+                    {% with d=row.dossier b=row.ballot an=row.analytics app=row.dossier.application %}
                     <div class="card border-success mb-3 shadow-sm">
                         <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
                             <div>
@@ -215,38 +251,63 @@
                                 <strong class="ms-2">{{ app.institution.name }}</strong>
                                 <span class="badge bg-dark font-monospace ms-1">جلسة {{ d.docketed_meeting.meeting_number }}</span>
                             </div>
-                            {% if b %}
-                            <span class="badge bg-info text-dark">نتائج التصويت: موافق ({{ b.votes_approve_count }}) | معارض ({{ b.votes_reject_count }}) | ممتنع ({{ b.votes_abstain_count }})</span>
-                            {% endif %}
+                            <div class="d-flex gap-2 align-items-center flex-wrap">
+                                {% if b and an and an.is_tiered %}
+                                <span class="badge bg-warning text-dark">
+                                    ذهبي: {{ b.votes_gold_count }} | فضي: {{ b.votes_silver_count }} | برونزي: {{ b.votes_bronze_count }} | جيد: {{ b.votes_good_count }} | مرفوض: {{ b.votes_denied_count }}
+                                </span>
+                                {% if an.winning_tier_meta %}
+                                <span class="badge" style="{{ an.winning_tier_meta.badge_style }}">{{ an.winning_tier_meta.label }}</span>
+                                {% endif %}
+                                {% elif b %}
+                                <span class="badge bg-info text-dark">نتائج التصويت: موافق ({{ b.votes_approve_count }}) | معارض ({{ b.votes_reject_count }}) | ممتنع ({{ b.votes_abstain_count }})</span>
+                                {% endif %}
+                                <a href="{% url 'decisions:phase3_session_results_report' d.docketed_meeting_id %}" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold">تقرير نتائج الجلسة</a>
+                            </div>
                         </div>
                         <div class="card-body">
                             <form method="POST" action="{% url 'decisions:phase3_issue_decision' app.pk %}">
                                 {% csrf_token %}
                                 <input type="hidden" name="from_hub" value="1">
                                 <div class="row g-2 mb-2">
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label fw-bold mb-1">القرار النهائي للاعتماد:</label>
                                         <select name="decision_type" class="form-select form-select-sm" required>
                                             {% for code, label in decision_types %}
-                                            <option value="{{ code }}">{{ label }}</option>
+                                            <option value="{{ code }}" {% if an and an.suggested_decision_type == code %}selected{% endif %}>{{ label }}</option>
                                             {% endfor %}
                                         </select>
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
+                                        <label class="form-label fw-bold mb-1">درجة الشهادة والختم:</label>
+                                        <select name="accreditation_tier" class="form-select form-select-sm fw-bold">
+                                            <option value="">— تلقائي حسب التصويت —</option>
+                                            {% for code, label in accreditation_tiers %}
+                                            <option value="{{ code }}" {% if b and b.winning_tier == code %}selected{% endif %}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
                                         <label class="form-label fw-bold mb-1">رقم قرار المجلس الرسمي:</label>
                                         <input type="text" name="decree_number" class="form-control form-control-sm" placeholder="مثال: قرار-مجلس-2026-01">
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label fw-bold mb-1">مدة الصلاحية (سنوات):</label>
                                         <input type="number" name="validity_years" value="5" min="0" max="10" class="form-control form-control-sm">
                                     </div>
                                 </div>
-                                <div class="mb-2">
-                                    <label class="form-label fw-bold mb-1">الحيثيات والضوابط والاشتراطات (إن وجدت):</label>
-                                    <textarea name="legal_justifications" rows="2" class="form-control form-control-sm" placeholder="بناءً على نتائج التصويت في الجلسة..."></textarea>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">الحيثيات والضوابط القانونية:</label>
+                                        <textarea name="legal_justifications" rows="2" class="form-control form-control-sm" placeholder="بناءً على نتائج التصويت في الجلسة..."></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">التوصيات والاشتراطات لخطة التحسين:</label>
+                                        <textarea name="corrective_requirements" rows="2" class="form-control form-control-sm" placeholder="التوصيات المطلوبة لملف التحسين..."></textarea>
+                                    </div>
                                 </div>
                                 <button type="submit" class="btn btn-sm btn-success fw-bold px-4">
-                                    <i class="fa-solid fa-certificate me-1"></i> إصدار القرار النهائي وتوليد الشهادة الرقمية (QR)
+                                    <i class="fa-solid fa-certificate me-1"></i> إصدار القرار النهائي والشهادة بالختم وإدراجها تلقائياً بالسجل الوطني
                                 </button>
                             </form>
                         </div>
@@ -254,7 +315,55 @@
                     {% endwith %}
                     {% endfor %}
                     {% else %}
-                    <div class="text-center py-5 text-muted">لا توجد ملفات بانتظار إصدار القرار النهائي حالياً.</div>
+                    <div class="text-center py-3 text-muted">لا توجد ملفات اعتماد بانتظار إصدار القرار النهائي حالياً.</div>
+                    {% endif %}
+
+                    <!-- طلبات الافتتاح المكتمل التصويت عليها وبانتظار إصدار التوصية الفنية -->
+                    {% if sec3_opening_ready %}
+                    <h6 class="fw-bold text-success border-top pt-3 mt-3 mb-2">
+                        <i class="fa-solid fa-door-open me-1"></i>
+                        طلبات افتتاح اكتمل التصويت السري عليها وبانتظار إصدار التوصية الفنية ({{ sec3_opening_ready|length }})
+                    </h6>
+                    {% for op in sec3_opening_ready %}
+                    <div class="card border-success mb-3 shadow-sm">
+                        <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-success font-monospace">{{ op.request_number }}</span>
+                                <strong class="ms-2">{{ op.institution.name }} — {{ op.proposed_name }}</strong>
+                                <span class="badge bg-dark font-monospace ms-1">جلسة {{ op.docketed_meeting.meeting_number }}</span>
+                            </div>
+                            {% if op.docketed_ballot %}
+                            <span class="badge bg-info text-dark">نتائج التصويت: جاهزية كاملة ({{ op.docketed_ballot.votes_full_count }}) | مشروطة ({{ op.docketed_ballot.votes_conditional_count }}) | رفض ({{ op.docketed_ballot.votes_denied_count }})</span>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" action="{% url 'institutions:opening_board_decision' op.pk %}">
+                                {% csrf_token %}
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-5">
+                                        <label class="form-label fw-bold mb-1">التوصية الفنية لمجلس الإدارة:</label>
+                                        <select name="board_recommendation" class="form-select form-select-sm" required>
+                                            {% for code, label in opening_board_rec_choices %}
+                                            <option value="{{ code }}">{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">رقم قرار التوصية الفنية:</label>
+                                        <input type="text" name="board_decree_ref" class="form-control form-control-sm" placeholder="توصية-افتتاح-2026-...">
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label fw-bold mb-1">حيثيات وشروط التوصية الفنية:</label>
+                                    <textarea name="board_conditions_notes" rows="2" class="form-control form-control-sm" required placeholder="بناءً على نتائج التصويت السري في الجلسة..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-gavel me-1"></i> اعتماد وإصدار التوصية الفنية لطلب الافتتاح
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
                     {% endif %}
                 </div>
             </div>
@@ -272,18 +381,55 @@
                     {% if sec4_grievances %}
                     <div class="table-responsive mb-4">
                         <table class="table table-sm table-bordered align-middle">
-                            <thead class="table-light"><tr><th>رقم التظلم</th><th>المؤسسة</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+                            <thead class="table-light"><tr><th>رقم التظلم</th><th>المؤسسة</th><th>الحالة والإخلاء المالي</th><th>الإجراء السيادي</th></tr></thead>
                             <tbody>
                                 {% for g in sec4_grievances %}
                                 <tr>
-                                    <td class="font-monospace fw-bold">{{ g.grievance_number }}</td>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'grievances:detail' g.pk %}">{{ g.grievance_number }}</a></td>
                                     <td>{{ g.institution.name }}</td>
-                                    <td><span class="badge bg-warning text-dark">{{ g.get_status_display }}</span></td>
                                     <td>
-                                        <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-sm btn-outline-danger py-0">عرض</a>
-                                        {% if g.status == 'REFERRED_TO_COUNCIL' %}
-                                        <a href="{% url 'grievances:council_vote' g.pk %}" class="btn btn-sm btn-danger py-0 fw-bold">البت النهائي</a>
+                                        <span class="badge bg-warning text-dark">{{ g.get_status_display }}</span>
+                                        {% if g.finance_clearance_status == 'CLEARED' %}
+                                        <span class="badge bg-success ms-1" title="سند الإخلاء المالي: {{ g.finance_clearance_number }}">إخلاء مالي ✓</span>
+                                        {% else %}
+                                        <span class="badge bg-secondary ms-1">بانتظار الإخلاء المالي</span>
                                         {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                                            <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-sm btn-outline-danger py-0">عرض</a>
+                                            {% if g.status == 'SENT_TO_CHAIRMAN' or g.status == 'FORMALLY_ACCEPTED' %}
+                                            <a href="{% url 'grievances:form_committee' g.pk %}" class="btn btn-sm btn-primary py-0 fw-bold">
+                                                <i class="fa-solid fa-users me-1"></i>تشكيل لجنة التظلم
+                                            </a>
+                                            {% elif g.status == 'COI_COMPLETED_AWAITING_DOSSIER' %}
+                                            <form method="POST" action="{% url 'grievances:dispatch_dossier' g.pk %}" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="/decisions/chairman-hub/?section=4">
+                                                <button type="submit" class="btn btn-sm btn-success py-0 fw-bold">
+                                                    <i class="fa-solid fa-folder-plus me-1"></i>إرسال حزمة ملفات التقييم (4 ملفات) للجنة
+                                                </button>
+                                            </form>
+                                            {% elif g.status == 'COMMITTEE_REPORT_SUBMITTED' %}
+                                                {% if g.finance_clearance_status == 'CLEARED' %}
+                                                <a href="{% url 'decisions:phase3_meeting_create' %}?registry_grievance_id={{ g.pk }}" class="btn btn-sm btn-danger py-0 fw-bold">
+                                                    <i class="fa-solid fa-calendar-plus me-1"></i>إنشاء جلسة تصويت (بـ 5 ملفات)
+                                                </a>
+                                                {% else %}
+                                                <span class="badge bg-secondary">بانتظار سند الإخلاء المالي قبل إنشاء الجلسة</span>
+                                                {% endif %}
+                                            {% elif g.status == 'REFERRED_TO_COUNCIL' %}
+                                                {% if g.docketed_meeting_id %}
+                                                <a href="{% url 'decisions:phase3_meeting_room' g.docketed_meeting_id %}" class="btn btn-sm btn-danger py-0 fw-bold">
+                                                    <i class="fa-solid fa-gavel me-1"></i>فتح قاعة الجلسة والتصويت
+                                                </a>
+                                                {% else %}
+                                                <a href="{% url 'grievances:council_vote' g.pk %}" class="btn btn-sm btn-danger py-0 fw-bold">البت النهائي</a>
+                                                {% endif %}
+                                            {% elif g.status == 'RULING_PENDING_LEGAL_SIGN' %}
+                                                <span class="badge bg-info text-dark">صدر القرار ({{ g.final_decree_number }}) — بانتظار توقيع الشؤون القانونية</span>
+                                            {% endif %}
+                                        </div>
                                     </td>
                                 </tr>
                                 {% endfor %}
@@ -345,7 +491,33 @@
                         </table>
                     </div>
                     {% else %}
-                    <div class="alert alert-light border text-muted mb-0">لا توجد لوائح مسجلة.</div>
+                    <div class="alert alert-light border text-muted mb-3">لا توجد لوائح مسجلة.</div>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 mt-3 gap-2">
+                        <h6 class="fw-bold text-success mb-0">3. الترشيحات والتعيينات السيادية لأعضاء المجلس ({{ sec4_nominations|length }})</h6>
+                        <a href="{% url 'decisions:minister_nominations_list' %}" class="btn btn-sm btn-outline-success fw-bold">
+                            <i class="fa-solid fa-user-tie me-1"></i> فتح سجل الترشيحات والقرارات الجمهورية
+                        </a>
+                    </div>
+                    {% if sec4_nominations %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>المرشح</th><th>المنصب المقترح</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+                            <tbody>
+                                {% for nom in sec4_nominations %}
+                                <tr>
+                                    <td class="fw-bold">{{ nom.nominee_name }}</td>
+                                    <td>{{ nom.get_proposed_position_display }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ nom.get_status_display }}</span></td>
+                                    <td><a href="{% url 'decisions:minister_nominations_list' %}" class="btn btn-sm btn-outline-success py-0">استعراض</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-0">لا توجد ترشيحات مرفوعة حالياً.</div>
                     {% endif %}
                 </div>
             </div>
@@ -404,6 +576,40 @@
                     {% endfor %}
                     {% else %}
                     <div class="alert alert-light border text-muted mb-4">لا توجد خطط تحسين مستمر مسجلة حالياً.</div>
+                    {% endif %}
+
+                    <!-- 5.0 ملفات دورات التحسين والمتابعة (6 مراحل — التصويت والقرار النهائي) -->
+                    {% if sec5_surveillance_cycles %}
+                    <div class="card border-primary mb-4">
+                        <div class="card-header bg-primary bg-opacity-10 fw-bold text-primary d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-arrows-spin me-1"></i> ملفات دورات التحسين والمتابعة (6 مراحل) — الإدراج للتصويت والقرار النهائي</span>
+                            <span class="badge bg-primary">{{ sec5_surveillance_cycles|length }}</span>
+                        </div>
+                        <div class="card-body p-2">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم الملف</th><th>المؤسسة / القرار</th><th>المرحلة الحالية</th><th>نسبة الإغلاق</th><th>الإجراء</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for cyc in sec5_surveillance_cycles %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold text-primary">{{ cyc.cycle_number }}</td>
+                                            <td><strong>{{ cyc.decision.application.institution.name }}</strong> <small class="text-muted">({{ cyc.decision.decree_number }})</small></td>
+                                            <td><span class="badge {% if cyc.current_stage == 'STAGE_6_BOARD_VOTING' %}bg-warning text-dark{% elif cyc.current_stage == 'STAGE_6_DECIDED' %}bg-success{% else %}bg-info text-dark{% endif %}">{{ cyc.get_current_stage_display }}</span></td>
+                                            <td class="fw-bold">{{ cyc.completion_percentage }}%</td>
+                                            <td>
+                                                <a href="{% url 'surveillance:cycle_detail' cyc.decision_id %}" class="btn btn-sm btn-primary fw-bold py-0">
+                                                    <i class="fa-solid fa-gavel me-1"></i> فتح ملف التحسين والبت
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
                     {% endif %}
 
                     <!-- 5.2 تقارير المتابعة السنوية -->
@@ -476,6 +682,74 @@
                             </tbody>
                         </table>
                     </div>
+
+                    <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <span class="small fw-bold"><i class="fa-solid fa-door-open me-1"></i> طلبات افتتاح الكليات والأقسام والبرامج المرفوعة لإصدار التوصية الفنية للمجلس</span>
+                        <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-success fw-bold">فتح بوابة طلبات الافتتاح</a>
+                    </div>
+
+                    <!-- مذكرات الإخطار الخارجية بانتظار توقيع وإرسال رئيس المجلس -->
+                    <div class="card border-warning mt-4">
+                        <div class="card-header bg-warning bg-opacity-25 fw-bold text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-file-signature me-1 text-primary"></i> مذكرات الإخطار الرسمية للوزارة والجهات السيادية (بانتظار توقيعكم وإرسالها)</span>
+                            <span class="badge bg-warning text-dark">{{ sec6_pending_notices|length }}</span>
+                        </div>
+                        <div class="card-body p-2">
+                            {% if sec6_pending_notices %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم المذكرة</th><th>الجهة المستلمة</th><th>الموضوع</th><th>الإجراء السيادي</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for nt in sec6_pending_notices %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold">{{ nt.notice_number }}</td>
+                                            <td>
+                                                <div class="fw-bold">{{ nt.target_authority_name }}</div>
+                                                <small class="text-muted">{{ nt.get_target_authority_type_display }}</small>
+                                            </td>
+                                            <td class="small">{{ nt.memo_subject }}</td>
+                                            <td class="text-nowrap">
+                                                <form method="post" action="{% url 'decisions:chairman_sign_dispatch_notice' nt.pk %}" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next" value="/decisions/chairman-hub/?section=6">
+                                                    <button type="submit" class="btn btn-sm btn-success fw-bold py-0">
+                                                        <i class="fa-solid fa-stamp me-1"></i> توقيع وإرسال رسمي
+                                                    </button>
+                                                </form>
+                                                <a href="{% url 'decisions:notice_print' nt.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary py-0">معاينة</a>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-muted text-center py-2 small">لا توجد مذكرات إخطار خارجية معلقة بانتظار توقيعكم حالياً.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if sec6_dispatched_notices %}
+                    <h6 class="fw-bold mt-4 mb-2">أرشيف مذكرات الإخطار الموقّعة والمُرسلة للوزارة والجهات السيادية</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>رقم المذكرة</th><th>الجهة المستلمة</th><th>المؤسسة</th><th>الحالة</th><th>طباعة</th></tr></thead>
+                            <tbody>
+                                {% for nt in sec6_dispatched_notices %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ nt.notice_number }}</td>
+                                    <td>{{ nt.target_authority_name }}</td>
+                                    <td>{{ nt.decision.application.institution.name }}</td>
+                                    <td><span class="badge {% if nt.status == 'ACKNOWLEDGED_BY_MINISTRY' %}bg-success{% else %}bg-info text-dark{% endif %}">{{ nt.get_status_display }}</span></td>
+                                    <td><a href="{% url 'decisions:notice_print' nt.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary py-0">عرض</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
             {% endif %}

@@ -10,11 +10,48 @@
         <small class="text-muted">الطلب رقم: {{ app.application_number }} - {{ app.institution.name }}</small>
     </div>
     <div>
+        <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-outline-primary me-1">
+            <i class="fa-solid fa-file-lines me-1"></i> التقييم الذاتي (SSR)
+        </a>
         <a href="{% url 'accreditation:application_detail' app.pk %}" class="btn btn-outline-secondary">
             <i class="fa-solid fa-arrow-right me-1"></i> العودة للملف
         </a>
     </div>
 </div>
+
+<!-- External Review Team Chair & Member Action Card inside Evidences Bank -->
+{% if is_panel_chair %}
+<div class="card border-2 {% if visit_plan_ready %}border-success{% else %}border-warning{% endif %} shadow-sm mb-4">
+    <div class="card-header {% if visit_plan_ready %}bg-success text-white{% else %}bg-warning text-dark{% endif %} fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="fa-solid fa-clipboard-check me-2"></i> إجراءات رئيس فريق التقييم الخارجي على الشواهد والتقييم الذاتي</span>
+        {% if visit_schedule %}<span class="badge bg-white text-dark">{{ visit_schedule.plan_title }}</span>{% endif %}
+    </div>
+    <div class="card-body">
+        {% if visit_plan_ready %}
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'accreditation:external_rubrics_evaluation' app.pk %}" class="btn btn-success fw-bold">
+                <i class="fa-solid fa-list-check me-1"></i> تعبئة استمارة التقييم المعياري ومطابقة الشواهد لفريق المحكمين
+            </a>
+            <a href="{% url 'accreditation:team_tasks_manage' app.pk %}" class="btn btn-primary fw-bold">
+                <i class="fa-solid fa-people-arrows me-1"></i> إرسال التقييم الذاتي والشواهد وخطة الزيارة وتكليف أحد أعضاء الفريق
+            </a>
+        </div>
+        {% else %}
+        <div class="small mb-0">
+            <i class="fa-solid fa-lock me-1"></i>
+            تُفعّل استمارة التقييم المعياري ومطابقة الشواهد وتوزيع التكليفات فور وصول أول خطة زيارة <strong>(الزيارة الأولية ومطابقة التقييم الذاتي والشواهد)</strong> من سكرتارية الأمانة العامة.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% elif is_panel_member and visit_plan_ready %}
+<div class="alert alert-info border shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <span class="small fw-bold"><i class="fa-solid fa-user-check me-1"></i> يمكنك مراجعة الشواهد هنا ثم تعبئة المعايير والمؤشرات المكلف بها وإرفاق دليلك وإرسال التقرير لرئيس الفريق.</span>
+    <a href="{% url 'accreditation:team_tasks_manage' app.pk %}" class="btn btn-sm btn-primary fw-bold">
+        <i class="fa-solid fa-tasks me-1"></i> تنفيذ التكليفات وإرسال التقرير لرئيس الفريق
+    </a>
+</div>
+{% endif %}
 
 <div class="row g-4">
     {% if can_upload_evidence %}
@@ -31,7 +68,7 @@
                     <select name="indicator" class="form-select" required>
                         <option value="">-- اختر المؤشر الوطني --</option>
                         {% for ind in indicators %}
-                        <option value="{{ ind.id }}">{{ ind.category.code }} / {{ ind.code }} - {{ ind.title|truncatewords:8 }}</option>
+                        <option value="{{ ind.id }}" {% if selected_indicator_id == ind.id|stringformat:"s" %}selected{% endif %}>{{ ind.category.code }} / {{ ind.code }} - {{ ind.title|truncatewords:8 }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -72,9 +109,19 @@
     <!-- Uploaded Evidences Table -->
     <div class="{% if can_upload_evidence %}col-lg-8{% else %}col-12{% endif %}">
         <div class="card card-custom p-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-list-check text-primary me-2"></i> قائمة الشواهد المرفوعة ({{ evidences.count }})</h5>
-                <span class="badge bg-light text-muted border">مستودع الأدلة</span>
+                <form method="get" class="d-flex gap-2 align-items-center">
+                    <select name="filter_indicator" class="form-select form-select-sm" onchange="this.form.submit()" style="max-width: 260px;">
+                        <option value="">تصفية حسب المؤشر (عرض الكل)</option>
+                        {% for ind in indicators %}
+                        <option value="{{ ind.id }}" {% if filter_indicator_id == ind.id|stringformat:"s" %}selected{% endif %}>{{ ind.code }} — {{ ind.title|truncatewords:6 }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if filter_indicator_id %}
+                    <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-sm btn-outline-secondary">الكل</a>
+                    {% endif %}
+                </form>
             </div>
 
             {% if evidences %}
@@ -106,26 +153,90 @@
                             </td>
                             <td>
                                 {% if ev.document_file %}
-                                <a href="{{ ev.document_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary">
-                                    <i class="fa-solid fa-download me-1"></i> تحميل
-                                </a>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'accreditation:evidence_download' ev.pk %}?inline=1" target="_blank" class="btn btn-outline-success" title="عرض الوثيقة">
+                                        <i class="fa-solid fa-eye me-1"></i> عرض
+                                    </a>
+                                    <a href="{% url 'accreditation:evidence_download' ev.pk %}" target="_blank" class="btn btn-outline-primary" title="تحميل">
+                                        <i class="fa-solid fa-download"></i>
+                                    </a>
+                                </div>
                                 {% elif ev.external_url %}
                                 <a href="{{ ev.external_url }}" target="_blank" class="btn btn-sm btn-outline-info">
-                                    <i class="fa-solid fa-link me-1"></i> رابط
+                                    <i class="fa-solid fa-eye me-1"></i> عرض الرابط
                                 </a>
                                 {% else %}
                                 <span class="text-muted small">شاهد مكتبي</span>
                                 {% endif %}
                             </td>
                             <td><small class="text-muted">{{ ev.uploaded_at|date:"Y-m-d" }}</small></td>
-                            <td class="text-center">
+                            <td class="text-center text-nowrap">
                                 {% if can_upload_evidence and not app.self_study_report.is_locked or user.is_superuser or user.role == 'ADMIN' %}
+                                <a href="?indicator={{ ev.indicator.id }}" class="btn btn-sm btn-outline-success" title="إضافة شاهد آخر لنفس المؤشر">
+                                    <i class="fa-solid fa-plus"></i>
+                                </a>
+                                <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#editEvModal{{ ev.pk }}" title="تعديل الشاهد">
+                                    <i class="fa-solid fa-pen-to-square me-1"></i> تعديل
+                                </button>
                                 <form method="post" action="{% url 'accreditation:evidence_delete' ev.pk %}" class="d-inline" onsubmit="return confirm('هل أنت متأكد من رغبتك في حذف وثيقة الشاهد ({{ ev.title }})؟');">
                                     {% csrf_token %}
                                     <button type="submit" class="btn btn-sm btn-outline-danger" title="حذف الشاهد">
-                                        <i class="fa-solid fa-trash-can me-1"></i> حذف
+                                        <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 </form>
+
+                                <!-- Edit Evidence Modal -->
+                                <div class="modal fade text-start" id="editEvModal{{ ev.pk }}" tabindex="-1" aria-hidden="true">
+                                    <div class="modal-dialog modal-lg">
+                                        <div class="modal-content">
+                                            <form method="post" action="{% url 'accreditation:evidence_edit' ev.pk %}" enctype="multipart/form-data">
+                                                {% csrf_token %}
+                                                <div class="modal-header bg-warning bg-opacity-25">
+                                                    <h6 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-1"></i> تعديل وثيقة الشاهد ({{ ev.code }})</h6>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">المؤشر الوطني المرتبط</label>
+                                                        <select name="indicator" class="form-select form-select-sm" required>
+                                                            {% for ind in indicators %}
+                                                            <option value="{{ ind.id }}" {% if ev.indicator_id == ind.id %}selected{% endif %}>{{ ind.category.code }} / {{ ind.code }} - {{ ind.title|truncatewords:8 }}</option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </div>
+                                                    <div class="row g-2 mb-2">
+                                                        <div class="col-md-4">
+                                                            <label class="form-label small fw-bold">رمز الشاهد</label>
+                                                            <input type="text" name="code" value="{{ ev.code }}" class="form-control form-control-sm">
+                                                        </div>
+                                                        <div class="col-md-8">
+                                                            <label class="form-label small fw-bold">عنوان الشاهد والوثيقة</label>
+                                                            <input type="text" name="title" value="{{ ev.title }}" class="form-control form-control-sm" required>
+                                                        </div>
+                                                    </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label small fw-bold">شرح الدليل ومحتواه</label>
+                                                        <textarea name="description" rows="2" class="form-control form-control-sm">{{ ev.description }}</textarea>
+                                                    </div>
+                                                    <div class="row g-2">
+                                                        <div class="col-md-6">
+                                                            <label class="form-label small fw-bold">استبدال الملف المرفق (اختياري)</label>
+                                                            <input type="file" name="document_file" class="form-control form-control-sm">
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                            <label class="form-label small fw-bold">أو رابط خارجي</label>
+                                                            <input type="url" name="external_url" value="{{ ev.external_url }}" class="form-control form-control-sm">
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                                                    <button type="submit" class="btn btn-sm btn-primary fw-bold"><i class="fa-solid fa-save me-1"></i> حفظ التعديلات</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
                                 {% else %}
                                 <span class="badge bg-light text-muted border"><i class="fa-solid fa-lock me-1"></i> مقفل</span>
                                 {% endif %}

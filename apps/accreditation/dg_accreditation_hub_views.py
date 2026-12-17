@@ -124,6 +124,29 @@ def dg_accreditation_hub_dashboard(request):
         ]
     ).select_related('institution', 'college', 'program').order_by('-updated_at')[:30]
 
+    from apps.decisions.models import AccreditationCertificate
+    from apps.institutions.models import OpeningRequest, HigherEducationLicense
+
+    pending_registry_certs = AccreditationCertificate.objects.select_related(
+        'decision__application__institution', 'decision__application__program'
+    ).filter(is_published_in_registry=False).order_by('-issue_date', '-pk')
+
+    sec3_opening_pending = OpeningRequest.objects.filter(
+        stage__in=[
+            OpeningRequest.Stage.STAGE_3_DESK_REVIEW,
+            OpeningRequest.Stage.STAGE_5_CONDITIONAL_VERIFICATION,
+        ]
+    ).select_related('institution', 'target_college').order_by('-updated_at')
+    sec3_opening_recent = OpeningRequest.objects.exclude(
+        stage=OpeningRequest.Stage.STAGE_1_DRAFT
+    ).select_related('institution', 'target_college').order_by('-updated_at')[:20]
+    sec3_licenses = HigherEducationLicense.objects.select_related(
+        'institution', 'college', 'program'
+    ).order_by('-created_at')[:25]
+    unverified_legacy_licenses_count = HigherEducationLicense.objects.filter(
+        is_verified_electronic=False
+    ).count()
+
     # 4. القسم الرابع: سجل توقيعاتي وقراراتي (الأرشيف والرقابة)
     my_signed_hubs = base_hub_qs.filter(
         Q(dg_acc_app_signed_at__isnull=False) | Q(dg_acc_ssr_signed_at__isnull=False)
@@ -139,6 +162,7 @@ def dg_accreditation_hub_dashboard(request):
 
     sec1_badge = sec1_pending_apps.count()
     sec2_badge = sec2_pending_ssrs.count()
+    sec3_badge = pending_registry_certs.count() + sec3_opening_pending.count()
 
     sections_meta = [
         {
@@ -157,10 +181,10 @@ def dg_accreditation_hub_dashboard(request):
         },
         {
             'num': 3,
-            'title': '3. سجل التراخيص والمؤسسات والبرامج',
+            'title': '3. التراخيص وطلبات الافتتاح والسجل الوطني',
             'icon': 'fa-building-columns',
-            'badge': 0,
-            'total': institutions_qs.count(),
+            'badge': sec3_badge,
+            'total': institutions_qs.count() + sec3_licenses.count(),
         },
         {
             'num': 4,
@@ -174,10 +198,15 @@ def dg_accreditation_hub_dashboard(request):
     context = {
         'active_section': active_section,
         'sections_meta': sections_meta,
-        'total_pending_all': sec1_badge + sec2_badge,
+        'total_pending_all': sec1_badge + sec2_badge + sec3_badge,
         'sec1_pending_apps': sec1_pending_apps,
         'sec1_recent_signed': sec1_recent_signed,
         'sec2_pending_ssrs': sec2_pending_ssrs,
+        'pending_registry_certs': pending_registry_certs,
+        'sec3_opening_pending': sec3_opening_pending,
+        'sec3_opening_recent': sec3_opening_recent,
+        'sec3_licenses': sec3_licenses,
+        'unverified_legacy_licenses_count': unverified_legacy_licenses_count,
         'sec2_recent_signed': sec2_recent_signed,
         'institutions_list': institutions_qs[:60],
         'programs_list': programs_qs[:60],

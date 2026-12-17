@@ -1,0 +1,973 @@
+{% comment %}
+CAQA Smart Assistant — Global Interactive Offcanvas Drawer (Slide-Over Chat)
+Included in templates/base.html for authenticated users; triggered by the Robot button next to Notifications.
+{% endcomment %}
+<style>
+  .caqa-robot-nav-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #148a60, #0d5c40);
+    border: 2px solid rgba(196, 154, 69, 0.85);
+    color: #fff !important;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(20, 138, 96, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    padding: 0;
+  }
+  .caqa-robot-nav-btn:hover {
+    transform: translateY(-1px) scale(1.06);
+    box-shadow: 0 4px 14px rgba(196, 154, 69, 0.55);
+  }
+  .caqa-robot-pulse {
+    position: absolute;
+    bottom: -1px;
+    right: -1px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid #0b2447;
+    animation: caqaPulse 2s infinite;
+  }
+  @keyframes caqaPulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+    70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  }
+  #caqaAssistantDrawer {
+    width: 470px;
+    max-width: 96vw;
+    border: none;
+    box-shadow: 0 12px 40px rgba(11, 36, 71, 0.28);
+  }
+  .caqa-ai-header {
+    background: linear-gradient(135deg, #0b2447 0%, #143d6b 65%, #148a60 100%);
+    color: #fff;
+  }
+  .caqa-ai-feed {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    background: #f4f7fb;
+    padding: 1rem;
+    scroll-behavior: smooth;
+  }
+  .caqa-ai-msg {
+    display: flex;
+    gap: 0.55rem;
+    margin-bottom: 0.9rem;
+    align-items: flex-start;
+  }
+  .caqa-ai-msg.user {
+    flex-direction: row-reverse;
+  }
+  .caqa-ai-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .caqa-ai-avatar.bot {
+    background: linear-gradient(135deg, #0b2447, #148a60);
+    border: 1.5px solid #c49a45;
+  }
+  .caqa-ai-avatar.user {
+    background: #1e40af;
+    color: #fff;
+    font-size: 0.85rem;
+  }
+  .caqa-ai-bubble {
+    max-width: 85%;
+    padding: 0.72rem 0.92rem;
+    border-radius: 14px;
+    font-size: 0.87rem;
+    line-height: 1.65;
+    word-break: break-word;
+  }
+  .caqa-ai-msg.bot .caqa-ai-bubble {
+    background: #ffffff;
+    color: #1e293b;
+    border: 1px solid #e2e8f0;
+    border-top-right-radius: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+  .caqa-ai-msg.user .caqa-ai-bubble {
+    background: linear-gradient(135deg, #0b2447, #1d4ed8);
+    color: #ffffff;
+    border-top-left-radius: 4px;
+  }
+  .caqa-ai-bubble h6 {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #0b2447;
+    margin: 0.3rem 0 0.42rem;
+  }
+  .caqa-ai-bubble h6.caqa-ai-subh {
+    font-size: 0.85rem;
+    color: #148a60;
+    margin: 0.45rem 0 0.25rem;
+  }
+  .caqa-ai-callout {
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+    border-right: 4px solid #148a60;
+    border-radius: 8px;
+    padding: 0.55rem 0.75rem;
+    margin: 0.35rem 0 0.65rem;
+    color: #064e3b;
+    font-size: 0.85rem;
+  }
+  .caqa-ai-callout p:last-child {
+    margin-bottom: 0 !important;
+  }
+  .caqa-ai-table-wrap {
+    overflow-x: auto;
+    margin: 0.45rem 0 0.65rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+  }
+  .caqa-ai-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.79rem;
+    margin: 0;
+    background: #fff;
+  }
+  .caqa-ai-table thead th {
+    background: #0b2447;
+    color: #fff;
+    font-weight: 700;
+    padding: 0.42rem 0.55rem;
+    border: 1px solid #1e3a5f;
+    text-align: right;
+  }
+  .caqa-ai-table tbody td {
+    padding: 0.38rem 0.55rem;
+    border: 1px solid #e2e8f0;
+    vertical-align: top;
+    text-align: right;
+  }
+  .caqa-ai-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+  }
+  .caqa-ai-table tbody td:first-child {
+    font-weight: 700;
+    color: #0b2447;
+    background: #f1f5f9;
+    white-space: nowrap;
+  }
+  .caqa-ai-details {
+    margin: 0.5rem 0 0.25rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #f8fafc;
+    overflow: hidden;
+  }
+  .caqa-ai-details summary {
+    cursor: pointer;
+    padding: 0.42rem 0.72rem;
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: #0b2447;
+    background: #eef2f7;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .caqa-ai-details summary::-webkit-details-marker { display: none; }
+  .caqa-ai-details summary::before {
+    content: '▸';
+    display: inline-block;
+    transition: transform 0.18s ease;
+    color: #148a60;
+    font-weight: 900;
+  }
+  .caqa-ai-details[open] summary::before {
+    transform: rotate(90deg);
+  }
+  .caqa-ai-details-body {
+    padding: 0.6rem 0.75rem;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+  }
+  .caqa-ai-flow {
+    background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    padding: 0.55rem 0.65rem;
+    margin: 0.45rem 0 0.75rem;
+  }
+  .caqa-ai-flow-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #0b2447;
+    margin-bottom: 0.45rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .caqa-ai-flow-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.32rem;
+  }
+  .caqa-ai-flow-node {
+    background: #ffffff;
+    border: 1px solid #93c5fd;
+    border-right: 3px solid #148a60;
+    border-radius: 7px;
+    padding: 0.24rem 0.52rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #0f172a;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .caqa-ai-flow-arrow {
+    color: #148a60;
+    font-weight: 900;
+    font-size: 0.85rem;
+  }
+  .caqa-ai-suggest-box {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    left: 0;
+    z-index: 1090;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    box-shadow: 0 -6px 20px rgba(11, 36, 71, 0.14);
+    margin-bottom: 0.35rem;
+    overflow: hidden;
+    display: none;
+  }
+  .caqa-ai-suggest-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: right;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 0.46rem 0.72rem;
+    font-size: 0.8rem;
+    color: #0f172a;
+    cursor: pointer;
+  }
+  .caqa-ai-suggest-item:last-child { border-bottom: none; }
+  .caqa-ai-suggest-item:hover,
+  .caqa-ai-suggest-item.active {
+    background: #ecfdf5;
+    color: #064e3b;
+  }
+  .caqa-ai-suggest-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #0b2447;
+    white-space: nowrap;
+  }
+  .caqa-ai-bubble ul, .caqa-ai-bubble ol {
+    padding-right: 1.15rem;
+    margin: 0.3rem 0 0.5rem;
+  }
+  .caqa-ai-bubble li {
+    margin-bottom: 0.25rem;
+  }
+  .caqa-ai-bubble code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 0.08rem 0.35rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+  }
+  .caqa-ai-chip {
+    display: inline-block;
+    background: #ffffff;
+    color: #0b2447;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 0.28rem 0.72rem;
+    font-size: 0.77rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    text-align: right;
+  }
+  .caqa-ai-chip:hover {
+    background: #0b2447;
+    color: #ffffff;
+    border-color: #0b2447;
+  }
+  .caqa-ai-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.26rem 0.65rem;
+    border-radius: 8px;
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+  .caqa-ai-link-btn:hover {
+    background: #148a60;
+    color: #ffffff;
+    border-color: #148a60;
+  }
+  .caqa-ai-typing span {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 2px;
+    border-radius: 50%;
+    background: #148a60;
+    animation: caqaBounce 1.2s infinite ease-in-out;
+  }
+  .caqa-ai-typing span:nth-child(2) { animation-delay: 0.18s; }
+  .caqa-ai-typing span:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes caqaBounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1.1); opacity: 1; }
+  }
+  .caqa-ai-footer {
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.75rem;
+  }
+</style>
+
+<!-- Global Slide-Over Smart Assistant Drawer -->
+<div class="offcanvas offcanvas-start d-print-none" tabindex="-1" id="caqaAssistantDrawer" aria-labelledby="caqaAssistantDrawerLabel" dir="rtl">
+  <div class="offcanvas-header caqa-ai-header py-3 px-3">
+    <div class="d-flex align-items-center gap-2">
+      <div class="caqa-ai-avatar bot" style="width:40px;height:40px;">
+        <svg viewBox="0 0 36 36" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <line x1="18" y1="3" x2="18" y2="8" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="18" cy="3" r="2.2" fill="#facc15"/>
+          <rect x="6" y="8" width="24" height="20" rx="6" fill="#ffffff" stroke="#c49a45" stroke-width="1.8"/>
+          <circle cx="13.5" cy="16.5" r="2.5" fill="#0b2447"/>
+          <circle cx="22.5" cy="16.5" r="2.5" fill="#0b2447"/>
+          <circle cx="14.2" cy="15.8" r="0.8" fill="#38bdf8"/>
+          <circle cx="23.2" cy="15.8" r="0.8" fill="#38bdf8"/>
+          <path d="M13 22.5C14.6 24.4 21.4 24.4 23 22.5" stroke="#148a60" stroke-width="2" stroke-linecap="round"/>
+          <rect x="2.5" y="14" width="3.2" height="7" rx="1.6" fill="#c49a45"/>
+          <rect x="30.3" y="14" width="3.2" height="7" rx="1.6" fill="#c49a45"/>
+        </svg>
+      </div>
+      <div>
+        <h6 class="offcanvas-title fw-bold mb-0 text-white" id="caqaAssistantDrawerLabel">المساعد الذكي — CAQA AI</h6>
+        <small class="text-white-50 d-block" style="font-size:0.72rem;">خبير التعليم العالي ومجلس الاعتماد والنظام</small>
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-1">
+      <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="caqaAiNewChatBtn" title="محادثة جديدة">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <a href="{% url 'assistant:chat_page' %}" class="btn btn-sm btn-outline-warning py-0 px-2" title="فتح في صفحة كاملة">
+        <i class="fa-solid fa-up-right-from-square"></i>
+      </a>
+      <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas" aria-label="إغلاق"></button>
+    </div>
+  </div>
+
+  <div class="offcanvas-body p-0 d-flex flex-column" style="height: calc(100vh - 68px);">
+    <!-- Chat Messages Feed -->
+    <div class="caqa-ai-feed" id="caqaAiFeed">
+      <!-- Welcome Card -->
+      <div class="p-3 bg-white rounded-3 border shadow-sm mb-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="badge bg-success"><i class="fa-solid fa-sparkles me-1"></i>مساعد النظام الفوري</span>
+          <span class="small text-muted" id="caqaAiRoleBadge">{{ user_role_label }}</span>
+        </div>
+        <p class="fw-bold text-dark mb-1" id="caqaAiGreeting" style="font-size:0.9rem;">
+          مرحباً {{ user.get_full_name|default:user.username }}، كيف يمكنني مساعدتك اليوم؟
+        </p>
+        <p class="small text-muted mb-2">
+          اسألني عن أي شيء يخص <strong>التعليم العالي ومجلس الاعتماد في اليمن</strong>، أو <strong>مراحل أي دورة</strong>، أو <strong>من له صلاحية كذا</strong>، أو <strong>كيف أنشئ وأين أجد أي إجراء في النظام</strong>.
+        </p>
+        <div class="d-flex flex-wrap gap-1" id="caqaAiQuickChips"></div>
+      </div>
+
+      <!-- Dynamic Messages Container -->
+      <div id="caqaAiMessages"></div>
+    </div>
+
+    <!-- Input Composer -->
+    <div class="caqa-ai-footer">
+      <form id="caqaAiForm" class="d-flex gap-2 align-items-end" autocomplete="off">
+        <textarea id="caqaAiInput" rows="1" class="form-control form-control-sm"
+                  placeholder="اكتب سؤالك هنا (مثلاً: كيف أرفع تظلم؟ أو ما هي المرحلة التالية؟)..."
+                  style="resize:none;max-height:110px;border-radius:12px;"></textarea>
+        <button type="submit" id="caqaAiSendBtn" class="btn btn-success fw-bold px-3" style="border-radius:12px;height:38px;">
+          <i class="fa-solid fa-paper-plane"></i>
+        </button>
+      </form>
+      <div class="d-flex justify-content-between align-items-center mt-1 px-1">
+        <small class="text-muted" style="font-size:0.7rem;">اضغط Enter للإرسال • محرك معرفي مرتبط ببيانات النظام</small>
+        <a href="{% url 'assistant:chat_page' %}" class="small text-decoration-none fw-bold" style="font-size:0.72rem;">سجل المحادثات الكامل</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  if (window.__caqaAssistantInitialized) return;
+  window.__caqaAssistantInitialized = true;
+
+  const ROBOT_SVG_SM = '<svg viewBox="0 0 36 36" width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="18" y1="3" x2="18" y2="8" stroke="#facc15" stroke-width="2.4" stroke-linecap="round"/><circle cx="18" cy="3" r="2.2" fill="#facc15"/><rect x="6" y="8" width="24" height="20" rx="6" fill="#fff" stroke="#c49a45" stroke-width="1.8"/><circle cx="13.5" cy="16.5" r="2.5" fill="#0b2447"/><circle cx="22.5" cy="16.5" r="2.5" fill="#0b2447"/><path d="M13 22.5C14.6 24.4 21.4 24.4 23 22.5" stroke="#148a60" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  function getCookie(name) {
+    const m = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+    return m ? decodeURIComponent(m.pop()) : '';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // XSS-safe rich Markdown renderer (supports headings, lists, tables, callouts & collapsible details)
+  function formatMarkdownSafe(raw) {
+    const escaped = escapeHtml(raw);
+    const lines = escaped.split('\n');
+    let html = '';
+    let inUl = false;
+    let inOl = false;
+    let inCallout = false;
+    let inDetails = false;
+
+    function closeLists() {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    }
+    function closeCallout() {
+      if (inCallout) { html += '</div>'; inCallout = false; }
+    }
+    function inlineFmt(txt) {
+      return txt
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>');
+    }
+    function parseTableRow(rowLine) {
+      return rowLine.replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); });
+    }
+    function isSeparatorRow(rowLine) {
+      return /^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(rowLine);
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) {
+        closeLists();
+        closeCallout();
+        continue;
+      }
+      // Visual Workflow Flow Diagram: [[FLOW:Title|Step 1|Step 2|...]]
+      const flowMatch = line.match(/^\[\[FLOW:(.*)\]\]$/);
+      if (flowMatch) {
+        closeLists();
+        closeCallout();
+        const segs = flowMatch[1].split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (segs.length >= 2) {
+          const fTitle = segs[0];
+          const fSteps = segs.slice(1);
+          html += '<div class="caqa-ai-flow"><div class="caqa-ai-flow-title"><i class="fa-solid fa-diagram-project text-success"></i> ' + inlineFmt(fTitle) + '</div><div class="caqa-ai-flow-steps">';
+          fSteps.forEach(function (st, idx) {
+            if (idx > 0) html += '<span class="caqa-ai-flow-arrow">←</span>';
+            html += '<span class="caqa-ai-flow-node">' + inlineFmt(st) + '</span>';
+          });
+          html += '</div></div>';
+        }
+        continue;
+      }
+      // Collapsible details markers: [[DETAILS_START:Title]] ... [[DETAILS_END]]
+      const detStart = line.match(/^\[\[DETAILS_START:(.*)\]\]$/);
+      if (detStart) {
+        closeLists();
+        closeCallout();
+        if (!inDetails) {
+          html += '<details class="caqa-ai-details"><summary>' + inlineFmt(detStart[1].trim() || 'عرض التفاصيل الكاملة') + '</summary><div class="caqa-ai-details-body">';
+          inDetails = true;
+        }
+        continue;
+      }
+      if (line === '[[DETAILS_END]]') {
+        closeLists();
+        closeCallout();
+        if (inDetails) {
+          html += '</div></details>';
+          inDetails = false;
+        }
+        continue;
+      }
+      // Blockquote / Direct Answer Callout (> ...)
+      if (line.startsWith('&gt; ') || line === '&gt;') {
+        closeLists();
+        if (!inCallout) { html += '<div class="caqa-ai-callout">'; inCallout = true; }
+        const content = line === '&gt;' ? '' : line.slice(5).trim();
+        if (content) {
+          html += '<p class="mb-1">' + inlineFmt(content) + '</p>';
+        }
+        continue;
+      } else {
+        closeCallout();
+      }
+      // Markdown Table (header | separator | rows...)
+      if (line.startsWith('|') && line.endsWith('|') && i + 1 < lines.length && isSeparatorRow(lines[i + 1].trim())) {
+        closeLists();
+        const headers = parseTableRow(line);
+        i += 2; // skip header and separator
+        html += '<div class="caqa-ai-table-wrap"><table class="caqa-ai-table"><thead><tr>';
+        headers.forEach(function (h) { html += '<th>' + inlineFmt(h) + '</th>'; });
+        html += '</tr></thead><tbody>';
+        while (i < lines.length) {
+          const rLine = lines[i].trim();
+          if (!rLine.startsWith('|') || !rLine.endsWith('|')) {
+            i -= 1;
+            break;
+          }
+          const cells = parseTableRow(rLine);
+          html += '<tr>';
+          cells.forEach(function (c) { html += '<td>' + inlineFmt(c) + '</td>'; });
+          html += '</tr>';
+          i += 1;
+        }
+        html += '</tbody></table></div>';
+        continue;
+      }
+      if (line === '---') {
+        closeLists();
+        html += '<hr class="my-2 opacity-25">';
+        continue;
+      }
+      if (line.startsWith('#### ')) {
+        closeLists();
+        html += '<h6 class="caqa-ai-subh">' + inlineFmt(line.slice(5)) + '</h6>';
+        continue;
+      }
+      if (line.startsWith('### ')) {
+        closeLists();
+        html += '<h6>' + inlineFmt(line.slice(4)) + '</h6>';
+        continue;
+      }
+      if (line.startsWith('- ') || line.startsWith('• ')) {
+        if (inOl) { html += '</ol>'; inOl = false; }
+        if (!inUl) { html += '<ul>'; inUl = true; }
+        html += '<li>' + inlineFmt(line.slice(2)) + '</li>';
+        continue;
+      }
+      const olMatch = line.match(/^(\d+)\.\s+(.*)$/);
+      if (olMatch) {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (!inOl) { html += '<ol>'; inOl = true; }
+        html += '<li>' + inlineFmt(olMatch[2]) + '</li>';
+        continue;
+      }
+      closeLists();
+      html += '<p class="mb-2">' + inlineFmt(line) + '</p>';
+    }
+    closeLists();
+    closeCallout();
+    if (inDetails) { html += '</div></details>'; }
+    return html;
+  }
+
+  window.caqaFormatAssistantMarkdown = formatMarkdownSafe;
+  window.caqaRobotSvgSm = ROBOT_SVG_SM;
+
+  window.caqaMountAssistantChat = function (opts) {
+    const feed = document.getElementById(opts.feedId);
+    const msgContainer = document.getElementById(opts.messagesId);
+    const chipsContainer = document.getElementById(opts.chipsId);
+    const greetingEl = document.getElementById(opts.greetingId);
+    const form = document.getElementById(opts.formId);
+    const input = document.getElementById(opts.inputId);
+    const sendBtn = document.getElementById(opts.sendBtnId);
+    const newChatBtn = document.getElementById(opts.newChatBtnId);
+    if (!feed || !msgContainer || !form || !input) return null;
+
+    let currentConvId = opts.initialConvId || null;
+    let isBootstrapped = false;
+    let isBusy = false;
+
+    function scrollToBottom() {
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function renderChips(prompts) {
+      if (!chipsContainer) return;
+      chipsContainer.innerHTML = '';
+      (prompts || []).forEach(function (q) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'caqa-ai-chip';
+        btn.textContent = q;
+        btn.addEventListener('click', function () {
+          sendQuestion(q);
+        });
+        chipsContainer.appendChild(btn);
+      });
+    }
+
+    function appendMessage(msg) {
+      const isBot = msg.sender === 'ASSISTANT';
+      const wrap = document.createElement('div');
+      wrap.className = 'caqa-ai-msg ' + (isBot ? 'bot' : 'user');
+
+      const avatar = document.createElement('div');
+      avatar.className = 'caqa-ai-avatar ' + (isBot ? 'bot' : 'user');
+      avatar.innerHTML = isBot ? ROBOT_SVG_SM : '<i class="fa-solid fa-user"></i>';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'caqa-ai-bubble';
+      bubble.innerHTML = isBot ? formatMarkdownSafe(msg.content) : escapeHtml(msg.content).replace(/\n/g, '<br>');
+
+      if (isBot && msg.suggested_links && msg.suggested_links.length) {
+        const linksDiv = document.createElement('div');
+        linksDiv.className = 'd-flex flex-wrap gap-1 mt-2 pt-2 border-top';
+        msg.suggested_links.forEach(function (lk) {
+          const a = document.createElement('a');
+          a.href = lk.url;
+          a.className = 'caqa-ai-link-btn';
+          a.innerHTML = '<i class="fa-solid fa-arrow-up-left-from-square"></i> ' + escapeHtml(lk.label);
+          linksDiv.appendChild(a);
+        });
+        bubble.appendChild(linksDiv);
+      }
+
+      if (isBot && msg.related_questions && msg.related_questions.length) {
+        const relDiv = document.createElement('div');
+        relDiv.className = 'mt-2 pt-2 border-top';
+        const lbl = document.createElement('div');
+        lbl.className = 'text-muted mb-1';
+        lbl.style.fontSize = '0.72rem';
+        lbl.textContent = 'أسئلة ذات صلة:';
+        relDiv.appendChild(lbl);
+        const chipRow = document.createElement('div');
+        chipRow.className = 'd-flex flex-wrap gap-1';
+        msg.related_questions.slice(0, 3).forEach(function (rq) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'caqa-ai-chip';
+          b.style.fontSize = '0.72rem';
+          b.textContent = rq;
+          b.addEventListener('click', function () { sendQuestion(rq); });
+          chipRow.appendChild(b);
+        });
+        relDiv.appendChild(chipRow);
+        bubble.appendChild(relDiv);
+      }
+
+      if (isBot && msg.id) {
+        const meta = document.createElement('div');
+        meta.className = 'd-flex justify-content-between align-items-center mt-2 pt-1 text-muted';
+        meta.style.fontSize = '0.7rem';
+        meta.innerHTML = '<span>' + escapeHtml(msg.created_at || '') + '</span>';
+
+        const fbWrap = document.createElement('span');
+        fbWrap.className = 'd-inline-flex gap-1 align-items-center';
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'btn btn-xs py-0 px-1 ' + (msg.was_helpful === true ? 'btn-success' : 'btn-outline-secondary');
+        upBtn.title = 'إجابة مفيدة';
+        upBtn.innerHTML = '<i class="fa-regular fa-thumbs-up"></i>';
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'btn btn-xs py-0 px-1 ' + (msg.was_helpful === false ? 'btn-danger' : 'btn-outline-secondary');
+        downBtn.title = 'تحتاج تحسيناً';
+        downBtn.innerHTML = '<i class="fa-regular fa-thumbs-down"></i>';
+
+        function sendFeedback(helpful) {
+          fetch('/assistant/api/feedback/' + msg.id + '/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+            body: JSON.stringify({ helpful: helpful })
+          }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.ok) {
+              upBtn.className = 'btn btn-xs py-0 px-1 ' + (helpful ? 'btn-success' : 'btn-outline-secondary');
+              downBtn.className = 'btn btn-xs py-0 px-1 ' + (!helpful ? 'btn-danger' : 'btn-outline-secondary');
+            }
+          }).catch(function () {});
+        }
+        upBtn.addEventListener('click', function () { sendFeedback(true); });
+        downBtn.addEventListener('click', function () { sendFeedback(false); });
+        fbWrap.appendChild(upBtn);
+        fbWrap.appendChild(downBtn);
+        meta.appendChild(fbWrap);
+        bubble.appendChild(meta);
+      }
+
+      wrap.appendChild(avatar);
+      wrap.appendChild(bubble);
+      msgContainer.appendChild(wrap);
+      scrollToBottom();
+    }
+
+    function showTyping() {
+      const el = document.createElement('div');
+      el.className = 'caqa-ai-msg bot';
+      el.id = opts.feedId + '_typing';
+      el.innerHTML = '<div class="caqa-ai-avatar bot">' + ROBOT_SVG_SM + '</div><div class="caqa-ai-bubble"><div class="caqa-ai-typing"><span></span><span></span><span></span></div></div>';
+      msgContainer.appendChild(el);
+      scrollToBottom();
+      return el;
+    }
+
+    function loadBootstrap(convIdOverride) {
+      const targetConv = convIdOverride || currentConvId;
+      const url = '/assistant/api/bootstrap/' + (targetConv ? ('?conversation_id=' + encodeURIComponent(targetConv)) : '');
+      fetch(url, { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.ok) return;
+          isBootstrapped = true;
+          currentConvId = data.conversation_id;
+          if (greetingEl && data.greeting) greetingEl.textContent = data.greeting;
+          renderChips(data.quick_prompts || []);
+          msgContainer.innerHTML = '';
+          (data.messages || []).forEach(appendMessage);
+          scrollToBottom();
+        })
+        .catch(function () {});
+    }
+
+    function sendQuestion(text) {
+      const q = (text || '').trim();
+      if (!q || isBusy) return;
+      isBusy = true;
+      if (sendBtn) sendBtn.disabled = true;
+      input.value = '';
+      input.style.height = 'auto';
+
+      appendMessage({ sender: 'USER', content: q });
+      const typingEl = showTyping();
+
+      fetch('/assistant/api/ask/', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ question: q, conversation_id: currentConvId })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+          if (data.ok) {
+            currentConvId = data.conversation_id;
+            appendMessage({
+              id: data.message_id,
+              sender: 'ASSISTANT',
+              content: data.answer,
+              suggested_links: data.suggested_links || [],
+              related_questions: data.related_questions || [],
+              created_at: data.created_at
+            });
+          } else {
+            appendMessage({ sender: 'ASSISTANT', content: data.error || 'حدث خطأ أثناء معالجة السؤال.' });
+          }
+        })
+        .catch(function () {
+          if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+          appendMessage({ sender: 'ASSISTANT', content: 'تعذر الاتصال بالخادم حالياً، يرجى المحاولة مرة أخرى.' });
+        })
+        .finally(function () {
+          isBusy = false;
+          if (sendBtn) sendBtn.disabled = false;
+          input.focus();
+        });
+    }
+
+    // Live Smart Autocomplete Dropdown (Phase 3 — debounced, keyboard-accessible)
+    const suggestHost = form.parentElement;
+    let suggestBox = null;
+    let suggestItems = [];
+    let activeSuggestIdx = -1;
+    let suggestTimer = null;
+
+    if (suggestHost) {
+      if (getComputedStyle(suggestHost).position === 'static') {
+        suggestHost.style.position = 'relative';
+      }
+      suggestBox = document.createElement('div');
+      suggestBox.className = 'caqa-ai-suggest-box';
+      suggestBox.setAttribute('role', 'listbox');
+      suggestHost.appendChild(suggestBox);
+    }
+
+    function hideSuggestions() {
+      if (suggestBox) {
+        suggestBox.style.display = 'none';
+        suggestBox.innerHTML = '';
+      }
+      suggestItems = [];
+      activeSuggestIdx = -1;
+    }
+
+    function renderSuggestions(items) {
+      if (!suggestBox) return;
+      suggestItems = items || [];
+      activeSuggestIdx = -1;
+      if (!suggestItems.length) {
+        hideSuggestions();
+        return;
+      }
+      suggestBox.innerHTML = '';
+      suggestItems.forEach(function (item, idx) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'caqa-ai-suggest-item';
+        btn.innerHTML = '<span>' + escapeHtml(item.text) + '</span><span class="caqa-ai-suggest-badge">' + escapeHtml(item.badge || '') + '</span>';
+        btn.addEventListener('mousedown', function (ev) {
+          ev.preventDefault();
+          hideSuggestions();
+          sendQuestion(item.text);
+        });
+        suggestBox.appendChild(btn);
+      });
+      suggestBox.style.display = 'block';
+    }
+
+    function highlightSuggestion(newIdx) {
+      if (!suggestBox || !suggestItems.length) return;
+      const btns = suggestBox.querySelectorAll('.caqa-ai-suggest-item');
+      activeSuggestIdx = (newIdx + btns.length) % btns.length;
+      btns.forEach(function (b, i) { b.classList.toggle('active', i === activeSuggestIdx); });
+    }
+
+    input.addEventListener('input', function () {
+      const val = (input.value || '').trim();
+      if (suggestTimer) clearTimeout(suggestTimer);
+      if (val.length < 2) {
+        hideSuggestions();
+        return;
+      }
+      suggestTimer = setTimeout(function () {
+        fetch('/assistant/api/suggest/?q=' + encodeURIComponent(val), { credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.ok && document.activeElement === input) {
+              renderSuggestions(d.suggestions || []);
+            }
+          })
+          .catch(function () {});
+      }, 220);
+    });
+
+    input.addEventListener('blur', function () {
+      setTimeout(hideSuggestions, 160);
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      hideSuggestions();
+      sendQuestion(input.value);
+    });
+
+    input.addEventListener('keydown', function (e) {
+      if (suggestBox && suggestBox.style.display === 'block' && suggestItems.length) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          highlightSuggestion(activeSuggestIdx + 1);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          highlightSuggestion(activeSuggestIdx < 0 ? suggestItems.length - 1 : activeSuggestIdx - 1);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          hideSuggestions();
+          return;
+        }
+        if (e.key === 'Enter' && !e.shiftKey && activeSuggestIdx >= 0) {
+          e.preventDefault();
+          const chosen = suggestItems[activeSuggestIdx];
+          hideSuggestions();
+          if (chosen) sendQuestion(chosen.text);
+          return;
+        }
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        hideSuggestions();
+        sendQuestion(input.value);
+      }
+    });
+
+    if (newChatBtn) {
+      newChatBtn.addEventListener('click', function () {
+        fetch('/assistant/api/new-conversation/', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'X-CSRFToken': getCookie('csrftoken') }
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.ok) {
+              currentConvId = data.conversation_id;
+              msgContainer.innerHTML = '';
+              renderChips(data.quick_prompts || []);
+              input.focus();
+            }
+          })
+          .catch(function () {});
+      });
+    }
+
+    return {
+      ensureLoaded: function () { if (!isBootstrapped) loadBootstrap(); },
+      reload: loadBootstrap,
+      ask: sendQuestion
+    };
+  };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const drawer = document.getElementById('caqaAssistantDrawer');
+    if (!drawer) return;
+    const controller = window.caqaMountAssistantChat({
+      feedId: 'caqaAiFeed',
+      messagesId: 'caqaAiMessages',
+      chipsId: 'caqaAiQuickChips',
+      greetingId: 'caqaAiGreeting',
+      formId: 'caqaAiForm',
+      inputId: 'caqaAiInput',
+      sendBtnId: 'caqaAiSendBtn',
+      newChatBtnId: 'caqaAiNewChatBtn'
+    });
+    if (controller) {
+      drawer.addEventListener('show.bs.offcanvas', function () {
+        controller.ensureLoaded();
+      });
+      drawer.addEventListener('shown.bs.offcanvas', function () {
+        const inp = document.getElementById('caqaAiInput');
+        if (inp) inp.focus();
+      });
+    }
+  });
+})();
+</script>

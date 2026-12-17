@@ -24,7 +24,18 @@ from django.utils._os import safe_join
 
 PUBLIC_PREFIXES = (
     'certificates/qr/',
+    'institutions/licenses_vault/qr/',
     'standards/versions/',
+    'branding/council/',
+    'branding/mohe/',
+    'branding/institutions/',
+    'branding/colleges/',
+)
+
+# Authenticated-user display assets (personal electronic signatures & official stamps shown on profiles & reports)
+AUTHENTICATED_DISPLAY_PREFIXES = (
+    'accounts/signatures/',
+    'accounts/stamps/',
 )
 
 # (path prefix, model label, file field). Order matters: first match wins.
@@ -34,6 +45,12 @@ FILE_OWNERS = (
     ('reports/drafts/', 'accreditation.ExternalReviewReport', 'draft_report_file'),
     ('reports/replies/', 'accreditation.ExternalReviewReport', 'institution_reply_file'),
     ('reports/final/', 'accreditation.ExternalReviewReport', 'final_report_file'),
+    ('reports/final_external/', 'accreditation.FinalExternalEvaluationReport', 'signed_report_pdf'),
+    ('reviewer_tasks/', 'accreditation.ReviewerTaskAssignment', 'member_attachment'),
+    ('visit_minutes/', 'accreditation.ReviewerVisitMinutes', 'minutes_document_file'),
+    ('desk_reports/', 'accreditation.ReviewerDeskReport', 'report_file'),
+    ('clarifications/', 'accreditation.ReviewerClarificationRequest', 'response_attachment'),
+    ('circulars/', 'decisions.OfficialCircular', 'attachment'),
     ('appeals/reports/', 'accreditation.GrievanceAppeal', 'committee_chair_report'),
     ('appeals/', 'accreditation.GrievanceAppeal', 'supporting_document'),
     ('grievances/petitions/', 'grievances.GrievanceAppeal', 'petition_document'),
@@ -54,7 +71,34 @@ FILE_OWNERS = (
     ('uploads/library/', 'accounts.UserDocument', 'file'),
 )
 
-INSTITUTION_ROLES = ('INSTITUTION_OFFICER', 'UNIVERSITY_PRESIDENT')
+INSTITUTION_ROLES = (
+    'INSTITUTION_OFFICER',
+    'UNIVERSITY_PRESIDENT',
+    'COLLEGE_DEAN',
+    'COLLEGE_QUALITY_OFFICER',
+)
+
+INTERNAL_MEDIA_ROLES = {
+    'ADMIN',
+    'PRIME_MINISTER',
+    'MINISTER',
+    'MOHE_EDUCATIONAL_SECTOR',
+    'SUPREME_COUNCIL_HE',
+    'MOHE_ADMISSIONS_DIRECTOR',
+    'COUNCIL_CHAIRMAN',
+    'COUNCIL_VICE_CHAIRMAN',
+    'BOARD_MEMBER',
+    'COUNCIL_SECRETARY_GENERAL',
+    'COUNCIL_SECRETARY',
+    'DG_ACCREDITATION',
+    'DG_EVALUATION',
+    'DG_QUALITY',
+    'DG_FINANCE_ADMIN',
+    'LEGAL_DIRECTOR',
+    'IT_DIRECTOR',
+    'MEDIA_DIRECTOR',
+    'SURVEILLANCE_AUDITOR',
+}
 
 # Files an institution may see when they concern its own application.
 INSTITUTION_VISIBLE = {
@@ -161,9 +205,15 @@ def can_access_media(user, label, obj):
             return False
         if grievance is not None:
             return grievance.institution_id == user.institution_id
-        return application is not None and application.institution_id == user.institution_id
+        if application is None or application.institution_id != user.institution_id:
+            return False
+        if user.role in ('COLLEGE_DEAN', 'COLLEGE_QUALITY_OFFICER') and user.college_id:
+            app_col = getattr(application, 'effective_college', None)
+            if not app_col or app_col.pk != user.college_id:
+                return False
+        return True
 
-    if user.role == 'EXTERNAL_REVIEWER' and not user.is_staff:
+    if user.role == 'EXTERNAL_REVIEWER':
         if grievance is not None:
             return _grievance_committee_cleared(user, grievance)
         return label in REVIEWER_VISIBLE and application is not None and _reviewer_cleared(user, application)
@@ -174,8 +224,10 @@ def can_access_media(user, label, obj):
     if label == 'decisions.CouncilMeetingAttachment' and obj.is_confidential:
         return bool(getattr(user, 'is_board', False) or getattr(user, 'is_council', False))
 
-    # Remaining internal roles (council, board, directorates, ministry)
-    return True
+    # Fail-closed: ONLY explicitly listed internal council/board/secretariat/ministry roles may access internal media
+    if user.role in INTERNAL_MEDIA_ROLES:
+        return True
+    return False
 
 
 def protected_media(request, path):
@@ -191,29 +243,43 @@ def protected_media(request, path):
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path())
 
-        label, obj = _resolve_owner(path)
-        if obj is None:
-            # Orphan or unmapped file: internal staff only
-            allowed = request.user.is_superuser or (
-                request.user.is_staff
-                and request.user.role not in INSTITUTION_ROLES + ('EXTERNAL_REVIEWER', 'GRIEVANCE_COMMITTEE_MEMBER')
-            )
+        if path.startswith(AUTHENTICATED_DISPLAY_PREFIXES):
+            allowed = True
         else:
-            allowed = can_access_media(request.user, label, obj)
-        if not allowed:
-            from apps.accounts.models import record_audit_log
-            record_audit_log(
-                user=request.user,
-                action='MEDIA_ACCESS_DENIED',
-                target_model=label or 'media',
-                target_id=getattr(obj, 'pk', ''),
-                details=f"رفض الوصول إلى الملف ({path}).",
-                request=request,
-            )
-            return HttpResponseForbidden("غير مصرح لك بالاطلاع على هذا الملف.")
+            label, obj = _resolve_owner(path)
+            if obj is None:
+                # Orphan or unmapped file: internal CAQA staff & directorates only
+                allowed = request.user.is_superuser or (
+                    request.user.role not in INSTITUTION_ROLES + ('COLLEGE_DEAN', 'COLLEGE_QUALITY_OFFICER', 'EXTERNAL_REVIEWER', 'GRIEVANCE_COMMITTEE_MEMBER', 'PUBLIC_VERIFIER')
+                )
+            else:
+                allowed = can_access_media(request.user, label, obj)
+            if not allowed:
+                from apps.accounts.models import record_audit_log
+                record_audit_log(
+                    user=request.user,
+                    action='MEDIA_ACCESS_DENIED',
+                    target_model=label or 'media',
+                    target_id=getattr(obj, 'pk', ''),
+                    details=f"رفض الوصول إلى الملف ({path}).",
+                    request=request,
+                )
+                return HttpResponseForbidden("غير مصرح لك بالاطلاع على هذا الملف.")
 
-    content_type, _ = mimetypes.guess_type(full_path)
-    response = FileResponse(open(full_path, 'rb'), content_type=content_type or 'application/octet-stream')
+    ext = os.path.splitext(full_path)[1].lower()
+    explicit_mime = {
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+    }.get(ext)
+    content_type = explicit_mime or mimetypes.guess_type(full_path)[0] or 'application/octet-stream'
+    response = FileResponse(open(full_path, 'rb'), content_type=content_type)
     response['X-Content-Type-Options'] = 'nosniff'
-    response['Cache-Control'] = 'private, no-store' if not path.startswith(PUBLIC_PREFIXES) else 'public, max-age=3600'
+    if ext == '.svg':
+        response['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'"
+    response['Cache-Control'] = 'private, max-age=300' if path.startswith(AUTHENTICATED_DISPLAY_PREFIXES) else (
+        'private, no-store' if not path.startswith(PUBLIC_PREFIXES) else 'public, max-age=3600'
+    )
     return response

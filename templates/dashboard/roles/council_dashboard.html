@@ -343,8 +343,8 @@
                                 <td><small class="text-muted">{{ b.proposed_decision_text|truncatechars:45 }}</small></td>
                                 <td class="text-center">
                                     {% if is_chairman_user %}
-                                    <a href="{% url 'decisions:ballot_close_and_tally' b.pk %}" class="btn btn-sm btn-danger fw-bold">
-                                        <i class="fa-solid fa-gavel me-1"></i> ترجيح الكفة وإصدار القرار
+                                    <a href="{% url 'decisions:meeting_detail' b.meeting_id %}" class="btn btn-sm btn-danger fw-bold">
+                                        <i class="fa-solid fa-gavel me-1"></i> فتح الجلسة لترجيح الكفة
                                     </a>
                                     {% else %}
                                     <span class="badge bg-secondary">بانتظار ترجيح رئيس المجلس</span>
@@ -408,8 +408,8 @@
                         <td class="text-center">
                             <div class="btn-group">
                                 {% if not item.has_voted %}
-                                <a href="{% url 'decisions:ballot_cast_vote' item.ballot.pk %}" class="btn btn-sm btn-warning fw-bold">
-                                    <i class="fa-solid fa-fingerprint me-1"></i> التصويت السري الآن
+                                <a href="{% url 'decisions:meeting_detail' item.ballot.meeting_id %}" class="btn btn-sm btn-warning fw-bold">
+                                    <i class="fa-solid fa-fingerprint me-1"></i> فتح قاعة التصويت
                                 </a>
                                 {% else %}
                                 <button class="btn btn-sm btn-outline-success" disabled>
@@ -417,9 +417,12 @@
                                 </button>
                                 {% endif %}
                                 {% if is_chairman_user or user.role == 'COUNCIL_SECRETARY' %}
-                                <a href="{% url 'decisions:ballot_close_and_tally' item.ballot.pk %}" class="btn btn-sm btn-outline-danger" title="إغلاق وفرز الأصوات">
-                                    <i class="fa-solid fa-lock me-1"></i> فرز وإغلاق
-                                </a>
+                                <form method="POST" action="{% url 'decisions:ballot_close_and_tally' item.ballot.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="إغلاق وفرز الأصوات">
+                                        <i class="fa-solid fa-lock me-1"></i> فرز وإغلاق
+                                    </button>
+                                </form>
                                 {% endif %}
                             </div>
                         </td>

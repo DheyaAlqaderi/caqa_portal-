@@ -1,0 +1,473 @@
+{% extends 'base.html' %}
+{% block title %}{{ profile.title }} | بوابة الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-2">
+    <!-- Hero Banner -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0f1e2f 0%, #1e3a5f 55%, #0b6848 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    <i class="fa-solid {{ profile.icon }} me-1"></i> {{ profile.badge }}
+                </span>
+                <h3 class="fw-bold mb-1">{{ profile.title }}</h3>
+                <p class="small text-white-50 mb-0">{{ profile.subtitle }}</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-warning fw-bold shadow-sm">
+                    <i class="fa-solid fa-door-open me-1"></i> بوابة طلبات افتتاح الكليات والأقسام والبرامج
+                </a>
+                <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-success fw-bold shadow-sm">
+                    <i class="fa-solid fa-file-shield me-1"></i> شهادات التراخيص الأولية والنهائية
+                </a>
+                <a href="{% url 'institutions:list' %}" class="btn btn-outline-light fw-bold">
+                    <i class="fa-solid fa-school me-1"></i> دليل الجامعات والمؤسسات
+                </a>
+                <a href="{% url 'decisions:national_quality_reports_list' %}" class="btn btn-outline-warning fw-bold">
+                    <i class="fa-solid fa-chart-line me-1"></i> التقارير الوطنية (م41)
+                </a>
+                <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="btn btn-outline-info fw-bold">
+                    <i class="fa-solid fa-graduation-cap me-1"></i> التحقق للمعادلة
+                </a>
+                <a href="{% url 'public_registry' %}" class="btn btn-outline-light fw-bold">
+                    <i class="fa-solid fa-shield-halved me-1"></i> السجل الوطني
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">إجمالي طلبات الافتتاح</div>
+                    <div class="fs-2 fw-bold text-primary">{{ opening_stats.total }}</div>
+                    <div class="small text-muted">كليات وأقسام وبرامج</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">بانتظار الفحص المبدئي بالوزارة</div>
+                    <div class="fs-2 fw-bold text-warning">{{ opening_stats.pending_screening }}</div>
+                    <div class="small text-muted">قطاع الشؤون التعليمية / الأهلي</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">قيد التقييم في مجلس الاعتماد</div>
+                    <div class="fs-2 fw-bold text-info">{{ opening_stats.in_caqa_review }}</div>
+                    <div class="small text-muted">فحص مكتبي وميداني ومجلس إدارة</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">مرخّصة وزارياً ونهائياً</div>
+                    <div class="fs-2 fw-bold text-success">{{ opening_stats.licensed }}</div>
+                    <div class="small text-muted">بانتظار قرار الوزير: {{ opening_stats.pending_final_license }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Primary Role-Scoped Queue -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-list-check text-success me-2"></i> {{ profile.primary_queue_title }}
+            </h5>
+            <span class="badge bg-primary">{{ profile.primary_queue|length }} ملف</span>
+        </div>
+        <div class="card-body p-0">
+            {% if profile.primary_queue %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الطلب</th>
+                            <th>المؤسسة التعليمية</th>
+                            <th>نوع الكيان</th>
+                            <th>اسم الكلية / القسم / البرنامج</th>
+                            <th>السعة المقترحة / المعتمدة</th>
+                            <th>المرحلة الحالية</th>
+                            <th class="text-center">الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in profile.primary_queue %}
+                        <tr>
+                            <td class="font-monospace fw-bold">{{ item.request_number }}</td>
+                            <td>
+                                <strong>{{ item.institution.name }}</strong>
+                                <div class="text-muted" style="font-size:0.75rem;">{{ item.institution.get_institution_type_display }}</div>
+                            </td>
+                            <td><span class="badge bg-info text-dark">{{ item.get_entity_type_display }}</span></td>
+                            <td class="fw-bold">{{ item.proposed_name }}</td>
+                            <td>
+                                {% if item.approved_seat_capacity %}
+                                <span class="badge bg-success">{{ item.approved_seat_capacity }} مقعد (معتمد)</span>
+                                {% else %}
+                                <span class="badge bg-light text-dark border">{{ item.proposed_capacity }} مقعد (مقترح)</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="badge bg-secondary">{{ item.get_stage_display }}</span></td>
+                            <td class="text-center">
+                                <a href="{% url 'institutions:opening_detail' item.pk %}" class="btn btn-sm btn-outline-primary fw-bold">
+                                    <i class="fa-solid fa-folder-open me-1"></i> فتح الملف
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-4 text-center text-muted">
+                <i class="fa-solid fa-inbox fa-2x mb-2 opacity-50"></i>
+                <div class="fw-bold">لا توجد ملفات معلّقة حالياً في قائمة عملك المباشرة.</div>
+                <div class="small mt-1">يمكنك استعراض جميع طلبات الافتتاح والتراخيص من <a href="{% url 'institutions:opening_dashboard' %}">بوابة طلبات الافتتاح</a>.</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- National Institutions Summary -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-university me-1"></i> المؤشرات الوطنية للتعليم العالي</h6>
+                    <ul class="list-unstyled small mb-0">
+                        <li class="d-flex justify-content-between py-1 border-bottom"><span>إجمالي المؤسسات المسجلة</span><strong>{{ kpis.total_institutions }}</strong></li>
+                        <li class="d-flex justify-content-between py-1 border-bottom"><span>الجامعات الحكومية</span><strong>{{ kpis.public_universities }}</strong></li>
+                        <li class="d-flex justify-content-between py-1 border-bottom"><span>الجامعات الأهلية / الخاصة</span><strong>{{ kpis.private_universities }}</strong></li>
+                        <li class="d-flex justify-content-between py-1 border-bottom"><span>إجمالي البرامج الأكاديمية</span><strong>{{ kpis.total_programs }}</strong></li>
+                        <li class="d-flex justify-content-between py-1 border-bottom"><span>أوامر تنسيق مشترك معلّقة</span><strong class="text-danger">{{ opening_stats.pending_joint_orders }}</strong></li>
+                        <li class="d-flex justify-content-between py-1"><span>برامج موقوفة / مسحوبة القبول</span><strong class="text-danger">{{ opening_stats.programs_blocked }}</strong></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold text-dark">
+                    <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> أحدث حركة طلبات الافتتاح والتراخيص في الوزارة
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_requests %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 small align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>الرقم</th>
+                                    <th>المؤسسة</th>
+                                    <th>الكيان المقترح</th>
+                                    <th>الحالة</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for req in recent_requests|slice:":8" %}
+                                <tr>
+                                    <td class="font-monospace">{{ req.request_number }}</td>
+                                    <td>{{ req.institution.name }}</td>
+                                    <td class="fw-bold">{{ req.proposed_name }}</td>
+                                    <td><span class="badge bg-light text-dark border">{{ req.get_stage_display }}</span></td>
+                                    <td class="text-end">
+                                        <a href="{% url 'institutions:opening_detail' req.pk %}" class="btn btn-xs btn-outline-secondary py-0 px-2">عرض</a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-center text-muted small">لا توجد طلبات افتتاح مسجلة بعد.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if is_admissions_view %}
+    <!-- ====================================================================== -->
+    <!-- MOHE_ADMISSIONS_DIRECTOR WORKSPACE: JOINT ORDERS & CAPACITY MANAGEMENT -->
+    <!-- ====================================================================== -->
+    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-danger">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0 text-danger">
+                <i class="fa-solid fa-gavel me-2"></i> أوامر التجميد والتحديث المشتركة (المجلس ↔ الوزارة) المحالة لبوابة التنسيق والقبول
+            </h5>
+            <span class="badge bg-danger">{{ admissions_pending_orders|length }} قيد التنفيذ</span>
+        </div>
+        <div class="card-body p-0 small">
+            {% if admissions_pending_orders %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الأمر والمرجع</th>
+                            <th>المؤسسة / البرنامج</th>
+                            <th>الإجراء المطلوب والحالة</th>
+                            <th>توجيه معالي الوزير / الحيثيات</th>
+                            <th style="min-width:340px;">التنفيذ الفعلي في بوابة التنسيق الموحد</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ord in admissions_pending_orders %}
+                        <tr>
+                            <td class="font-monospace fw-bold">
+                                {{ ord.order_number }}
+                                <div class="text-muted fw-normal">{{ ord.source_decree_ref|default:"—" }}</div>
+                            </td>
+                            <td>
+                                <strong>{{ ord.institution.name }}</strong>
+                                {% if ord.program %}<div class="text-primary">{{ ord.program.name }}</div>{% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-danger mb-1">{{ ord.get_action_type_display }}</span>
+                                <div><span class="badge bg-warning text-dark">{{ ord.get_status_display }}</span></div>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ ord.minister_directive|default:ord.justification|truncatechars:140 }}</div>
+                            </td>
+                            <td>
+                                {% if can_manage_admissions %}
+                                <form method="post" action="{% url 'decisions:admissions_execute_joint_order' ord.pk %}" class="row g-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="/decisions/mohe-hub/">
+                                    <div class="col-6">
+                                        <select name="admissions_status" class="form-select form-select-sm">
+                                            {% for val, lbl in admissions_status_choices %}
+                                            <option value="{{ val }}" {% if ord.action_type == 'FREEZE_ADMISSIONS' and val == 'SUSPENDED' %}selected{% elif ord.action_type == 'REVOKE_LICENSE_CLOSURE' and val == 'REVOKED' %}selected{% elif ord.action_type == 'REDUCE_CAPACITY' and val == 'REDUCED' %}selected{% elif ord.action_type == 'UPDATE_ACCREDITED_ADMISSIONS' and val == 'OPEN' %}selected{% endif %}>{{ lbl }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-3">
+                                        <input type="number" name="approved_seat_capacity" min="0" class="form-control form-control-sm" value="{{ ord.recommended_seat_capacity|default:'' }}" placeholder="المقاعد">
+                                    </div>
+                                    <div class="col-3">
+                                        <input type="text" name="admissions_portal_code" class="form-control form-control-sm" placeholder="رمز البوابة">
+                                    </div>
+                                    <div class="col-8">
+                                        <input type="text" name="execution_notes" class="form-control form-control-sm" placeholder="ملاحظات وتأكيد التنفيذ الفعلي...">
+                                    </div>
+                                    <div class="col-4">
+                                        <button type="submit" class="btn btn-sm btn-danger w-100 fw-bold">
+                                            <i class="fa-solid fa-check-double me-1"></i> تنفيذ الآن
+                                        </button>
+                                    </div>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-3 text-center text-muted">لا توجد أوامر تجميد أو تحديث مشتركة معلّقة للتنفيذ حالياً.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Interactive Existing Programs Admissions & Seat Capacity Table -->
+    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-info">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-sliders text-info me-2"></i> إدارة الطاقة الاستيعابية وحالة القبول الموحد للبرامج الأكاديمية القائمة
+            </h5>
+            <form method="get" class="d-flex gap-2 flex-wrap">
+                <input type="text" name="prog_q" value="{{ prog_search }}" class="form-control form-control-sm" style="width:200px;" placeholder="بحث باسم البرنامج أو الجامعة...">
+                <select name="adm_status" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">كل حالات القبول</option>
+                    {% for val, lbl in admissions_status_choices %}
+                    <option value="{{ val }}" {% if adm_status_filter == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-sm btn-primary fw-bold">تصفية</button>
+            </form>
+        </div>
+        <div class="card-body p-0 small">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>الجامعة / الكلية</th>
+                            <th>البرنامج الأكاديمي</th>
+                            <th>الحالة الحالية والسعة</th>
+                            <th style="min-width:420px;">تحديث السعة وحالة القبول في التنسيق الموحد</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for prog in managed_programs %}
+                        <tr>
+                            <td>
+                                <strong>{{ prog.college.institution.name }}</strong>
+                                <div class="text-muted">{{ prog.college.name }}</div>
+                            </td>
+                            <td>
+                                <strong>{{ prog.name }}</strong>
+                                <div class="text-muted font-monospace">{{ prog.admissions_portal_code|default:"بدون رمز تنسيق" }}</div>
+                            </td>
+                            <td>
+                                <span class="badge {% if prog.admissions_status == 'OPEN' %}bg-success{% elif prog.admissions_status == 'REDUCED' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                    {{ prog.get_admissions_status_display }}
+                                </span>
+                                <div class="mt-1 fw-bold">{{ prog.approved_seat_capacity|default:"غير محددة" }} مقعد</div>
+                            </td>
+                            <td>
+                                {% if can_manage_admissions %}
+                                <form method="post" action="{% url 'decisions:admissions_update_program_capacity' prog.pk %}" class="row g-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="/decisions/mohe-hub/">
+                                    <div class="col-4">
+                                        <select name="admissions_status" class="form-select form-select-sm">
+                                            {% for val, lbl in admissions_status_choices %}
+                                            <option value="{{ val }}" {% if prog.admissions_status == val %}selected{% endif %}>{{ lbl }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-2">
+                                        <input type="number" name="approved_seat_capacity" min="0" value="{{ prog.approved_seat_capacity|default:'' }}" class="form-control form-control-sm" placeholder="السعة">
+                                    </div>
+                                    <div class="col-3">
+                                        <input type="text" name="admissions_portal_code" value="{{ prog.admissions_portal_code }}" class="form-control form-control-sm" placeholder="رمز البوابة">
+                                    </div>
+                                    <div class="col-3">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary w-100 fw-bold">حفظ وتحديث</button>
+                                    </div>
+                                    <div class="col-12">
+                                        <input type="text" name="admissions_status_reason" value="{{ prog.admissions_status_reason }}" class="form-control form-control-sm" placeholder="سبب التعديل / القرار الوزاري (يُنذر مجلس الاعتماد آلياً عند الإيقاف أو السحب)...">
+                                    </div>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">لا توجد برامج مطابقة للتصفية الحالية.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if is_ed_sector_view %}
+    <!-- ====================================================================== -->
+    <!-- MOHE_EDUCATIONAL_SECTOR WORKSPACE: PRIVATE COMPLIANCE & SURVEILLANCE   -->
+    <!-- ====================================================================== -->
+    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-warning">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-triangle-exclamation text-warning me-2"></i> متابعة الجامعات الأهلية والمؤسسات المتعثرة في دورات التحسين والجزاءات
+            </h5>
+            <span class="badge bg-warning text-dark">{{ ed_sector_risk_cycles|length }} ملف متابعة</span>
+        </div>
+        <div class="card-body p-0 small">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>ملف التحسين</th><th>المؤسسة / البرنامج</th><th>المرحلة والنتيجة</th><th>التمديدات</th><th>نسبة الإغلاق</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for cyc in ed_sector_risk_cycles %}
+                        <tr>
+                            <td class="font-monospace fw-bold">{{ cyc.cycle_number }}</td>
+                            <td>
+                                <strong>{{ cyc.decision.application.institution.name }}</strong>
+                                <div class="text-muted">{{ cyc.decision.application.institution.get_institution_type_display }}</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">{{ cyc.get_current_stage_display }}</span>
+                                {% if cyc.final_outcome %}<span class="badge bg-danger ms-1">{{ cyc.get_final_outcome_display }}</span>{% endif %}
+                            </td>
+                            <td class="text-center fw-bold">{{ cyc.extension_count }}</td>
+                            <td class="fw-bold text-primary">{{ cyc.completion_percentage }}%</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">لا توجد ملفات تعثّر أو إنذار نهائي مسجلة حالياً.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if is_supreme_council_view %}
+    <!-- ====================================================================== -->
+    <!-- SUPREME_COUNCIL_HE WORKSPACE: ARTICLE 41 REPORTS, POLICIES & DECISIONS -->
+    <!-- ====================================================================== -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100 border-top border-4 border-dark">
+                <div class="card-header bg-white fw-bold">
+                    <i class="fa-solid fa-award text-success me-1"></i> أحدث قرارات الاعتماد الأكاديمي ودرجاتها (للمجلس الأعلى)
+                </div>
+                <div class="card-body p-0 small">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light"><tr><th>القرار</th><th>المؤسسة</th><th>النوع والدرجة</th><th>التاريخ</th></tr></thead>
+                            <tbody>
+                                {% for d in supreme_recent_decisions|slice:":10" %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ d.decree_number }}</td>
+                                    <td>{{ d.application.institution.name }}</td>
+                                    <td>
+                                        <span class="badge bg-success">{{ d.get_decision_type_display }}</span>
+                                        {% if d.accreditation_tier %}<span class="badge bg-warning text-dark">{{ d.get_accreditation_tier_display }}</span>{% endif %}
+                                    </td>
+                                    <td>{{ d.decision_date }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">لا توجد قرارات اعتماد بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100 border-top border-4 border-primary">
+                <div class="card-header bg-white fw-bold">
+                    <i class="fa-solid fa-scale-balanced text-primary me-1"></i> اللوائح الوطنية المعتمدة والتقارير الدورية لحالة الجودة (المادة 41)
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold text-primary mb-2">التقارير الوطنية لحالة الجودة ({{ supreme_quality_reports|length }})</h6>
+                    {% for rpt in supreme_quality_reports|slice:":5" %}
+                    <div class="border rounded p-2 mb-2 bg-light d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong class="font-monospace">{{ rpt.report_number }}</strong> — {{ rpt.title }}
+                            <div class="text-muted">{{ rpt.academic_year }} • {{ rpt.get_status_display }}</div>
+                        </div>
+                        <a href="{% url 'decisions:national_quality_report_detail' rpt.pk %}" class="btn btn-sm btn-outline-primary py-0 fw-bold">عرض وإقرار</a>
+                    </div>
+                    {% empty %}
+                    <div class="text-muted mb-3">لم تُرفع تقارير وطنية دورية لحالة الجودة بعد.</div>
+                    {% endfor %}
+
+                    <h6 class="fw-bold text-success border-top pt-2 mb-2">اللوائح والسياسات الوطنية النافذة ({{ supreme_effective_policies|length }})</h6>
+                    {% for pol in supreme_effective_policies|slice:":5" %}
+                    <div class="d-flex justify-content-between py-1 border-bottom">
+                        <span>{{ pol.title }} <span class="badge bg-light text-dark border">v{{ pol.version_number }}</span></span>
+                        <span class="font-monospace text-muted">{{ pol.ministerial_decree_number|default:"—" }}</span>
+                    </div>
+                    {% empty %}
+                    <div class="text-muted">لا توجد لوائح نافذة حالياً.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

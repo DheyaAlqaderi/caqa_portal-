@@ -61,6 +61,19 @@
           </div>
           {% endif %}
 
+          <!-- Official Grievance Fee Schedule Notice -->
+          {% if grievance_fee_schedule %}
+          <div class="alert alert-info border-info d-flex align-items-start gap-3 mb-4 small">
+            <i class="fa-solid fa-money-bill-wave fs-4 text-success mt-1"></i>
+            <div>
+              <strong>رسوم التظلم المقررة وفق اللائحة المالية للمجلس:</strong>
+              <span class="badge bg-success fs-6 font-monospace ms-1">{{ grievance_fee_schedule.amount_yer|floatformat:0 }} ر.ي</span>
+              <div class="text-muted mt-1">{{ grievance_fee_schedule.service_name }} — {{ grievance_fee_schedule.regulatory_reference }}</div>
+              <div class="text-success fw-semibold mt-1"><i class="fa-solid fa-rotate-left me-1"></i> ملاحظة نظامية: في حال ثبوت صحة التظلم بقرار المجلس، يُوجَّه مدير عام الشؤون المالية تلقائياً بإرجاع كامل رسوم التظلم لرئيس الجامعة.</div>
+            </div>
+          </div>
+          {% endif %}
+
           <form method="post" enctype="multipart/form-data" novalidate>
             {% csrf_token %}
 
@@ -105,7 +118,8 @@
                   <i class="fa-solid fa-receipt me-1 text-success"></i>
                   إشعار / سند سداد الرسوم القانونية <span class="text-danger">*</span>
                 </label>
-                <input type="file" name="fee_receipt_document" class="form-control" accept=".pdf,.jpg,.png" {% if not draft_mode %}required{% endif %}>
+                <input type="file" name="fee_receipt_document" class="form-control mb-2" accept=".pdf,.jpg,.png" {% if not draft_mode %}required{% endif %}>
+                <input type="text" name="fee_receipt_number" value="{% if request.POST.fee_receipt_number %}{{ request.POST.fee_receipt_number }}{% elif draft %}{{ draft.fee_receipt_number }}{% endif %}" class="form-control form-control-sm" placeholder="رقم سند / إشعار السداد البنكي (اختياري)">
                 {% if draft.fee_receipt_document %}<div class="form-text text-success"><i class="fa-solid fa-paperclip me-1"></i>مرفق حالياً: <a href="{{ draft.fee_receipt_document.url }}" target="_blank">عرض الملف</a></div>{% endif %}
               </div>
               <div class="col-12">

@@ -94,13 +94,13 @@ def is_authorized_university_president(user, application):
 
 
 def is_authorized_dg_accreditation(user):
-    """Only DG_ACCREDITATION (مدير عام الاعتماد والتراخيص)."""
-    return bool(user and user.is_authenticated and user.role == User.Roles.DG_ACCREDITATION)
+    """Only DG_ACCREDITATION (مدير عام الاعتماد والتراخيص) or superuser."""
+    return bool(user and user.is_authenticated and (user.role == User.Roles.DG_ACCREDITATION or user.is_superuser))
 
 
 def is_authorized_dg_finance(user):
-    """Only DG_FINANCE_ADMIN (مدير عام الشؤون المالية والإدارية)."""
-    return bool(user and user.is_authenticated and user.role == User.Roles.DG_FINANCE_ADMIN)
+    """Only DG_FINANCE_ADMIN (مدير عام الشؤون المالية والإدارية) or superuser."""
+    return bool(user and user.is_authenticated and (user.role == User.Roles.DG_FINANCE_ADMIN or user.is_superuser))
 
 
 def verify_phase1_report_access(user, application):
@@ -110,6 +110,8 @@ def verify_phase1_report_access(user, application):
     """
     if not user or not user.is_authenticated:
         return False
+    if user.is_superuser:
+        return True
 
     status = application.status
 
@@ -169,7 +171,11 @@ def verify_phase1_report_access(user, application):
         )
 
     if status == ApplicationStatus.REJECTED:
-        return is_authorized_dg_accreditation(user) or is_authorized_dg_finance(user)
+        return (
+            is_authorized_dg_accreditation(user)
+            or is_authorized_dg_finance(user)
+            or user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.COUNCIL_SECRETARY_GENERAL, User.Roles.ADMIN]
+        )
 
     # For ACCEPTED_PENDING_SELF_EVALUATION and subsequent phases: allow authorized CAQA staff / reviewers
     if user.is_council or user.is_board or user.is_staff or user.is_superuser:

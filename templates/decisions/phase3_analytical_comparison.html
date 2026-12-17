@@ -1,0 +1,346 @@
+{% extends 'base.html' %}
+
+{% block title %}تقرير المقارنة التحليلية الرسمي | {{ meeting.meeting_number }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.cmp-file-check-card {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    transition: all 0.18s ease;
+    cursor: pointer;
+    background: #ffffff;
+}
+.cmp-file-check-card:hover {
+    border-color: #0b6848;
+    background: #f0fdf4;
+}
+.cmp-file-check-card.is-selected {
+    border-color: #0b6848;
+    background: #ecfdf5;
+    box-shadow: 0 3px 10px rgba(11, 104, 72, 0.12);
+}
+.cmp-matrix-table th {
+    background-color: #0f1e2f;
+    color: #ffffff;
+    font-weight: 700;
+}
+@media print {
+    .d-print-none { display: none !important; }
+    .card { box-shadow: none !important; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Controls Bar -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 d-print-none">
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'decisions:phase3_meeting_room' meeting.pk %}" class="btn btn-outline-secondary btn-sm fw-bold">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة لقاعة الجلسة والتصويت
+            </a>
+            {% if comparison_ready %}
+            <button type="button" class="btn btn-outline-primary btn-sm fw-bold" data-bs-toggle="collapse" data-bs-target="#reselectFilesPanel">
+                <i class="fa-solid fa-sliders me-1"></i> تعديل الملفات المختارة للمقارنة ({{ selected_files|length }})
+            </button>
+            {% endif %}
+        </div>
+        {% if comparison_ready %}
+        <button onclick="window.print()" class="btn btn-success btn-sm fw-bold px-3 shadow-sm">
+            <i class="fa-solid fa-print me-1"></i> طباعة / تصدير تقرير المقارنة التحليلي الرسمي (PDF)
+        </button>
+        {% endif %}
+    </div>
+
+    {% if selection_error %}
+    <div class="alert alert-warning border-warning shadow-sm d-print-none">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i> <strong>{{ selection_error }}</strong>
+    </div>
+    {% endif %}
+
+    <!-- Interactive File Selector Panel (Always open if not yet generated; collapsible once generated) -->
+    <div id="reselectFilesPanel" class="collapse {% if not comparison_ready %}show{% endif %} mb-4 d-print-none">
+        <div class="card border-primary shadow-sm">
+            <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>
+                    <i class="fa-solid fa-code-compare me-2"></i>
+                    تحديد الملفات والتقارير المدرجة في الجلسة ({{ meeting.meeting_number }}) لإجراء المقارنة التحليلية
+                </span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-xs btn-light text-primary fw-bold py-0 px-2" onclick="caqaToggleAllCmp(true)">تحديد الكل</button>
+                    <button type="button" class="btn btn-xs btn-outline-light fw-bold py-0 px-2" onclick="caqaToggleAllCmp(false)">إلغاء التحديد</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    اختر <strong>ملفين أو تقريرين فأكثر</strong> من الملفات المدرجة في جدول أعمال هذه الجلسة (سواء داخل نفس ملف التقييم لمقارنة الذاتي بالخارجي والشواهد، أو بين عدة ملفات وجامعات مدرجة بالجلسة) ليقوم النظام فوراً بتوليد تقرير مقارنة تحليلي رسمي:
+                </p>
+                <form method="POST" action="{% url 'decisions:phase3_analytical_comparison' meeting.pk %}">
+                    {% csrf_token %}
+                    {% for grp in file_groups %}
+                    <div class="mb-3 p-3 rounded bg-light border">
+                        <div class="fw-bold text-dark mb-2 small">
+                            <span class="badge bg-dark me-1">{{ grp.item.item_number }}</span>
+                            {{ grp.item.title }}
+                        </div>
+                        <div class="row g-2">
+                            {% for f in grp.files %}
+                            <div class="col-md-4 col-sm-6">
+                                <label class="cmp-file-check-card p-2 d-flex align-items-start gap-2 h-100 {% if f.key in selected_keys %}is-selected{% endif %}">
+                                    <input type="checkbox" name="file_keys" value="{{ f.key }}"
+                                           class="form-check-input mt-1 caqa-cmp-cb"
+                                           {% if f.key in selected_keys %}checked{% endif %}
+                                           onchange="this.closest('.cmp-file-check-card').classList.toggle('is-selected', this.checked)">
+                                    <div class="small flex-grow-1">
+                                        <div class="fw-bold text-dark">
+                                            <i class="fa-solid {{ f.icon }} text-primary me-1"></i>{{ f.short_title }}
+                                        </div>
+                                        <div class="text-muted" style="font-size: 0.76rem;">{{ f.subtitle }}</div>
+                                        <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.68rem;">{{ f.category_badge }}</span>
+                                    </div>
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="alert alert-light border text-center text-muted">لا توجد ملفات أو تقارير مدرجة في هذه الجلسة للمقارنة بعد.</div>
+                    {% endfor %}
+
+                    {% if file_groups %}
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+                        <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                            <i class="fa-solid fa-chart-column me-1"></i> توليد تقرير المقارنة التحليلي الرسمي
+                        </button>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- OFFICIAL PRINTABLE ANALYTICAL COMPARISON REPORT                         -->
+    <!-- ======================================================================= -->
+    {% if comparison_ready %}
+    <div class="card border shadow-sm bg-white p-4 p-lg-5" id="officialAnalyticalComparisonReport">
+        <!-- Official Multi-Entity Header -->
+        {% include 'includes/report_header_logos.html' with institution=primary_institution college=primary_college show_council=True show_mohe=False report_title="تقرير المقارنة التحليلي الرسمي لملفات جلسة مجلس الاعتماد" report_subtitle=meeting.meeting_number %}
+
+        <!-- Report Metadata Strip -->
+        <div class="row g-2 small mb-4 pb-3 border-bottom">
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">جلسة المجلس</div>
+                    <strong class="font-monospace">{{ meeting.meeting_number }}</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">عدد الملفات المُقارَنة</div>
+                    <strong class="text-primary">{{ selected_files|length }} ملفات / تقارير رسمية</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">عضو المجلس طالب المقارنة</div>
+                    <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">تاريخ ووقت التوليد</div>
+                    <strong class="font-monospace">{{ generated_at|date:"Y-m-d H:i" }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- 1. Selected Files Identification Cards -->
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-layer-group me-1"></i>
+            أولاً: بطاقة الملفات والتقارير المختارة للمقارنة التحليلية ({{ selected_files|length }})
+        </h6>
+        <div class="row g-2 mb-4 small">
+            {% for f in selected_files %}
+            <div class="col-md-6">
+                <div class="p-3 rounded border bg-light h-100">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <strong class="text-dark"><i class="fa-solid {{ f.icon }} text-primary me-1"></i> {{ forloop.counter }}. {{ f.title }}</strong>
+                        <span class="badge bg-primary">{{ f.category_badge }}</span>
+                    </div>
+                    <div class="text-muted"><strong>المصدر:</strong> {{ f.source_authority }} • <strong>التاريخ:</strong> {{ f.date_display }}</div>
+                    <div class="mt-1"><strong>المؤشر الرئيسي ({{ f.metric_label }}):</strong> <span class="badge bg-dark">{{ f.metric_value }}</span></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- 2. Side-by-Side Executive Comparison Matrix -->
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-table-columns me-1"></i>
+            ثانياً: مصفوفة المقارنة التحليلية الشاملة (جنباً إلى جنب)
+        </h6>
+        <div class="table-responsive mb-4">
+            <table class="table table-bordered table-sm align-middle small cmp-matrix-table">
+                <thead>
+                    <tr>
+                        <th style="width: 170px;">محور المقارنة</th>
+                        {% for f in selected_files %}
+                        <th>
+                            <i class="fa-solid {{ f.icon }} me-1 text-warning"></i>
+                            {{ f.short_title }}
+                            <div class="fw-normal text-white-50" style="font-size: 0.72rem;">{{ f.subtitle }}</div>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="bg-light fw-bold">الجهة المُعِدَّة / المصدر</td>
+                        {% for f in selected_files %}
+                        <td>{{ f.source_authority }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td class="bg-light fw-bold">المؤشر الكمي / النتيجة</td>
+                        {% for f in selected_files %}
+                        <td>
+                            <span class="badge bg-primary fs-6">{{ f.metric_value }}</span>
+                            <div class="text-muted mt-1" style="font-size: 0.75rem;">{{ f.metric_label }}</div>
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td class="bg-light fw-bold">التوصية / الموقف الفني</td>
+                        {% for f in selected_files %}
+                        <td class="fw-bold text-dark">{{ f.recommendation }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td class="bg-light fw-bold text-success">نقاط القوة والمنجزات</td>
+                        {% for f in selected_files %}
+                        <td>{{ f.strengths }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td class="bg-light fw-bold text-danger">أوجه القصور / الفجوات / الملاحظات</td>
+                        {% for f in selected_files %}
+                        <td>{{ f.gaps }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td class="bg-light fw-bold">الملخص التنفيذي</td>
+                        {% for f in selected_files %}
+                        <td>{{ f.summary }}</td>
+                        {% endfor %}
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3. Standard & Indicator Quantitative Variance Analysis (Self vs External vs Evidence Coverage) -->
+        {% if indicator_matrices %}
+        <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">
+            <i class="fa-solid fa-chart-line me-1"></i>
+            ثالثاً: التحليل الرقمي المقارن للمعايير والمؤشرات وفجوة التطابق (Δ)
+        </h6>
+        {% for mat in indicator_matrices %}
+        <div class="card border mb-4">
+            <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+                <span>
+                    <i class="fa-solid fa-university text-primary me-1"></i>
+                    {{ mat.app.institution.name }} — {{ mat.app.application_number }}
+                    {% if mat.app.program %} ({{ mat.app.program.name }}){% endif %}
+                </span>
+                <div class="d-flex gap-2 flex-wrap">
+                    {% if mat.has_ssr %}<span class="badge bg-info text-dark">متوسط الذاتي: {{ mat.avg_ssr_str }}</span>{% endif %}
+                    {% if mat.has_ext %}<span class="badge bg-success">متوسط الخارجي: {{ mat.avg_ext_str }}</span>{% endif %}
+                    {% if mat.has_ssr and mat.has_ext %}<span class="badge bg-dark">مؤشر التطابق: {{ mat.alignment_pct_str }}</span>{% endif %}
+                    <span class="badge {% if mat.critical_gaps > 0 %}bg-danger{% else %}bg-success{% endif %}">فجوات حرجة: {{ mat.critical_gaps }}</span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if mat.rows %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle text-center small mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-start">المعيار / المؤشر</th>
+                                {% if mat.has_ssr %}<th>التقييم الذاتي</th>{% endif %}
+                                {% if mat.has_ext %}<th>التقييم الخارجي</th>{% endif %}
+                                {% if mat.has_ssr and mat.has_ext %}<th>الفجوة (Δ)</th>{% endif %}
+                                {% if mat.has_ev %}<th>الشواهد المرفوعة</th>{% endif %}
+                                <th>الحكم التحليلي</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in mat.rows %}
+                            <tr>
+                                <td class="text-start">
+                                    <span class="badge bg-light text-dark border font-monospace me-1">{{ r.indicator.code }}</span>
+                                    <strong>{{ r.indicator.title|truncatechars:80 }}</strong>
+                                    <div class="text-muted" style="font-size: 0.72rem;">{{ r.category_title }}</div>
+                                </td>
+                                {% if mat.has_ssr %}<td class="fw-bold font-monospace">{{ r.ssr_score }}</td>{% endif %}
+                                {% if mat.has_ext %}<td class="fw-bold font-monospace text-primary">{{ r.ext_score }}</td>{% endif %}
+                                {% if mat.has_ssr and mat.has_ext %}
+                                <td class="fw-bold font-monospace {% if r.delta_num != None and r.delta_num < -20 %}text-danger{% elif r.delta_num != None and r.delta_num >= 0 %}text-success{% else %}text-warning text-dark{% endif %}">
+                                    {{ r.delta }}
+                                </td>
+                                {% endif %}
+                                {% if mat.has_ev %}<td class="font-monospace">{{ r.ev_count }} شاهد</td>{% endif %}
+                                <td><span class="badge {{ r.verdict_badge }}">{{ r.verdict }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-3 small text-muted text-center">لم تُدرج درجات مؤشرات رقمية فردية لهذا الملف بعد؛ راجع مصفوفة المقارنة التنفيذية أعلاه.</div>
+                {% endif %}
+
+                {% if mat.advisory_tier %}
+                <div class="p-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+                    <div>
+                        <strong class="text-dark"><i class="fa-solid fa-compass text-primary me-1"></i> المؤشر الاسترشادي لمستوى الدرجة المقترح (مساندة لقرار العضو):</strong>
+                        <span class="badge fs-6 ms-1" style="{{ mat.advisory_tier.badge_style }}">
+                            <i class="fa-solid {{ mat.advisory_tier.icon }} me-1"></i>{{ mat.advisory_tier.label }}
+                        </span>
+                    </div>
+                    <span class="text-muted" style="font-size: 0.76rem;">* مؤشر تحليلي استرشادي غير ملزم؛ القرار النهائي يعود للتصويت الحر لعضو المجلس.</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        <!-- Official Authentication Footer -->
+        <div class="row g-3 mt-4 pt-3 border-top small">
+            <div class="col-md-6">
+                <div class="text-muted">
+                    <strong>مرجع التقرير التحليلي:</strong> جلسة مجلس الإدارة ({{ meeting.meeting_number }}) •
+                    تم توليد هذا التقرير آلياً من قواعد البيانات الرسمية والوثائق المدرجة بالجلسة دون تعديل يدوي.
+                </div>
+            </div>
+            <div class="col-md-6 text-md-end">
+                {% include 'includes/user_signature_stamp.html' with signer=request.user role_label=request.user.get_role_display compact=True %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function caqaToggleAllCmp(checked) {
+    document.querySelectorAll('.caqa-cmp-cb').forEach(function (cb) {
+        cb.checked = checked;
+        var card = cb.closest('.cmp-file-check-card');
+        if (card) card.classList.toggle('is-selected', checked);
+    });
+}
+</script>
+{% endblock %}

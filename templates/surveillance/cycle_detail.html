@@ -1,0 +1,631 @@
+{% extends 'base.html' %}
+{% block title %}دورة التحسين والمتابعة ({{ cycle.cycle_number }}) — {{ app.institution.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Top Sovereign Header -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0b3b2c 0%, #0f5132 55%, #1e3a5f 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    <i class="fa-solid fa-arrows-spin me-1"></i> دورة التحسين والمتابعة بعد الاعتماد (6 مراحل)
+                </span>
+                <h3 class="fw-bold mb-1">{{ app.institution.name }}{% if app.program %} — {{ app.program.name }}{% endif %}</h3>
+                <div class="small text-white-50">
+                    رقم ملف التحسين: <strong class="text-white font-monospace">{{ cycle.cycle_number }}</strong> |
+                    قرار الاعتماد: <strong class="text-white">{{ decision.decree_number }}</strong> ({{ decision.get_decision_type_display }}) |
+                    {% if cert %}الشهادة: <strong class="text-warning">{{ cert.national_registry_code }} ({{ cert.get_status_display }})</strong>{% endif %}
+                </div>
+            </div>
+            <div class="text-end">
+                <div class="badge bg-light text-dark fs-6 mb-2">{{ cycle.get_current_stage_display }}</div>
+                <div class="small text-white-50">
+                    مهلة خطة التحسين: <strong class="text-white">{{ cycle.plan_due_date }}</strong> |
+                    الدورية: كل <strong class="text-white">{{ cycle.reporting_frequency_months }}</strong> أشهر
+                    {% if cycle.revision_grace_deadline %}| مهلة استكمال/تمديد: <strong class="text-warning">{{ cycle.revision_grace_deadline }}</strong>{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6-Stage Interactive Stepper -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body py-3">
+            <div class="row g-2 text-center">
+                {% for st in stages_meta %}
+                <div class="col-6 col-md-2">
+                    <div class="p-2 rounded-3 h-100 border {% if cycle.stage_number > st.num %}bg-success bg-opacity-10 border-success{% elif cycle.stage_number == st.num %}bg-primary bg-opacity-10 border-primary border-2{% else %}bg-light border-secondary-subtle opacity-75{% endif %}">
+                        <div class="mb-1">
+                            {% if cycle.stage_number > st.num %}
+                                <span class="badge rounded-pill bg-success"><i class="fa-solid fa-check"></i> {{ st.num }}</span>
+                            {% elif cycle.stage_number == st.num %}
+                                <span class="badge rounded-pill bg-primary">{{ st.num }} (الحالية)</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-secondary">{{ st.num }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="fw-bold small text-dark">{{ st.title }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">{{ st.actor }}</div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {% if cycle.final_outcome %}
+    <div class="alert {% if cycle.final_outcome == 'UPGRADE_TO_FULL' or cycle.final_outcome == 'MAINTAIN_ACCREDITATION' %}alert-success{% elif cycle.final_outcome == 'EXTEND_WITH_FINAL_WARNING' %}alert-warning{% else %}alert-danger{% endif %} shadow-sm mb-4">
+        <h5 class="fw-bold mb-1">
+            <i class="fa-solid fa-gavel me-1"></i>
+            قرار مجلس الإدارة النهائي: {{ cycle.get_final_outcome_display }} ({{ cycle.final_decree_number }})
+        </h5>
+        <p class="mb-1 small">{{ cycle.final_decision_notes|default:"صدر القرار بناءً على تصويت مجلس الإدارة." }}</p>
+        <small class="text-muted">بتاريخ: {{ cycle.final_decided_at|date:"Y-m-d H:i" }} — {{ cycle.final_decided_by }}</small>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 1: GAPS & RECOMMENDATIONS MASTER TABLE + SECRETARIAT ADD FORM    -->
+    <!-- ====================================================================== -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-primary">
+                <i class="fa-solid fa-list-check me-2"></i> المرحلة (1): سجل الفجوات والتوصيات والجدول الزمني
+            </h5>
+            <span class="badge bg-info text-dark">نسبة إغلاق الفجوات المعتمدة: {{ cycle.completion_percentage }}%</span>
+        </div>
+        <div class="card-body">
+            {% if cycle.opening_directives %}
+            <div class="alert alert-light border small mb-3">
+                <strong>توجيهات فتح الملف:</strong> {{ cycle.opening_directives }}
+            </div>
+            {% endif %}
+
+            <div class="table-responsive mb-3">
+                <table class="table table-bordered table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>الفجوة / التوصية والأولوية</th>
+                            <th>خطة الجامعة (المرحلة 2أ)</th>
+                            <th>التنفيذ والشواهد (المرحلة 2ب)</th>
+                            <th>التحقق الميداني (المرحلة 4)</th>
+                            <th>تقييم الإغلاق (المرحلة 5)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for g in gap_items %}
+                        <tr>
+                            <td class="fw-bold">{{ g.order_index }}</td>
+                            <td>
+                                <span class="badge {% if g.priority == 'CRITICAL' %}bg-danger{% elif g.priority == 'HIGH' %}bg-warning text-dark{% else %}bg-secondary{% endif %} mb-1">{{ g.get_priority_display }}</span>
+                                <div class="fw-bold text-dark">{{ g.standard_reference }}</div>
+                                <div>{{ g.gap_description }}</div>
+                            </td>
+                            <td>
+                                {% if g.proposed_corrective_action %}
+                                    <div><strong>الإجراء:</strong> {{ g.proposed_corrective_action }}</div>
+                                    <div class="text-muted"><strong>الجهة:</strong> {{ g.responsible_unit|default:"—" }} | <strong>المؤشر:</strong> {{ g.target_kpi|default:"—" }}</div>
+                                    {% if g.target_completion_date %}<div class="text-muted">الموعد: {{ g.target_completion_date }}</div>{% endif %}
+                                {% else %}
+                                    <span class="text-muted">بانتظار خطة الجامعة</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if g.university_progress_notes %}
+                                    <div>{{ g.university_progress_notes }}</div>
+                                    <span class="badge bg-primary">تقدير الجامعة: {{ g.self_reported_percent }}%</span>
+                                    {% if g.evidence_file %}
+                                    <div class="mt-1"><a href="{{ g.evidence_file.url }}" target="_blank" class="btn btn-outline-primary btn-sm py-0"><i class="fa-solid fa-paperclip"></i> {{ g.evidence_title|default:"عرض الشاهد" }}</a></div>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ g.field_verification_notes|default:"—" }}</td>
+                            <td>
+                                <span class="badge {% if g.closure_status == 'CLOSED_FULLY' %}bg-success{% elif g.closure_status == 'CLOSED_PARTIALLY' %}bg-warning text-dark{% elif g.closure_status == 'NOT_CLOSED' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ g.get_closure_status_display }}
+                                </span>
+                                {% if g.secretariat_evaluation_notes %}
+                                <div class="text-muted mt-1">{{ g.secretariat_evaluation_notes }}</div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if is_secretariat %}
+            <details class="border rounded p-3 bg-light">
+                <summary class="fw-bold small text-primary" style="cursor:pointer;">
+                    <i class="fa-solid fa-plus-circle me-1"></i> إضافة فجوة/توصية جديدة أو تعديل الجدول الزمني (الأمانة العامة)
+                </summary>
+                <form method="post" action="{% url 'surveillance:cycle_add_gap' cycle.pk %}" class="row g-2 mt-2">
+                    {% csrf_token %}
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">المعيار / المؤشر</label>
+                        <input type="text" name="standard_reference" class="form-control form-control-sm" placeholder="مثال: معيار المختبرات والتجهيزات">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">درجة الأولوية</label>
+                        <select name="priority" class="form-select form-select-sm">
+                            {% for code, label in priority_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">مهلة خطة التحسين</label>
+                        <input type="date" name="plan_due_date" value="{{ cycle.plan_due_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold">الدورية (أشهر)</label>
+                        <select name="reporting_frequency_months" class="form-select form-select-sm">
+                            <option value="6" {% if cycle.reporting_frequency_months == 6 %}selected{% endif %}>6 أشهر</option>
+                            <option value="12" {% if cycle.reporting_frequency_months == 12 %}selected{% endif %}>12 شهراً</option>
+                        </select>
+                    </div>
+                    <div class="col-md-9">
+                        <input type="text" name="gap_description" class="form-control form-control-sm" placeholder="وصف الفجوة أو التوصية المطلوب معالجتها من الجامعة...">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">حفظ وتحديث الملف</button>
+                    </div>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 2 (A): UNIVERSITY ACTION PLAN & SECRETARIAT APPROVAL             -->
+    <!-- ====================================================================== -->
+    {% if is_university and cycle.current_stage == 'STAGE_2_PLANNING' or is_university and cycle.current_stage == 'STAGE_1_OPENED' %}
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-pen-to-square me-2"></i> المرحلة (2أ): إعداد وتقديم الخطة التنفيذية للتحسين (Action Plan) — الجامعة
+        </div>
+        <div class="card-body">
+            {% if cycle.plan_approval_notes %}
+            <div class="alert alert-warning small"><strong>ملاحظات الأمانة السابقة على الخطة:</strong> {{ cycle.plan_approval_notes }}</div>
+            {% endif %}
+            <form method="post" action="{% url 'surveillance:cycle_submit_action_plan' cycle.pk %}">
+                {% csrf_token %}
+                {% for g in gap_items %}
+                <div class="border rounded-3 p-3 mb-3 bg-light">
+                    <div class="fw-bold text-primary mb-2">فجوة #{{ g.order_index }}: {{ g.gap_description }}</div>
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">الإجراء التصحيحي المقترح</label>
+                            <textarea name="action_{{ g.pk }}" rows="2" class="form-control form-control-sm" required>{{ g.proposed_corrective_action }}</textarea>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">الجهة المسؤولة داخل الجامعة</label>
+                            <input type="text" name="unit_{{ g.pk }}" value="{{ g.responsible_unit }}" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">مؤشر قياس الإنجاز</label>
+                            <input type="text" name="kpi_{{ g.pk }}" value="{{ g.target_kpi }}" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">تاريخ الإغلاق المستهدف</label>
+                            <input type="date" name="due_{{ g.pk }}" value="{{ g.target_completion_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-success fw-bold px-4">
+                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال الخطة التنفيذية إلى الأمانة العامة للموافقة
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if is_secretariat and cycle.current_stage == 'STAGE_2_PLAN_REVIEW' %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-stamp me-2"></i> المرحلة (2أ): مراجعة والموافقة على الخطة التنفيذية للجامعة (الأمانة العامة)
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'surveillance:cycle_approve_action_plan' cycle.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">ملاحظات الأمانة العامة على الخطة التنفيذية</label>
+                    <textarea name="plan_approval_notes" rows="2" class="form-control" placeholder="توجيهات أو ملاحظات قبل بدء التنفيذ..."></textarea>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" name="plan_action" value="approve" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> الموافقة على الخطة وفتح التنفيذ وتقارير الإنجاز
+                    </button>
+                    <button type="submit" name="plan_action" value="return" class="btn btn-outline-warning fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة الخطة للجامعة للتعديل
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 2 (B): UNIVERSITY PERIODIC PROGRESS REPORT & NEW EVIDENCES       -->
+    <!-- ====================================================================== -->
+    {% if is_university and cycle.current_stage == 'STAGE_2_EXECUTION' or is_university and cycle.current_stage == 'STAGE_3_NEEDS_REVISION' %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-file-arrow-up me-2"></i> المرحلة (2ب): تعبئة نموذج تقرير التحسين الدوري وإرفاق الشواهد الجديدة — الجامعة
+        </div>
+        <div class="card-body">
+            {% if cycle.current_stage == 'STAGE_3_NEEDS_REVISION' %}
+            <div class="alert alert-warning">
+                <strong><i class="fa-solid fa-triangle-exclamation me-1"></i> ملاحظات استدراكية من الأمانة العامة (المسار أ):</strong>
+                {{ cycle.desk_review_notes }}
+                {% if cycle.revision_grace_deadline %}<div class="small mt-1">المهلة الإضافية تنتهي في: <strong>{{ cycle.revision_grace_deadline }}</strong></div>{% endif %}
+            </div>
+            {% endif %}
+            <form method="post" action="{% url 'surveillance:cycle_submit_progress_report' cycle.pk %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">فترة التقرير الدوري</label>
+                        <input type="text" name="reporting_period" class="form-control form-control-sm" value="تقرير المتابعة الدوري 2026" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">ملف التقرير الشامل المجمع (PDF - اختياري)</label>
+                        <input type="file" name="attachment" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-bold">ملخص الإنجاز المحرز في إغلاق الفجوات</label>
+                        <textarea name="executive_summary" rows="3" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">أبرز التحسينات والأدلة الجديدة</label>
+                        <textarea name="key_achievements" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">التحديات والمبررات إن وُجدت</label>
+                        <textarea name="challenges_notes" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                </div>
+
+                <h6 class="fw-bold text-primary mb-2">تحديث حالة كل فجوة وإرفاق الشواهد الدالة على الإغلاق:</h6>
+                {% for g in gap_items %}
+                <div class="border rounded p-2 mb-2 bg-light">
+                    <div class="fw-bold small mb-1">فجوة #{{ g.order_index }}: {{ g.gap_description }}</div>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <input type="text" name="progress_{{ g.pk }}" value="{{ g.university_progress_notes }}" class="form-control form-control-sm" placeholder="ما تم تنفيذه فعلياً لإغلاق الفجوة...">
+                        </div>
+                        <div class="col-md-2">
+                            <input type="number" min="0" max="100" name="pct_{{ g.pk }}" value="{{ g.self_reported_percent }}" class="form-control form-control-sm" placeholder="النسبة %">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="ev_title_{{ g.pk }}" value="{{ g.evidence_title }}" class="form-control form-control-sm" placeholder="عنوان الشاهد الجديد">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="file" name="ev_file_{{ g.pk }}" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="submit" class="btn btn-primary fw-bold mt-2 px-4">
+                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال تقرير التحسين الدوري والشواهد إلى الأمانة العامة
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 3: SECRETARIAT DESK REVIEW (TRACK A / TRACK B)                   -->
+    <!-- ====================================================================== -->
+    {% if is_secretariat and cycle.current_stage == 'STAGE_3_DESK_REVIEW' %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-magnifying-glass-chart me-2"></i> المرحلة (3): المراجعة المكتبية لتقرير التحسين والأدلة — الأمانة العامة
+        </div>
+        <div class="card-body">
+            {% if progress_reports %}
+            <div class="alert alert-light border small mb-3">
+                <strong>أحدث تقرير دوري مستلم (#{{ progress_reports.0.report_number }} — {{ progress_reports.0.reporting_period }}):</strong><br>
+                {{ progress_reports.0.executive_summary }}
+            </div>
+            {% endif %}
+            <form method="post" action="{% url 'surveillance:cycle_desk_review' cycle.pk %}">
+                {% csrf_token %}
+                <div class="row g-2 mb-3">
+                    <div class="col-md-9">
+                        <label class="form-label small fw-bold">ملاحظات لجنة المتابعة الفنية (الفحص المكتبي ومطابقة الأدلة)</label>
+                        <textarea name="desk_review_notes" rows="3" class="form-control" required placeholder="اكتب خلاصة الفحص المكتبي أو الملاحظات الاستدراكية..."></textarea>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">مهلة الاستكمال (أيام — للمسار أ)</label>
+                        <input type="number" name="grace_days" value="15" min="3" max="120" class="form-control">
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" name="desk_decision" value="TRACK_A_RETURN" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> المسار (أ): قصور بالأدلة — إعادة للجامعة بملاحظات ومهلة إضافية
+                    </button>
+                    <button type="submit" name="desk_decision" value="TRACK_B_SITE_VISIT" class="btn btn-primary fw-bold">
+                        <i class="fa-solid fa-car-side me-1"></i> المسار (ب-1): اعتماد مكتبي وتكليف زيارة تحقق ميدانية (المرحلة 4)
+                    </button>
+                    <button type="submit" name="desk_decision" value="TRACK_B_DESK_ONLY" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-forward me-1"></i> المسار (ب-2): اعتماد والاكتفاء بالفحص المكتبي (انتقال مباشر للمرحلة 5)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 4: SURVEILLANCE SITE VISIT (ASSIGNMENT & EVALUATOR REPORT)       -->
+    <!-- ====================================================================== -->
+    {% if cycle.current_stage == 'STAGE_4_SITE_VISIT' %}
+    <div class="card border-indigo shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">
+            <i class="fa-solid fa-clipboard-user me-2 text-warning"></i> المرحلة (4): زيارة التحقق الميدانية (Surveillance Site Visit)
+        </div>
+        <div class="card-body">
+            {% if is_secretariat and not site_visit %}
+            <form method="post" action="{% url 'surveillance:cycle_assign_site_visit' cycle.pk %}" class="row g-3">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">تاريخ زيارة التحقق الميدانية</label>
+                    <input type="date" name="visit_date" class="form-control" required>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">اختيار فريق التحقق الميداني (مُقيّم خارجي أو مفتش رقابة)</label>
+                    <select name="auditor_ids" multiple class="form-select" size="4" required>
+                        {% for aud in available_auditors %}
+                        <option value="{{ aud.pk }}">{{ aud.get_full_name|default:aud.username }} ({{ aud.get_role_display }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">نطاق التكليف وجدول الزيارة الميدانية</label>
+                    <textarea name="scope_and_deliverables" rows="2" class="form-control" placeholder="التحقق الميداني من إغلاق الفجوات في المعامل والكادر الأكاديمي..."></textarea>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary fw-bold">
+                        <i class="fa-solid fa-user-check me-1"></i> إصدار تكليف الزيارة وإرسال الإشعارات للمُقيّم والجامعة
+                    </button>
+                </div>
+            </form>
+            {% elif site_visit %}
+            <div class="alert alert-info small mb-3">
+                <strong>الزيارة المكلفة:</strong> بتاريخ <strong>{{ site_visit.visit_date }}</strong> — الحالة: <span class="badge bg-primary">{{ site_visit.get_status_display }}</span><br>
+                <strong>النطاق:</strong> {{ site_visit.scope_and_deliverables }}
+            </div>
+            {% if is_auditor %}
+            <form method="post" action="{% url 'surveillance:cycle_submit_site_visit_report' cycle.pk %}">
+                {% csrf_token %}
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="coi_declared" value="1" id="coiCheck" required>
+                    <label class="form-check-label fw-bold text-danger small" for="coiCheck">
+                        أقر بالحيادية التامة وعدم وجود أي تضارب مصالح (COI) مع المؤسسة الخاضعة لزيارة التحقق الميدانية.
+                    </label>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">النتيجة الميدانية الإجمالية</label>
+                        <select name="compliance_result" class="form-select form-select-sm">
+                            {% for code, label in compliance_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">التقرير الميداني للتحقق من إغلاق الفجوات</label>
+                        <textarea name="field_audit_report" rows="3" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">التقدم المتحقق منه واقعياً</label>
+                        <textarea name="findings_verified_progress" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">الفجوات المتبقية (إن وُجدت)</label>
+                        <textarea name="remaining_gaps" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                </div>
+                <h6 class="fw-bold small mb-2">ملاحظات التحقق الميداني لكل فجوة:</h6>
+                {% for g in gap_items %}
+                <div class="mb-2">
+                    <label class="form-label small mb-0">فجوة #{{ g.order_index }}: {{ g.gap_description }}</label>
+                    <input type="text" name="field_note_{{ g.pk }}" value="{{ g.field_verification_notes }}" class="form-control form-control-sm" placeholder="نتيجة التحقق الميداني لهذه الفجوة...">
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-success fw-bold mt-2">
+                    <i class="fa-solid fa-paper-plane me-1"></i> رفع تقرير التحقق الميداني إلى الأمانة العامة (انتقال للمرحلة 5)
+                </button>
+            </form>
+            {% else %}
+            <div class="text-muted small">بانتظار تنفيذ الزيارة الميدانية ورفع التقرير من قِبل المُقيّم المكلف.</div>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 5: SECRETARIAT COMPARATIVE ANALYSIS & CLOSURE REPORT             -->
+    <!-- ====================================================================== -->
+    {% if is_secretariat and cycle.current_stage == 'STAGE_5_COMPARATIVE_ANALYSIS' %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-scale-balanced me-2"></i> المرحلة (5): التجميع والتحليل المقارن وتقرير تقييم مستوى التحسين (الأمانة العامة)
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'surveillance:cycle_submit_closure_report' cycle.pk %}">
+                {% csrf_token %}
+                <h6 class="fw-bold mb-2">1. تقييم مستوى إغلاق كل فجوة (مغلق بالكامل / مغلق جزئياً / غير مغلق):</h6>
+                {% for g in gap_items %}
+                <div class="row g-2 align-items-center border rounded p-2 mb-2 bg-light">
+                    <div class="col-md-5 small">
+                        <strong>فجوة #{{ g.order_index }}:</strong> {{ g.gap_description }}
+                    </div>
+                    <div class="col-md-3">
+                        <select name="closure_{{ g.pk }}" class="form-select form-select-sm" required>
+                            {% for code, label in closure_choices %}
+                            <option value="{{ code }}" {% if g.closure_status == code %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <input type="text" name="sec_note_{{ g.pk }}" value="{{ g.secretariat_evaluation_notes }}" class="form-control form-control-sm" placeholder="ملاحظة التقييم المقارن...">
+                    </div>
+                </div>
+                {% endfor %}
+
+                <div class="row g-2 mt-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">توصية الأمانة العامة لمجلس الإدارة</label>
+                        <select name="secretariat_recommendation" class="form-select" required>
+                            {% for code, label in outcome_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">دمج نتائج زيارة التحقق الميدانية (إن نُفذت)</label>
+                        <input type="text" name="site_visit_integration_notes" class="form-control" value="{% if site_visit %}{{ site_visit.get_compliance_result_display }}{% else %}تم الاكتفاء بالفحص المكتبي{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">خلاصة التحليل المقارن</label>
+                        <textarea name="comparative_analysis_summary" rows="3" class="form-control" required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">مسوغات وحيثيات التوصية المرفوعة لمجلس الإدارة</label>
+                        <textarea name="recommendation_justification" rows="3" class="form-control" required></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold mt-3 px-4">
+                    <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> اعتماد التقرير ورفع ملف التحسين إلى مجلس الإدارة (المرحلة 6)
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if closure_report %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info bg-opacity-25 fw-bold text-dark d-flex justify-content-between">
+            <span><i class="fa-solid fa-chart-column me-1"></i> خلاصة تقرير تقييم مستوى التحسين ({{ closure_report.report_code }})</span>
+            <span class="badge bg-primary fs-6">نسبة الإنجاز: {{ closure_report.overall_closure_percent }}%</span>
+        </div>
+        <div class="card-body small">
+            <div class="row g-2 mb-2 text-center">
+                <div class="col-md-4"><div class="p-2 bg-success bg-opacity-10 rounded fw-bold text-success">مغلق بالكامل: {{ closure_report.fully_closed_count }}</div></div>
+                <div class="col-md-4"><div class="p-2 bg-warning bg-opacity-25 rounded fw-bold text-dark">مغلق جزئياً: {{ closure_report.partially_closed_count }}</div></div>
+                <div class="col-md-4"><div class="p-2 bg-danger bg-opacity-10 rounded fw-bold text-danger">غير مغلق: {{ closure_report.not_closed_count }}</div></div>
+            </div>
+            <p class="mb-1"><strong>التحليل المقارن:</strong> {{ closure_report.comparative_analysis_summary }}</p>
+            <p class="mb-0"><strong>توصية الأمانة للمجلس:</strong> <span class="badge bg-dark">{{ closure_report.get_secretariat_recommendation_display }}</span> — {{ closure_report.recommendation_justification }}</p>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- STAGE 6: MANDATORY BOARD VOTING MEETING & FINAL DECISION (A3)          -->
+    <!-- ====================================================================== -->
+    {% if cycle.current_stage == 'STAGE_6_BOARD_VOTING' %}
+    <div class="card border-dark shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-landmark me-2 text-warning"></i> المرحلة (6): جلسة التصويت الرسمية والقرار النهائي لمجلس الإدارة</span>
+            {% if cycle.is_board_vote_completed %}
+                <span class="badge bg-success"><i class="fa-solid fa-check-double me-1"></i> اكتمل التصويت والفرز — جاهز لإصدار القرار</span>
+            {% else %}
+                <span class="badge bg-warning text-dark"><i class="fa-solid fa-lock me-1"></i> يتطلب إدراج وتصويت مجلس الإدارة أولاً</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            {% if not cycle.docketed_meeting %}
+                {% if is_chairman %}
+                <div class="alert alert-warning small">
+                    <strong>شرط نظامي إلزامي:</strong> يجب إدراج ملف التحسين في جلسة رسمية لمجلس الإدارة والتصويت السري وفرز الأصوات قبل إصدار القرار النهائي.
+                </div>
+                <form method="post" action="{% url 'surveillance:cycle_docket_board' cycle.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">تاريخ جلسة المجلس</label>
+                        <input type="date" name="meeting_date" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">مكان الانعقاد</label>
+                        <input type="text" name="location" value="قاعة اجتماعات مجلس الاعتماد الأكاديمي" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">أعضاء مجلس الإدارة المدعوون للتصويت</label>
+                        <select name="member_ids" multiple class="form-select form-select-sm" size="3">
+                            {% for bm in eligible_board_members %}
+                            <option value="{{ bm.pk }}" selected>{{ bm.get_full_name|default:bm.username }} ({{ bm.get_role_display }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary fw-bold">
+                            <i class="fa-solid fa-people-roof me-1"></i> إنشاء جلسة مجلس الإدارة وإرسال الدعوات للتصويت السري
+                        </button>
+                    </div>
+                </form>
+                {% else %}
+                <div class="text-muted small">بانتظار قيام رئيس مجلس الإدارة بإدراج ملف التحسين في جلسة تصويت رسمية.</div>
+                {% endif %}
+            {% else %}
+                <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div>
+                        <strong>الجلسة المدرج فيها الملف:</strong> {{ cycle.docketed_meeting.meeting_number }}
+                        ({{ cycle.docketed_meeting.get_status_display }}) |
+                        <strong>حالة الاقتراع السري:</strong> {{ cycle.docketed_ballot.get_status_display }}
+                        {% if cycle.is_board_vote_completed %}
+                        — مؤيد: <strong>{{ cycle.docketed_ballot.votes_approve_count }}</strong> / معارض: <strong>{{ cycle.docketed_ballot.votes_reject_count }}</strong>
+                        {% endif %}
+                    </div>
+                    <a href="{% url 'decisions:phase3_meeting_room' cycle.docketed_meeting.pk %}" class="btn btn-sm btn-primary fw-bold">
+                        <i class="fa-solid fa-door-open me-1"></i> الدخول لغرفة الجلسة والتصويت
+                    </a>
+                </div>
+
+                {% if is_chairman and cycle.is_board_vote_completed %}
+                <form method="post" action="{% url 'surveillance:cycle_final_decision' cycle.pk %}" class="border rounded p-3 bg-light">
+                    {% csrf_token %}
+                    <h6 class="fw-bold text-success mb-3"><i class="fa-solid fa-gavel me-1"></i> إصدار وتنفيذ القرار النهائي لمجلس الإدارة</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">القرار النهائي</label>
+                            <select name="final_outcome" class="form-select form-select-sm" required>
+                                {% for code, label in outcome_choices %}
+                                <option value="{{ code }}" {% if closure_report and closure_report.secretariat_recommendation == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">رقم القرار النهائي</label>
+                            <input type="text" name="final_decree_number" class="form-control form-control-sm" placeholder="قرار-تحسين-2026-...">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">مدة التمديد (أيام — عند التمديد)</label>
+                            <input type="number" name="extension_days" value="90" min="15" max="365" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">حيثيات القرار النهائي</label>
+                            <textarea name="final_decision_notes" rows="2" class="form-control form-control-sm" required></textarea>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-stamp me-1"></i> اعتماد وتنفيذ قرار مجلس الإدارة النهائي (تحديث الشهادة والسجل وإخطار الوزارة)
+                    </button>
+                </form>
+                {% elif is_chairman %}
+                <div class="alert alert-warning small mb-0">
+                    <i class="fa-solid fa-lock me-1"></i> زر إصدار القرار النهائي محجوب حالياً حتى يتم عقد الجلسة ({{ cycle.docketed_meeting.meeting_number }}) وتصويت الأعضاء وإنهاؤها وفرز الأصوات.
+                </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

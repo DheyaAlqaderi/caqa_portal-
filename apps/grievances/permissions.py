@@ -15,11 +15,18 @@ User = get_user_model()
 # ROLE CONSTANTS (shortcut references)
 # ──────────────────────────────────────────────────────────────────────────────
 
-GRIEVANCE_INITIATOR_ROLES = [User.Roles.UNIVERSITY_PRESIDENT]
+GRIEVANCE_INITIATOR_ROLES = [
+    User.Roles.UNIVERSITY_PRESIDENT,
+    User.Roles.INSTITUTION_OFFICER,
+    User.Roles.COLLEGE_QUALITY_OFFICER,
+]
 
 # Institution roles: see only their own institution's grievances and drafts.
-# The Quality Dean may prepare drafts but never files a petition officially.
-INSTITUTION_ROLES = [User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER]
+INSTITUTION_ROLES = [
+    User.Roles.UNIVERSITY_PRESIDENT,
+    User.Roles.INSTITUTION_OFFICER,
+    User.Roles.COLLEGE_QUALITY_OFFICER,
+]
 
 LEGAL_REVIEW_ROLES = [User.Roles.LEGAL_DIRECTOR]
 
@@ -30,8 +37,9 @@ COMMITTEE_FORMATION_ROLES = [
 ]
 
 COMMITTEE_MEMBER_ROLES = [
+    User.Roles.BOARD_MEMBER,
+    User.Roles.COUNCIL_VICE_CHAIRMAN,
     User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
-    User.Roles.EXTERNAL_REVIEWER,
 ]
 
 BOARD_VOTING_ROLES = [
@@ -50,6 +58,7 @@ SECRETARIAT_OVERSIGHT_ROLES = [
     User.Roles.COUNCIL_SECRETARY,
     User.Roles.DG_ACCREDITATION,
     User.Roles.DG_EVALUATION,
+    User.Roles.DG_FINANCE_ADMIN,
 ]
 
 ADMIN_ROLES = [User.Roles.ADMIN]
@@ -74,8 +83,8 @@ def _can_view_any_grievance(user) -> bool:
 
 
 def _can_submit_grievance(user) -> bool:
-    """EXCLUSIVELY: UNIVERSITY_PRESIDENT. Institution Officers are hard-blocked."""
-    return user.role == User.Roles.UNIVERSITY_PRESIDENT
+    """Allowed for University President or Institution/College Quality Officer."""
+    return user.role in GRIEVANCE_INITIATOR_ROLES
 
 
 def _can_conduct_legal_review(user) -> bool:
@@ -102,8 +111,10 @@ def _has_coi_clearance(user, grievance) -> bool:
             return member.coi_signed
     except Exception:
         pass
-    # Admins & secretariat always have clearance
-    return user.is_superuser or user.role in (ADMIN_ROLES + SECRETARIAT_OVERSIGHT_ROLES + FINAL_RULING_ROLES)
+    # Admins, legal director, secretariat & chairman always have oversight clearance
+    return user.is_superuser or user.role in (
+        ADMIN_ROLES + LEGAL_REVIEW_ROLES + SECRETARIAT_OVERSIGHT_ROLES + FINAL_RULING_ROLES
+    )
 
 
 def _can_submit_committee_report(user, grievance) -> bool:

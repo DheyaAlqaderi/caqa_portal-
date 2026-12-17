@@ -54,90 +54,18 @@ def _check_policy_and_council_access(user):
 @login_required
 def minister_dashboard(request):
     """
-    Strategic Executive Dashboard for H.E. the Minister of Higher Education and Scientific Research.
-    Provides sovereign oversight on the higher education sector, CAQA Board nominations,
-    and ministerial ratification of national quality policies and regulations.
+    Automatic Sovereign Portal Router:
+    - PRIME_MINISTER -> Dedicated 4-Section Prime Minister Hub (pm_hub_dashboard)
+    - MINISTER / ADMIN / Superuser -> Dedicated 5-Section Minister Hub (minister_hub_dashboard)
     """
     if not _check_ministerial_access(request.user):
-        messages.error(request, "غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان الوزارة.")
-        return HttpResponseForbidden("غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان الوزارة.")
+        messages.error(request, "غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان رئاسة الوزراء.")
+        return HttpResponseForbidden("غير مصرح لك: هذه الواجهة مخصصة حصراً لمعالي وزير التعليم العالي والبحث العلمي وديوان رئاسة الوزراء.")
 
-    # 1. Higher Education Sector Statistics
-    total_institutions = Institution.objects.count()
-    public_universities = Institution.objects.filter(institution_type=Institution.InstitutionType.PUBLIC_UNIVERSITY).count()
-    private_universities = Institution.objects.filter(institution_type=Institution.InstitutionType.PRIVATE_UNIVERSITY).count()
-    community_colleges = Institution.objects.filter(
-        institution_type__in=[Institution.InstitutionType.UNIVERSITY_COLLEGE, Institution.InstitutionType.HIGHER_INSTITUTE]
-    ).count()
-
-    total_programs = AcademicProgram.objects.count()
-
-    # 2. CAQA Accreditation Progress
-    active_certs = AccreditationCertificate.objects.filter(status='ACTIVE', is_revoked=False)
-    inst_accredited_count = active_certs.filter(decision__application__program__isnull=True).count()
-    prog_accredited_count = active_certs.filter(decision__application__program__isnull=False).count()
-
-    total_meetings = CouncilMeeting.objects.count()
-    total_decisions = AccreditationDecision.objects.count()
-    full_accreditation_decisions = AccreditationDecision.objects.filter(
-        decision_type=AccreditationDecision.DecisionType.FULL_ACCREDITATION
-    ).count()
-
-    # 3. Mandate 2: CAQA Board Nominations to the Prime Minister
-    nominations_qs = BoardNomination.objects.all().order_by('-nomination_date', '-created_at')
-    nominations_total = nominations_qs.count()
-    nominations_pending_pm = nominations_qs.filter(status=BoardNomination.NominationStatus.SUBMITTED_TO_PM).count()
-    nominations_decreed = nominations_qs.filter(status=BoardNomination.NominationStatus.DECREE_ISSUED).count()
-
-    recent_nominations = nominations_qs[:6]
-
-    # 4. Mandate 3: Council Policies and Regulations Ratification
-    policies_qs = CouncilPolicy.objects.all().order_by('-submission_date', '-created_at')
-    policies_total = policies_qs.count()
-    policies_pending = policies_qs.filter(status=CouncilPolicy.RatificationStatus.PENDING_RATIFICATION).count()
-    policies_ratified = policies_qs.filter(status=CouncilPolicy.RatificationStatus.RATIFIED).count()
-
-    pending_policies = policies_qs.filter(status=CouncilPolicy.RatificationStatus.PENDING_RATIFICATION)[:5]
-    recent_ratified_policies = policies_qs.filter(status=CouncilPolicy.RatificationStatus.RATIFIED)[:5]
-
-    # 5. Geographic Distribution of Universities
-    governorate_stats = (
-        Institution.objects.values('governorate')
-        .annotate(total=Count('id'))
-        .order_by('-total')[:7]
-    )
-
-    # 6. Recent Accreditation Decisions
-    recent_decisions = (
-        AccreditationDecision.objects.select_related('application__institution', 'application__program', 'meeting')
-        .order_by('-decision_date')[:6]
-    )
-
-    context = {
-        'total_institutions': total_institutions,
-        'public_universities': public_universities,
-        'private_universities': private_universities,
-        'community_colleges': community_colleges,
-        'total_programs': total_programs,
-        'inst_accredited_count': inst_accredited_count,
-        'prog_accredited_count': prog_accredited_count,
-        'total_meetings': total_meetings,
-        'total_decisions': total_decisions,
-        'full_accreditation_decisions': full_accreditation_decisions,
-        'nominations_total': nominations_total,
-        'nominations_pending_pm': nominations_pending_pm,
-        'nominations_decreed': nominations_decreed,
-        'recent_nominations': recent_nominations,
-        'policies_total': policies_total,
-        'policies_pending': policies_pending,
-        'policies_ratified': policies_ratified,
-        'pending_policies': pending_policies,
-        'recent_ratified_policies': recent_ratified_policies,
-        'governorate_stats': governorate_stats,
-        'recent_decisions': recent_decisions,
-        'now_date': timezone.now().date(),
-    }
-    return render(request, 'decisions/minister_dashboard.html', context)
+    from .sovereign_hubs_views import minister_hub_dashboard, pm_hub_dashboard
+    if request.user.role == User.Roles.PRIME_MINISTER:
+        return pm_hub_dashboard(request)
+    return minister_hub_dashboard(request)
 
 
 @login_required
@@ -240,17 +168,47 @@ def minister_nomination_create(request):
                 request=request
             )
 
-            # Statutory Notification to Prime Minister
+            # Statutory Notification to Prime Minister (Direct to PM Hub Section 1)
             pm_users = User.objects.filter(role=User.Roles.PRIME_MINISTER, is_active=True)
             for pm in pm_users:
                 send_notification(
                     user=pm,
                     title=f"مذكرة ترشيح لعضوية مجلس إدارة الاعتماد: {nomination.nomination_letter_ref}",
                     message=f"رفع معالي وزير التعليم العالي والبحث العلمي مذكرة ترشيح رسمية برقم ({nomination.nomination_letter_ref}) لعضوية مجلس إدارة مجلس الاعتماد الأكاديمي (المرشح: {nomination.nominee_name} - {nomination.get_proposed_position_display()}).",
-                    url="/decisions/minister/nominations/"
+                    url="/decisions/pm-hub/?section=1"
+                )
+
+            # Automatic Mirror Documentation to Secretariat Section 7, SecGen Section 2 & Chairman Section 4
+            try:
+                from apps.accreditation.secretariat_hub_views import _log_sec_action
+                _log_sec_action(
+                    section_number=7,
+                    action_code='MINISTER_NOMINATION_REFERRED_TO_PM',
+                    title=f"رفع مذكرة ترشيح ({nomination.nominee_name} — {nomination.get_proposed_position_display()}) من معالي الوزير لرئاسة الوزراء",
+                    actor=request.user,
+                    target_role=User.Roles.PRIME_MINISTER,
+                    notes=f"مرجع المذكرة: {nomination.nomination_letter_ref}",
+                )
+            except Exception:
+                pass
+            for sec in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+                send_notification(
+                    user=sec,
+                    title=f"نسخة إشعار سيادي — مذكرة ترشيح مرفوعة لرئاسة الوزراء ({nomination.nomination_letter_ref})",
+                    message=f"رفع معالي الوزير ترشيح ({nomination.nominee_name}) لمنصب ({nomination.get_proposed_position_display()}) لدولة رئيس الوزراء (للقيد والمتابعة بالقسم 7).",
+                    url="/accreditation/secretariat-hub/?section=7"
+                )
+            for sg in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True):
+                send_notification(
+                    user=sg,
+                    title=f"نسخة إحاطة — مذكرة ترشيح لمجلس الإدارة ({nomination.nomination_letter_ref})",
+                    message=f"رفع معالي الوزير ترشيح ({nomination.nominee_name}) لمنصب ({nomination.get_proposed_position_display()}) لدولة رئيس الوزراء.",
+                    url="/accreditation/secgen-hub/?section=2"
                 )
 
         messages.success(request, f"تم بنجاح رفع مذكرة ترشيح ({nomination.nominee_name}) برقم قيد ({nomination.nomination_letter_ref}) لدولة رئيس الوزراء وتوثيقها سيادياً.")
+        if request.POST.get('from_hub'):
+            return redirect('/decisions/minister-hub/?section=2')
         return redirect('decisions:minister_nominations_list')
 
     return redirect('decisions:minister_nominations_list')
@@ -289,6 +247,8 @@ def minister_nomination_update(request, pk):
         )
 
         messages.success(request, f"تم تحديث بيانات وموقف ترشيح ({nomination.nominee_name}) بنجاح.")
+        if request.POST.get('from_hub'):
+            return redirect('/decisions/minister-hub/?section=2')
         return redirect('decisions:minister_nominations_list')
 
     return redirect('decisions:minister_nominations_list')
@@ -332,17 +292,26 @@ def pm_nomination_decree(request, pk):
                     request=request
                 )
 
-                # Notify Minister of return for completion
+                # Notify Minister of return for completion (Direct to Minister Hub Section 2) + Mirror to Secretariat Section 7
                 minister_users = User.objects.filter(role=User.Roles.MINISTER, is_active=True)
                 for min_u in minister_users:
                     send_notification(
                         user=min_u,
                         title="إعادة مذكرة ترشيح للاستكمال من ديوان رئاسة الوزراء",
                         message=f"أعاد دولة رئيس مجلس الوزراء مذكرة ترشيح ({nomination.nominee_name}) للاستكمال واستيفاء المتطلبات بملاحظات: ({pm_notes or 'استكمال مسوغات الترشيح'}).",
-                        url="/decisions/minister/nominations/"
+                        url="/decisions/minister-hub/?section=2"
+                    )
+                for sec in User.objects.filter(role=User.Roles.COUNCIL_SECRETARY, is_active=True):
+                    send_notification(
+                        user=sec,
+                        title=f"نسخة إشعار — إعادة مذكرة ترشيح للاستكمال ({nomination.nomination_letter_ref})",
+                        message=f"أعاد ديوان رئاسة الوزراء مذكرة ترشيح ({nomination.nominee_name}) إلى معالي الوزير للاستكمال.",
+                        url="/accreditation/secretariat-hub/?section=7"
                     )
 
             messages.warning(request, f"تمت إعادة مذكرة ترشيح ({nomination.nominee_name}) إلى وزارة التعليم العالي للاستكمال.")
+            if request.POST.get('from_hub'):
+                return redirect('/decisions/pm-hub/?section=1' if request.user.role == User.Roles.PRIME_MINISTER else '/decisions/minister-hub/?section=2')
             return redirect('decisions:minister_nominations_list')
 
         # Otherwise: Proceed with appointment decree
@@ -394,6 +363,62 @@ def pm_nomination_decree(request, pk):
             nomination.status = status
             nomination.pm_endorsed_by = request.user
             nomination.pm_endorsed_at = timezone.now()
+
+            # Smart Optional Account Provisioning / Linking (Option A2)
+            position_to_role = {
+                BoardNomination.ProposedPosition.CHAIRMAN: User.Roles.COUNCIL_CHAIRMAN,
+                BoardNomination.ProposedPosition.VICE_CHAIRMAN: User.Roles.COUNCIL_VICE_CHAIRMAN,
+            }
+            target_role = position_to_role.get(nomination.proposed_position, User.Roles.BOARD_MEMBER)
+            account_action = request.POST.get('account_action', 'NONE').strip()
+            linked_account_msg = ""
+
+            if account_action == 'LINK_EXISTING':
+                app_uid = request.POST.get('appointed_user_id', '').strip()
+                if app_uid.isdigit():
+                    target_user = User.objects.filter(pk=int(app_uid)).first()
+                    if target_user:
+                        target_user.role = target_role
+                        target_user.is_active = True
+                        target_user.approval_status = User.ApprovalStatus.APPROVED
+                        target_user.approved_by = request.user
+                        target_user.approved_at = timezone.now()
+                        target_user.save(update_fields=['role', 'is_active', 'approval_status', 'approved_by', 'approved_at'])
+                        nomination.appointed_user = target_user
+                        linked_account_msg = f" وتم ربط وتفعيل حساب ({target_user.username}) بدور ({target_user.get_role_display()})"
+                        send_notification(
+                            user=target_user,
+                            title=f"تهنئة — صدور القرار الجمهوري ({decree_number}) وتفعيل صلاحياتكم القيادية",
+                            message=f"تم تفعيل حسابكم بدور ({target_user.get_role_display()}) بموجب القرار الجمهوري رقم ({decree_number}) حتى ({nomination.appointment_end_date}).",
+                            url="/decisions/chairman-hub/" if target_role == User.Roles.COUNCIL_CHAIRMAN else "/decisions/board-member-hub/",
+                        )
+            elif account_action == 'CREATE_NEW':
+                new_username = request.POST.get('new_username', '').strip()
+                new_email = request.POST.get('new_email', '').strip()
+                new_password = request.POST.get('new_password', '').strip() or 'CAQA@2026'
+                if new_username and not User.objects.filter(username=new_username).exists():
+                    new_user = User.objects.create_user(
+                        username=new_username,
+                        email=new_email,
+                        password=new_password,
+                        first_name=nomination.nominee_name[:150],
+                        role=target_role,
+                        academic_title=nomination.academic_rank[:50],
+                        specialization=nomination.specialization[:150],
+                        is_active=True,
+                        approval_status=User.ApprovalStatus.APPROVED,
+                        approved_by=request.user,
+                        approved_at=timezone.now(),
+                    )
+                    nomination.appointed_user = new_user
+                    linked_account_msg = f" وتم إنشاء وتفعيل الحساب الجديد ({new_user.username}) بدور ({new_user.get_role_display()})"
+                    send_notification(
+                        user=new_user,
+                        title=f"تفعيل حسابكم القيادي بموجب القرار الجمهوري ({decree_number})",
+                        message=f"مرحباً بكم في بوابة مجلس الاعتماد الأكاديمي؛ تم إنشاء وتفعيل حسابكم بدور ({new_user.get_role_display()}) بموجب القرار الجمهوري ({decree_number}).",
+                        url="/decisions/chairman-hub/" if target_role == User.Roles.COUNCIL_CHAIRMAN else "/decisions/board-member-hub/",
+                    )
+
             nomination.save()
 
             # Record in Centralized Sovereign Transactions
@@ -402,7 +427,7 @@ def pm_nomination_decree(request, pk):
                 trx.transition_to(
                     SovereignTransaction.TransactionStatus.APPROVED,
                     actor=request.user,
-                    reason=f"صدور القرار الجمهوري رقم ({decree_number})"
+                    reason=f"صدور القرار الجمهوري رقم ({decree_number}){linked_account_msg}"
                 )
             else:
                 SovereignTransaction.objects.create(
@@ -412,38 +437,56 @@ def pm_nomination_decree(request, pk):
                     sending_authority="رئاسة مجلس الوزراء - ديوان رئيس الوزراء",
                     receiving_authority="وزارة التعليم العالي ومجلس الاعتماد الأكاديمي",
                     subject=f"قرار تعيين جمهوري ({nomination.nominee_name}) - {nomination.get_proposed_position_display()}",
-                    description=f"القرار الجمهوري رقم ({decree_number}) وتاريخ ({nomination.decree_date}) للمدة ({term_years} سنوات)",
+                    description=f"القرار الجمهوري رقم ({decree_number}) وتاريخ ({nomination.decree_date}) للمدة ({term_years} سنوات){linked_account_msg}",
                     official_document=nomination.decree_document,
                     status=SovereignTransaction.TransactionStatus.COMPLETED
                 )
+
+            try:
+                from apps.accreditation.secretariat_hub_views import _log_sec_action
+                _log_sec_action(
+                    section_number=7,
+                    action_code='PM_REPUBLICAN_DECREE_ISSUED',
+                    title=f"صدور القرار الجمهوري ({decree_number}) بتعيين ({nomination.nominee_name}) — {nomination.get_proposed_position_display()}",
+                    actor=request.user,
+                    target_role=User.Roles.COUNCIL_SECRETARY,
+                    notes=f"سريان التعيين حتى: {nomination.appointment_end_date}{linked_account_msg}",
+                )
+            except Exception:
+                pass
 
             record_audit_log(
                 user=request.user,
                 action='BOARD_NOMINATION_PM_DECREED',
                 target_model='BoardNomination',
                 target_id=nomination.pk,
-                details=f"اعتماد وتوثيق القرار الجمهوري برقم ({decree_number}) لتعيين المرشح ({nomination.nominee_name}) بمنصب ({nomination.get_proposed_position_display()}) بواسطة دولة رئيس مجلس الوزراء (فترة السريان حتى: {nomination.appointment_end_date})",
+                details=f"اعتماد وتوثيق القرار الجمهوري برقم ({decree_number}) لتعيين المرشح ({nomination.nominee_name}) بمنصب ({nomination.get_proposed_position_display()}) بواسطة ({request.user.get_role_display()}) (فترة السريان حتى: {nomination.appointment_end_date}){linked_account_msg}",
                 request=request
             )
 
-            # Notifications to: Minister, Council Chairman, and General Secretariat
-            notify_role(
-                [
-                    User.Roles.MINISTER,
-                    User.Roles.COUNCIL_CHAIRMAN,
-                    User.Roles.COUNCIL_VICE_CHAIRMAN,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY
-                ],
-                title="صدور قرار تعيين جمهوري لمجلس إدارة الاعتماد",
-                message=f"صدر القرار الجمهوري برقم ({decree_number}) بتعيين ({nomination.nominee_name}) في منصب ({nomination.get_proposed_position_display()}) بمجلس إدارة مجلس الاعتماد الأكاديمي.",
-                url="/decisions/minister/nominations/"
-            )
+            # Targeted Hub Notifications (Direct + Automatic Mirror to Secretariat Sec 7, SecGen Sec 2, Chairman Sec 4)
+            role_url_map = [
+                (User.Roles.MINISTER, "/decisions/minister-hub/?section=2"),
+                (User.Roles.COUNCIL_CHAIRMAN, "/decisions/chairman-hub/?section=4"),
+                (User.Roles.COUNCIL_VICE_CHAIRMAN, "/decisions/board-member-hub/?section=3"),
+                (User.Roles.COUNCIL_SECRETARY_GENERAL, "/accreditation/secgen-hub/?section=2"),
+                (User.Roles.COUNCIL_SECRETARY, "/accreditation/secretariat-hub/?section=7"),
+            ]
+            for r_code, r_url in role_url_map:
+                for recip in User.objects.filter(role=r_code, is_active=True):
+                    send_notification(
+                        user=recip,
+                        title=f"صدور قرار تعيين جمهوري لمجلس إدارة الاعتماد ({decree_number})",
+                        message=f"صدر القرار الجمهوري برقم ({decree_number}) بتعيين ({nomination.nominee_name}) في منصب ({nomination.get_proposed_position_display()}) بمجلس إدارة الاعتماد{linked_account_msg}.",
+                        url=r_url,
+                    )
 
             from apps.accounts.library_service import sync_system_assets_to_library
             sync_system_assets_to_library()
 
-        messages.success(request, f"تم اعتماد الترشيح وتوثيق صدور القرار الجمهوري برقم ({decree_number}) ونفاذ فترة التعيين حتى ({nomination.appointment_end_date}) بنجاح.")
+        messages.success(request, f"تم اعتماد الترشيح وتوثيق صدور القرار الجمهوري برقم ({decree_number}) ونفاذ فترة التعيين حتى ({nomination.appointment_end_date}){linked_account_msg} بنجاح.")
+        if request.POST.get('from_hub'):
+            return redirect('/decisions/pm-hub/?section=1' if request.user.role == User.Roles.PRIME_MINISTER else '/decisions/minister-hub/?section=2')
         return redirect('decisions:minister_nominations_list')
 
     return redirect('decisions:minister_nominations_list')
@@ -475,11 +518,25 @@ def minister_policies_list(request):
 @login_required
 def minister_policy_create(request):
     """
-    Registers a new policy or executive regulation referred from the Council to the Minister for Ratification.
+    Registers a new policy or executive regulation referred from the Council Presidency/Secretariat
+    to the Minister for Ratification.
+    CB-2: Individual BOARD_MEMBER cannot bypass Council governance to submit policies directly to the Minister.
     """
-    if not _check_policy_and_council_access(request.user):
-        messages.error(request, "غير مصرح لك بإحالة لوائح للمصادقة الوزارية.")
-        return redirect('core_dashboard')
+    from django.http import HttpResponseForbidden
+    from apps.accreditation.views import _validate_uploaded_file
+
+    can_refer_policy = (
+        request.user.is_superuser
+        or request.user.role in [
+            User.Roles.COUNCIL_CHAIRMAN,
+            User.Roles.COUNCIL_VICE_CHAIRMAN,
+            User.Roles.COUNCIL_SECRETARY_GENERAL,
+            User.Roles.MINISTER,
+            User.Roles.ADMIN,
+        ]
+    )
+    if not can_refer_policy:
+        return HttpResponseForbidden("غير مصرح لك بإحالة لوائح للمصادقة الوزارية؛ الإحالة محصورة برئاسة المجلس والأمين العام ومعالي الوزير.")
 
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
@@ -488,6 +545,12 @@ def minister_policy_create(request):
         date_str = request.POST.get('submission_date', '').strip()
         summary = request.POST.get('summary', '').strip()
         doc_file = request.FILES.get('document_file')
+
+        if doc_file:
+            ok_f, err_f = _validate_uploaded_file(doc_file)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect('decisions:minister_policies_list')
 
         if not title or not session_ref or not summary:
             messages.error(request, "يرجى استيفاء كافة بيانات الوثيقة (العنوان، مرجع جلسة المجلس، الخلاصة).")
@@ -547,6 +610,8 @@ def minister_policy_create(request):
                 pass
 
         messages.success(request, f"تم بنجاح تسجيل وإحالة ({policy.title}) للعرض والمصادقة الوزارية وإشعار معالي الوزير.")
+        if request.POST.get('from_hub'):
+            return redirect('/decisions/minister-hub/?section=1')
         return redirect('decisions:minister_policies_list')
 
     return redirect('decisions:minister_policies_list')
@@ -607,18 +672,33 @@ def minister_policy_ratify(request, pk):
                 )
 
                 # Broadcast official notification to Council Leadership & Board Members
-                notify_role(
-                    [
-                        User.Roles.COUNCIL_CHAIRMAN,
-                        User.Roles.COUNCIL_VICE_CHAIRMAN,
-                        User.Roles.COUNCIL_SECRETARY_GENERAL,
-                        User.Roles.COUNCIL_SECRETARY,
-                        User.Roles.BOARD_MEMBER
-                    ],
-                    title="المصادقة الوزارية على لائحة/سياسة صادرة عن المجلس ونفاذها",
-                    message=f"أصدر معالي الوزير القرار الوزاري ({decree_num}) بالمصادقة على وثيقة ({policy.title}) وبدء سريانها ونفاذها.",
-                    url="/decisions/minister/policies/"
-                )
+                # Targeted Hub Notifications (Direct + Automatic Mirror to Chairman Sec 4, SecGen Sec 2, Secretariat Sec 7)
+                try:
+                    from apps.accreditation.secretariat_hub_views import _log_sec_action
+                    _log_sec_action(
+                        section_number=7,
+                        action_code='MINISTER_POLICY_RATIFIED',
+                        title=f"المصادقة الوزارية بالقرار ({decree_num}) على اللائحة: {policy.title}",
+                        actor=request.user,
+                        target_role=User.Roles.COUNCIL_CHAIRMAN,
+                        notes=directive,
+                    )
+                except Exception:
+                    pass
+                for r_code, r_url in [
+                    (User.Roles.COUNCIL_CHAIRMAN, "/decisions/chairman-hub/?section=4"),
+                    (User.Roles.COUNCIL_VICE_CHAIRMAN, "/decisions/board-member-hub/?section=3"),
+                    (User.Roles.BOARD_MEMBER, "/decisions/board-member-hub/?section=3"),
+                    (User.Roles.COUNCIL_SECRETARY_GENERAL, "/accreditation/secgen-hub/?section=2"),
+                    (User.Roles.COUNCIL_SECRETARY, "/accreditation/secretariat-hub/?section=7"),
+                ]:
+                    for recip in User.objects.filter(role=r_code, is_active=True):
+                        send_notification(
+                            user=recip,
+                            title="المصادقة الوزارية على لائحة/سياسة صادرة عن المجلس ونفاذها",
+                            message=f"أصدر معالي الوزير القرار الوزاري ({decree_num}) بالمصادقة على وثيقة ({policy.title}) وبدء سريانها ونفاذها.",
+                            url=r_url,
+                        )
 
                 # Sync ratified policy to My Library
                 try:
@@ -675,17 +755,31 @@ def minister_policy_ratify(request, pk):
                     request=request
                 )
 
-                notify_role(
-                    [
-                        User.Roles.COUNCIL_CHAIRMAN,
-                        User.Roles.COUNCIL_VICE_CHAIRMAN,
-                        User.Roles.COUNCIL_SECRETARY_GENERAL,
-                        User.Roles.COUNCIL_SECRETARY
-                    ],
-                    title="إعادة وثيقة لائحة/سياسة بملاحظات وتوجيهات معالي الوزير",
-                    message=f"أعاد معالي الوزير وثيقة ({policy.title}) للمجلس لاستيفاء الملاحظات: ({directive or 'تعديل الصياغة والمواد'}).",
-                    url="/decisions/minister/policies/"
-                )
+                try:
+                    from apps.accreditation.secretariat_hub_views import _log_sec_action
+                    _log_sec_action(
+                        section_number=7,
+                        action_code='MINISTER_POLICY_RETURNED',
+                        title=f"إعادة اللائحة ({policy.title}) بملاحظات من معالي الوزير",
+                        actor=request.user,
+                        target_role=User.Roles.COUNCIL_CHAIRMAN,
+                        notes=directive,
+                    )
+                except Exception:
+                    pass
+                for r_code, r_url in [
+                    (User.Roles.COUNCIL_CHAIRMAN, "/decisions/chairman-hub/?section=4"),
+                    (User.Roles.COUNCIL_VICE_CHAIRMAN, "/decisions/board-member-hub/?section=3"),
+                    (User.Roles.COUNCIL_SECRETARY_GENERAL, "/accreditation/secgen-hub/?section=2"),
+                    (User.Roles.COUNCIL_SECRETARY, "/accreditation/secretariat-hub/?section=7"),
+                ]:
+                    for recip in User.objects.filter(role=r_code, is_active=True):
+                        send_notification(
+                            user=recip,
+                            title="إعادة وثيقة لائحة/سياسة بملاحظات وتوجيهات معالي الوزير",
+                            message=f"أعاد معالي الوزير وثيقة ({policy.title}) للمجلس لاستيفاء الملاحظات: ({directive or 'تعديل الصياغة والمواد'}).",
+                            url=r_url,
+                        )
 
                 messages.warning(request, f"تمت إعادة وثيقة ({policy.title}) إلى المجلس مع توجيهات وملاحظات معالي الوزير.")
 
@@ -722,6 +816,8 @@ def minister_policy_ratify(request, pk):
 
                 messages.error(request, f"تم توثيق عدم المصادقة على وثيقة ({policy.title}) وإشعار قيادة المجلس.")
 
+        if request.POST.get('from_hub'):
+            return redirect('/decisions/minister-hub/?section=1')
         return redirect('decisions:minister_policies_list')
 
     return redirect('decisions:minister_policies_list')

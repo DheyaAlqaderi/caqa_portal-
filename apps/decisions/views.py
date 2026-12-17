@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
 from django.core.exceptions import ValidationError, PermissionDenied
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponseForbidden, HttpResponseNotAllowed, JsonResponse
 from .models import (
     CouncilMeeting,
     CouncilMeetingAttendance,
@@ -45,6 +45,25 @@ from apps.operations.deadline_engine import calculate_calendar_anniversary
 
 @login_required
 def council_meetings_list(request):
+    # CB-4: Strict RBAC guard — Council meetings list is restricted to Board, General Secretariat, Minister, PM, Admin
+    allowed_meeting_viewers = {
+        User.Roles.ADMIN,
+        User.Roles.PRIME_MINISTER,
+        User.Roles.MINISTER,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.DG_EVALUATION,
+        User.Roles.DG_QUALITY,
+        User.Roles.DG_FINANCE_ADMIN,
+        User.Roles.LEGAL_DIRECTOR,
+    }
+    if not (request.user.is_superuser or request.user.role in allowed_meeting_viewers):
+        return HttpResponseForbidden("غير مصرح لك بالاطلاع على جلسات ومحاضر مجلس الاعتماد الأكاديمي.")
+
     meetings = CouncilMeeting.objects.prefetch_related(
         'decisions__application', 'attendances__member', 'ballots', 'agenda_items', 'resolutions'
     ).order_by('-meeting_date')
@@ -260,12 +279,19 @@ DECISION_ISSUER_ROLES = (
 
 
 def allowed_decision_types_for_ballot(ballot):
-    """Decision types the Council's tally actually authorises."""
+    """Decision types the Council's tally actually authorises (supports standard & tiered ballots)."""
     DT = AccreditationDecision.DecisionType
     result = ballot.final_result
     if result == 'CONDITIONAL_APPROVED':
         return [DT.CONDITIONAL_ACCREDITATION]
-    if result in ('APPROVED', 'APPROVED_BY_CHAIR_TIEBREAK'):
+    if result in (
+        'APPROVED',
+        'APPROVED_BY_CHAIR_TIEBREAK',
+        'TIER_GOLD_APPROVED',
+        'TIER_SILVER_APPROVED',
+        'TIER_BRONZE_APPROVED',
+        'TIER_GOOD_APPROVED',
+    ):
         if ballot.votes_conditional_count > ballot.votes_full_count:
             return [DT.CONDITIONAL_ACCREDITATION]
         return [DT.FULL_ACCREDITATION, DT.CONDITIONAL_ACCREDITATION]
@@ -352,6 +378,12 @@ def issue_decision_for_application(request, app_pk):
         # Vote counts always come from the official tally, never from the form
         votes_in_favor = ballot.votes_approve_count
         votes_against = ballot.votes_reject_count
+        accreditation_tier = request.POST.get('accreditation_tier', '').strip()
+        if decision_type in [AccreditationDecision.DecisionType.FULL_ACCREDITATION, AccreditationDecision.DecisionType.CONDITIONAL_ACCREDITATION]:
+            if accreditation_tier not in ('GOLD', 'SILVER', 'BRONZE', 'GOOD'):
+                accreditation_tier = ballot.winning_tier or ''
+        else:
+            accreditation_tier = ''
 
         if not decree_number:
             decree_number = f"قرار مجلس الاعتماد رقم ({application.pk}) لسنة {timezone.now().year}"
@@ -379,6 +411,7 @@ def issue_decision_for_application(request, app_pk):
                 defaults={
                     'meeting': meeting,
                     'decision_type': decision_type,
+                    'accreditation_tier': accreditation_tier,
                     'decree_number': decree_number or f"قرار وزاري رقم ({application.pk:03d}) لسنة {timezone.now().year}",
                     'decision_date': timezone.now().date(),
                     'validity_years': validity_years,
@@ -603,17 +636,17 @@ def certificate_detail(request, pk):
     cert = get_object_or_404(
         AccreditationCertificate.objects.select_related(
             'decision__application__institution',
-            'decision__application__program',
+            'decision__application__college',
+            'decision__application__program__college',
             'decision__meeting'
         ),
         pk=pk
     )
 
-    # Tenant Isolation: Institution officer or president can only view their own certificate
-    if request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id:
-        if cert.decision.application.institution_id != request.user.institution_id:
-            messages.error(request, "غير مصرح لك: هذه الوثيقة تتبع مؤسسة تعليمية أخرى.")
-            return redirect('core_dashboard')
+    # CB-4: Fail-closed RBAC & Tenant Isolation (all institution roles + unpublished protection)
+    from .pdf_services import _can_access_certificate_pdf
+    if not _can_access_certificate_pdf(request.user, cert):
+        return HttpResponseForbidden("غير مصرح لك: هذه الشهادة غير منشورة بعد أو تتبع مؤسسة/كلية أخرى.")
 
     chairman = User.objects.filter(role=User.Roles.COUNCIL_CHAIRMAN, is_active=True).first()
     sec_gen = User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True).first()
@@ -622,6 +655,8 @@ def certificate_detail(request, pk):
     return render(request, 'decisions/certificate_view.html', {
         'cert': cert,
         'verification_url': verification_url,
+        'chairman_user': getattr(cert, 'chairman_signed_by', None) or chairman,
+        'sec_general_user': sec_gen,
         'chairman_name': chairman.get_full_name() if (chairman and chairman.get_full_name()) else "أ.د. أحمد علي الحبوبي",
         'secretary_general_name': sec_gen.get_full_name() if (sec_gen and sec_gen.get_full_name()) else "أ.د. محمد عبدالرحمن",
     })
@@ -630,22 +665,25 @@ def verify_certificate_public(request, uuid):
     cert = get_object_or_404(
         AccreditationCertificate.objects.select_related(
             'decision__application__institution',
-            'decision__application__program'
+            'decision__application__college',
+            'decision__application__program__college',
         ),
         certificate_uuid=uuid
     )
-    # Automatic expiry check
-    if cert.status == AccreditationCertificate.CertificateStatus.ACTIVE:
-        if cert.decision.expiry_date and cert.decision.expiry_date < timezone.now().date():
-            cert.status = AccreditationCertificate.CertificateStatus.EXPIRED
-            cert.save(update_fields=['status'])
+    # Note: Public QR verification page renders "قيد التدقيق وتفعيل النشر" when is_published_in_registry=False,
+    # while PDF export & certificate_detail enforce strict 403 before publication. No DB mutation on GET.
+    is_expired_now = bool(
+        cert.status == AccreditationCertificate.CertificateStatus.ACTIVE
+        and cert.decision.expiry_date
+        and cert.decision.expiry_date < timezone.now().date()
+    )
 
     chairman = User.objects.filter(role=User.Roles.COUNCIL_CHAIRMAN, is_active=True).first()
     sec_gen = User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True).first()
 
     from apps.accounts.models import record_audit_log
     record_audit_log(
-        user=None,
+        user=request.user if request.user.is_authenticated else None,
         action='PUBLIC_VERIFICATION_LOOKUP',
         target_model='AccreditationCertificate',
         target_id=cert.pk,
@@ -654,6 +692,7 @@ def verify_certificate_public(request, uuid):
     )
     return render(request, 'decisions/verify_public.html', {
         'cert': cert,
+        'is_expired_now': is_expired_now,
         'chairman_name': chairman.get_full_name() if (chairman and chairman.get_full_name()) else "أ.د. أحمد علي الحبوبي",
         'secretary_general_name': sec_gen.get_full_name() if (sec_gen and sec_gen.get_full_name()) else "أ.د. محمد عبدالرحمن",
     })
@@ -661,7 +700,12 @@ def verify_certificate_public(request, uuid):
 
 @login_required
 def certificate_status_manage(request, pk):
-    """Allows Council / Board members to suspend, revoke, or reinstate a certificate."""
+    """
+    CB-2: Strictly restricts certificate revocation, suspension, and reinstatement to
+    Council Chairman (or Superuser/Admin executing a formal Board decree) — NEVER an individual
+    BOARD_MEMBER or non-board secretariat/media/IT staffer. Permanently REVOKED certificates
+    cannot be unilaterally reinstated.
+    """
     cert = get_object_or_404(
         AccreditationCertificate.objects.select_related(
             'decision__application__institution',
@@ -669,15 +713,32 @@ def certificate_status_manage(request, pk):
         ),
         pk=pk
     )
-    
-    if not (request.user.is_board or request.user.is_council or request.user.is_staff):
-        messages.error(request, "غير مصرح لك: سحب أو تعليق أو تعديل سريان الشهادات الرسمية مخصص لمجلس الإدارة فقط.")
-        return redirect('decisions:certificate_detail', pk=cert.pk)
+
+    can_manage_cert = bool(
+        request.user.is_superuser
+        or request.user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.ADMIN]
+    )
+    if not can_manage_cert:
+        return HttpResponseForbidden(
+            "غير مصرح لك: سحب أو تعليق أو إعادة تفعيل الشهادات الوطنية مخصص حصراً لرئيس مجلس الاعتماد بموجب قرار مجلس رسمي."
+        )
 
     if request.method == 'POST':
-        action_type = request.POST.get('action_type')
+        action_type = request.POST.get('action_type', '').strip()
         decree_reference = request.POST.get('decree_reference', '').strip()
         justification = request.POST.get('justification', '').strip()
+
+        if action_type not in {'REVOKE', 'SUSPEND', 'REINSTATE'}:
+            messages.error(request, "نوع الإجراء غير صالح. الإجراءات المسموحة: سحب/إلغاء، تعليق، أو إعادة تفعيل.")
+            return redirect('decisions:certificate_status_manage', pk=cert.pk)
+
+        if not decree_reference or not justification:
+            messages.error(request, "يجب إدخال رقم/مرجع قرار مجلس الإدارة ومبررات الإجراء قبل تعديل سريان الشهادة.")
+            return redirect('decisions:certificate_status_manage', pk=cert.pk)
+
+        # Permanent Revocation Lock: REVOKED certificates cannot be reinstated without a new accreditation cycle
+        if action_type == 'REINSTATE' and cert.status == AccreditationCertificate.CertificateStatus.REVOKED:
+            return HttpResponseForbidden("الشهادة مسحوبة وملغاة نهائياً ولا يمكن إعادة تفعيلها؛ يتطلب الأمر دورة اعتماد جديدة.")
 
         from .models import CertificateRevocationRecord
         if action_type == 'REVOKE':
@@ -696,14 +757,12 @@ def certificate_status_manage(request, pk):
             cert.revocation_reason = justification
             cert.revoked_by = request.user
             msg = f"تم تعليق سريان الشهادة مؤقتاً بموجب ({decree_reference})."
-        elif action_type == 'REINSTATE':
+        else:
             cert.status = AccreditationCertificate.CertificateStatus.ACTIVE
             cert.is_revoked = False
             cert.revocation_reason = ""
             msg = f"تم إلغاء التعليق وإعادة تفعيل سريان الشهادة في السجل الوطني بموجب ({decree_reference})."
-        else:
-            msg = "لم يطرأ تغيير."
-        
+
         cert.save()
 
         CertificateRevocationRecord.objects.create(
@@ -714,7 +773,22 @@ def certificate_status_manage(request, pk):
             executed_by=request.user
         )
 
-        from apps.accounts.models import record_audit_log
+        # Notify owning Institution & Ministry of Higher Education
+        app = cert.decision.application
+        notify_institution(
+            institution=app.institution,
+            title=f"تحديث رسمي لحالة شهادة الاعتماد ({cert.national_registry_code})",
+            message=f"{msg} — المبررات: {justification}",
+            url=f"/decisions/certificate/{cert.pk}/",
+        )
+        for m_user in User.objects.filter(role=User.Roles.MINISTER, is_active=True):
+            send_notification(
+                user=m_user,
+                title=f"إشعار سيادي: تعديل سريان شهادة الاعتماد ({cert.national_registry_code})",
+                message=f"تم تنفيذ إجراء ({action_type}) على شهادة مؤسسة ({app.institution.name}) بموجب ({decree_reference}).",
+                url=f"/decisions/certificate/{cert.pk}/",
+            )
+
         record_audit_log(
             user=request.user,
             action=f"CERTIFICATE_{action_type}",
@@ -908,7 +982,11 @@ def meeting_send_invitations(request, pk):
     """
     Distributes official invitations to all active and authorized Council Board Members,
     initiating attendance RSVP tracking, recording sender/timestamp, and logging the sovereign transaction.
+    CB-3: Strictly POST-only and blocked on closed/cancelled meetings.
     """
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     can_dispatch = (
         request.user.is_superuser or
         request.user.role in [
@@ -920,14 +998,16 @@ def meeting_send_invitations(request, pk):
         ]
     )
     if not can_dispatch:
-        messages.error(request, "غير مصرح لك بتوجيه دعوات جلسات مجلس الإدارة.")
-        return redirect('decisions:meetings_list')
+        return HttpResponseForbidden("غير مصرح لك بتوجيه دعوات جلسات مجلس الإدارة.")
 
     meeting = get_object_or_404(CouncilMeeting, pk=pk)
 
-    if meeting.status == CouncilMeeting.MeetingStatus.CANCELLED:
-        messages.error(request, "لا يمكن إرسال دعوات لجلسة ملغاة رسمياً.")
-        return redirect('decisions:meeting_detail', pk=meeting.pk)
+    if meeting.status in [
+        CouncilMeeting.MeetingStatus.COMPLETED,
+        CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+        CouncilMeeting.MeetingStatus.CANCELLED,
+    ]:
+        return HttpResponseForbidden("لا يمكن إرسال دعوات لجلسة منتهية أو ملغاة رسمياً.")
 
     # Target strictly active, eligible Board Members & Leadership
     board_members = User.objects.filter(
@@ -1809,6 +1889,13 @@ def agenda_item_add_discussion(request, item_pk):
         return redirect('decisions:meeting_detail', pk=meeting.pk)
 
     if request.method == 'POST':
+        if meeting.status in [
+            CouncilMeeting.MeetingStatus.COMPLETED,
+            CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+            CouncilMeeting.MeetingStatus.CANCELLED,
+        ]:
+            return HttpResponseForbidden("الجلسة منتهية أو ملغاة ولا يمكن إضافة مداخلات جديدة.")
+
         intervention_type = request.POST.get(
             'intervention_type',
             CouncilAgendaDiscussion.InterventionType.INTERVENTION
@@ -1822,7 +1909,22 @@ def agenda_item_add_discussion(request, item_pk):
             messages.error(request, "يرجى كتابة نص المداخلة أو الملاحظة أو التحفظ.")
             return redirect('decisions:agenda_item_detail', item_pk=item.pk)
 
-        speaker = User.objects.filter(pk=speaker_id).first() if speaker_id else request.user
+        # CB-3 / H5: Prevent speaker attribution spoofing & unauthorized procedural motions
+        can_manage_proceedings = bool(
+            request.user.is_superuser
+            or request.user.role in [
+                User.Roles.COUNCIL_CHAIRMAN,
+                User.Roles.COUNCIL_VICE_CHAIRMAN,
+                User.Roles.COUNCIL_SECRETARY_GENERAL,
+                User.Roles.COUNCIL_SECRETARY,
+                User.Roles.ADMIN,
+            ]
+        )
+        if can_manage_proceedings and speaker_id and str(speaker_id).isdigit():
+            speaker = User.objects.filter(pk=int(speaker_id)).first() or request.user
+        else:
+            speaker = request.user
+            speaker_name = request.user.get_full_name() or request.user.username
         if not speaker_name and speaker:
             speaker_name = speaker.get_full_name() or speaker.username
 
@@ -1845,10 +1947,10 @@ def agenda_item_add_discussion(request, item_pk):
                 item.status = CouncilAgendaItem.ItemStatus.UNDER_DISCUSSION
                 item.save(update_fields=['status'])
 
-            if apply_motion and intervention_type == CouncilAgendaDiscussion.InterventionType.MOTION_POSTPONE:
+            if can_manage_proceedings and apply_motion and intervention_type == CouncilAgendaDiscussion.InterventionType.MOTION_POSTPONE:
                 item.status = CouncilAgendaItem.ItemStatus.POSTPONED
                 item.save(update_fields=['status'])
-            elif apply_motion and intervention_type == CouncilAgendaDiscussion.InterventionType.MOTION_REFER:
+            elif can_manage_proceedings and apply_motion and intervention_type == CouncilAgendaDiscussion.InterventionType.MOTION_REFER:
                 item.status = CouncilAgendaItem.ItemStatus.REFERRED
                 item.save(update_fields=['status'])
 
@@ -1880,8 +1982,9 @@ def agenda_item_add_discussion(request, item_pk):
 
         messages.success(request, f"تم توثيق ({disc.get_intervention_type_display()}) في سجل مداولات البند والمحضر.")
 
-    next_url = request.POST.get('next')
-    if next_url:
+    from django.utils.http import url_has_allowed_host_and_scheme
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return redirect(next_url)
     return redirect('decisions:agenda_item_detail', item_pk=item.pk)
 
@@ -1958,8 +2061,11 @@ def agenda_item_carry_over(request, item_pk):
 def agenda_item_ballot_open(request, item_pk):
     """
     Opens a Public or Secret Ballot session linked to a specific CouncilAgendaItem.
-    Strictly verifies quorum before opening.
+    CB-3: Strictly POST-only, enforces quorum, blocks closed/cancelled meetings and duplicate open ballots.
     """
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     can_open = (
         request.user.is_superuser or
         request.user.role in [
@@ -1971,11 +2077,21 @@ def agenda_item_ballot_open(request, item_pk):
         ]
     )
     if not can_open:
-        messages.error(request, "غير مصرح لك بفتح جلسات التصويت لمجلس الإدارة.")
-        return redirect('decisions:agenda_item_detail', item_pk=item_pk)
+        return HttpResponseForbidden("غير مصرح لك بفتح جلسات التصويت لمجلس الإدارة.")
 
     item = get_object_or_404(CouncilAgendaItem.objects.select_related('meeting', 'application'), pk=item_pk)
     meeting = item.meeting
+
+    if meeting.status in [
+        CouncilMeeting.MeetingStatus.COMPLETED,
+        CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+        CouncilMeeting.MeetingStatus.CANCELLED,
+    ]:
+        return HttpResponseForbidden("لا يمكن فتح تصويت جديد في جلسة منتهية أو ملغاة.")
+
+    if CouncilBallot.objects.filter(agenda_item=item, status=CouncilBallot.BallotStatus.OPEN).exists():
+        messages.warning(request, f"يوجد اقتراع مفتوح بالفعل للبند ({item.item_number}).")
+        return redirect('decisions:meeting_detail', pk=meeting.pk)
 
     if not meeting.is_quorum_met():
         record_audit_log(
@@ -1997,6 +2113,25 @@ def agenda_item_ballot_open(request, item_pk):
         voting_mode = CouncilBallot.VotingMode.SECRET
     proposed_decision_text = request.POST.get('proposed_decision_text', '').strip() or item.initial_recommendation
     title = request.POST.get('title', '').strip() or f"التصويت على {item.item_number}: {item.title}"
+    is_tiered_eval = bool(
+        item.application_id
+        and item.item_category in [
+            CouncilAgendaItem.ItemCategory.INSTITUTIONAL_ACCREDITATION,
+            CouncilAgendaItem.ItemCategory.PROGRAM_ACCREDITATION,
+            CouncilAgendaItem.ItemCategory.EXTERNAL_EVALUATION_REPORT,
+        ]
+        and not item.grievance_id
+        and not item.registry_grievance_id
+    )
+    requested_scheme = request.POST.get('ballot_scheme', '').strip()
+    if requested_scheme in dict(CouncilBallot.BallotScheme.choices):
+        ballot_scheme = requested_scheme
+    else:
+        ballot_scheme = (
+            CouncilBallot.BallotScheme.TIERED_ACCREDITATION
+            if is_tiered_eval
+            else CouncilBallot.BallotScheme.STANDARD
+        )
 
     with transaction.atomic():
         ballot = CouncilBallot.objects.create(
@@ -2006,6 +2141,7 @@ def agenda_item_ballot_open(request, item_pk):
             title=title,
             proposed_decision_text=proposed_decision_text,
             voting_mode=voting_mode,
+            ballot_scheme=ballot_scheme,
             status=CouncilBallot.BallotStatus.OPEN,
             opened_by=request.user,
         )
@@ -2051,8 +2187,11 @@ def agenda_item_ballot_open(request, item_pk):
 def ballot_open(request, meeting_pk, app_pk):
     """
     Opens an independent Ballot Session for an accreditation application
-    deliberated in the meeting. Enforces statutory quorum before opening.
+    deliberated in the meeting. Enforces POST-only, closed-meeting lock, and statutory quorum.
     """
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     can_open = (
         request.user.is_superuser or
         request.user.role in [
@@ -2064,11 +2203,17 @@ def ballot_open(request, meeting_pk, app_pk):
         ]
     )
     if not can_open:
-        messages.error(request, "غير مصرح لك بفتح جلسات الاقتراع السري لمجلس الإدارة.")
-        return redirect('decisions:meeting_detail', pk=meeting_pk)
+        return HttpResponseForbidden("غير مصرح لك بفتح جلسات الاقتراع السري لمجلس الإدارة.")
 
     meeting = get_object_or_404(CouncilMeeting, pk=meeting_pk)
     application = get_object_or_404(AccreditationApplication, pk=app_pk)
+
+    if meeting.status in [
+        CouncilMeeting.MeetingStatus.COMPLETED,
+        CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+        CouncilMeeting.MeetingStatus.CANCELLED,
+    ]:
+        return HttpResponseForbidden("لا يمكن فتح اقتراع جديد في جلسة منتهية أو ملغاة.")
 
     # Statutory Quorum Guard
     if not meeting.is_quorum_met():
@@ -2094,6 +2239,7 @@ def ballot_open(request, meeting_pk, app_pk):
                 application=application,
                 title=f"التصويت السري على اعتماد: {application.institution.name} ({application.application_number})",
                 voting_mode=voting_mode,
+                ballot_scheme=CouncilBallot.BallotScheme.TIERED_ACCREDITATION,
                 status=CouncilBallot.BallotStatus.OPEN,
                 opened_by=request.user,
             )
@@ -2218,7 +2364,11 @@ def ballot_cast_vote(request, pk):
 
     if request.method == 'POST':
         choice = request.POST.get('vote_choice')
-        abstain_justification = request.POST.get('abstain_justification', '').strip()
+        abstain_justification = (
+            request.POST.get('abstain_justification', '').strip()
+            or request.POST.get('voter_notes', '').strip()
+        )
+        voter_recommendations = request.POST.get('voter_recommendations', '').strip()
 
         if choice not in [c[0] for c in CouncilSecretVote.VoteChoice.choices]:
             messages.error(request, "يرجى تحديد خيار تصويت صحيح من الخيارات المعتمدة.")
@@ -2240,7 +2390,8 @@ def ballot_cast_vote(request, pk):
                     ballot=ballot,
                     voter=request.user,
                     vote_choice=choice,
-                    justification=abstain_justification
+                    justification=abstain_justification,
+                    recommendations=voter_recommendations,
                 )
                 details_msg = f"إدلاء عضو المجلس ({request.user.get_full_name()}) بصوته العلني ({choice}) في ({ballot.title})"
             else:
@@ -2251,6 +2402,7 @@ def ballot_cast_vote(request, pk):
                     ballot=ballot,
                     vote_choice=choice,
                     abstain_justification=abstain_justification,
+                    voter_recommendations=voter_recommendations,
                     cast_hash=cast_hash
                 )
                 details_msg = f"إدلاء عضو المجلس ({request.user.get_full_name()}) بصوته السري المشفر في ({ballot.title})"
@@ -2276,7 +2428,11 @@ def ballot_close_and_tally(request, pk):
     Closes the Ballot session and executes the automated tally according to Article 6:
     - Majority of present members.
     - In case of a tie, the side supported by the Council Chairperson prevails ("يرجح الجانب الذي منه رئيس المجلس").
+    CB-3: Strictly POST-only.
     """
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     can_close = (
         request.user.is_superuser or
         request.user.role in [
@@ -2288,8 +2444,7 @@ def ballot_close_and_tally(request, pk):
         ]
     )
     if not can_close:
-        messages.error(request, "غير مصرح لك بإغلاق الاقتراع وفرز الأصوات.")
-        return redirect('decisions:meetings_list')
+        return HttpResponseForbidden("غير مصرح لك بإغلاق الاقتراع وفرز الأصوات.")
 
     ballot = get_object_or_404(CouncilBallot.objects.select_related('meeting'), pk=pk)
     chairperson_tie_break = request.POST.get('chairperson_tie_break', '').strip() or None
@@ -2312,7 +2467,7 @@ def ballot_close_and_tally(request, pk):
             )
             messages.error(request, "ترجيح الكفة عند التعادل حق حصري لرئيس المجلس (المادة 6) ولا يجوز لغيره تحديده.")
             return redirect('decisions:meeting_detail', pk=ballot.meeting_id)
-        if chairperson_tie_break not in ('APPROVE', 'REJECT', 'FULL', 'DENIED'):
+        if chairperson_tie_break not in ('APPROVE', 'REJECT', 'FULL', 'DENIED', 'GOLD', 'SILVER', 'BRONZE', 'GOOD'):
             messages.error(request, "قيمة الترجيح غير صحيحة.")
             return redirect('decisions:meeting_detail', pk=ballot.meeting_id)
 
@@ -2589,9 +2744,13 @@ def meeting_minutes_print(request, meeting_pk):
         return redirect('core_dashboard')
 
     minutes = getattr(meeting, 'official_minutes', None)
+    chairman_user = getattr(minutes, 'approved_by', None) or User.objects.filter(role=User.Roles.COUNCIL_CHAIRMAN, is_active=True).first()
+    sec_general_user = User.objects.filter(role=User.Roles.COUNCIL_SECRETARY_GENERAL, is_active=True).first()
     return render(request, 'decisions/meeting_minutes_print.html', {
         'meeting': meeting,
         'minutes': minutes,
+        'chairman_user': chairman_user,
+        'sec_general_user': sec_general_user,
         'attendances': meeting.attendances.select_related('member').all(),
         'agenda_items': meeting.agenda_items.prefetch_related('discussions', 'ballots', 'resolutions').all(),
         'ballots': meeting.ballots.all(),

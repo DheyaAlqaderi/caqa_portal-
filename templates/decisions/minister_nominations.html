@@ -136,6 +136,16 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editNominationModal{{ nom.pk }}" title="تحديث القرار والموقف">
                                     <i class="fa-solid fa-pen-to-square me-1"></i> تعديل
                                 </button>
+                                {% if user.role == 'ADMIN' or user.is_superuser %}
+                                <form method="POST" action="{% url 'decisions:admin_delete_nomination' nom.pk %}" class="d-inline"
+                                      onsubmit="return confirm('تحذير: حذف ترشيح «{{ nom.nominee_name|escapejs }}» نهائياً لدى جميع مستهدفي النظام؟');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{% url 'decisions:minister_nominations_list' %}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" title="حذف نهائي من النظام (مدير النظام فقط)">
+                                        <i class="fa-solid fa-trash-can"></i> حذف
+                                    </button>
+                                </form>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
@@ -216,7 +226,7 @@
                                         <div class="row g-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-bold">نوع الإجراء السيادي:</label>
-                                                <select name="action_type" class="form-select fw-bold">
+                                                <select name="action" class="form-select fw-bold">
                                                     <option value="issue_decree" selected>اعتماد وإصدار القرار الجمهوري بالتعيين</option>
                                                     <option value="return_completion">إعادة إلى معالي الوزير لاستيفاء المسوغات</option>
                                                 </select>

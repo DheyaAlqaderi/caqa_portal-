@@ -1,0 +1,171 @@
+{% comment %}
+CAQA Slim Fixed Bottom News Ticker (Phase 4)
+- Ultra-slim (34px), fixed at the bottom of every authenticated user's dashboard/pages
+- Stays fixed on vertical scroll; adds clean body bottom-padding so zero UI elements are covered
+- Stationary right-side Day + Date + Live Clock; smooth seamless RTL multi-color plain-text marquee
+- Automatically hidden on print (d-print-none)
+{% endcomment %}
+{% if caqa_ticker_show %}
+<style>
+  body {
+    padding-bottom: 38px !important;
+  }
+  .caqa-bottom-ticker {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 34px;
+    z-index: 1035;
+    display: flex;
+    align-items: center;
+    background-color: {{ caqa_ticker_settings.background_color|default:'#0B1F3A' }};
+    border-top: 2px solid #c49a45;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.22);
+    font-size: 0.79rem;
+    line-height: 1;
+    overflow: hidden;
+    user-select: none;
+  }
+  .caqa-ticker-clock-box {
+    flex-shrink: 0;
+    height: 100%;
+    padding: 0 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    border-left: 2px solid rgba(15, 23, 42, 0.2);
+    z-index: 2;
+  }
+  .caqa-ticker-clock-time {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    display: inline-block;
+    background: rgba(15, 23, 42, 0.12);
+    padding: 0.15rem 0.38rem;
+    border-radius: 5px;
+    font-weight: 900;
+  }
+  .caqa-ticker-viewport {
+    flex: 1 1 auto;
+    height: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    direction: ltr;
+    position: relative;
+  }
+  .caqa-ticker-track {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
+    animation: caqaTickerRtlSlide {{ caqa_ticker_settings.duration_seconds|default:34 }}s linear infinite;
+  }
+  .caqa-bottom-ticker:hover .caqa-ticker-track {
+    animation-play-state: paused;
+  }
+  .caqa-ticker-group {
+    display: inline-flex;
+    align-items: center;
+    direction: rtl;
+    flex-shrink: 0;
+    padding-inline: 1.5rem;
+    gap: 1.65rem;
+  }
+  .caqa-ticker-entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+  }
+  .caqa-ticker-sep {
+    color: #c49a45;
+    font-size: 0.7rem;
+    opacity: 0.92;
+  }
+  @keyframes caqaTickerRtlSlide {
+    0% {
+      transform: translate3d(-50%, 0, 0);
+    }
+    100% {
+      transform: translate3d(0%, 0, 0);
+    }
+  }
+  @media (max-width: 576px) {
+    .caqa-ticker-date-text {
+      display: none;
+    }
+  }
+  @media print {
+    body {
+      padding-bottom: 0 !important;
+    }
+    .caqa-bottom-ticker {
+      display: none !important;
+    }
+  }
+</style>
+
+<div id="caqaBottomNewsTicker" class="caqa-bottom-ticker d-print-none" role="region" aria-label="شريط الأخبار العاجلة والمتحركة">
+  <!-- Stationary Right-Side Day, Date & Live Clock -->
+  <div class="caqa-ticker-clock-box" title="اليوم والتاريخ والوقت الحالي">
+    <i class="fa-regular fa-clock"></i>
+    <span id="caqaTickerDayDate" class="caqa-ticker-date-text">...</span>
+    <span id="caqaTickerClock" class="caqa-ticker-clock-time">--:--:--</span>
+  </div>
+
+  <!-- Continuous Horizontal Multi-Color Plain-Text Track -->
+  <div class="caqa-ticker-viewport">
+    <div class="caqa-ticker-track">
+      <!-- Copy 1 -->
+      <div class="caqa-ticker-group">
+        {% for item in caqa_ticker_items %}
+        <span class="caqa-ticker-entry" style="color: {{ item.text_color }};">
+          <span class="caqa-ticker-sep" aria-hidden="true">◆</span>
+          <span>{{ item.text }}</span>
+        </span>
+        {% endfor %}
+      </div>
+      <!-- Copy 2 (Seamless Infinite Loop) -->
+      <div class="caqa-ticker-group" aria-hidden="true">
+        {% for item in caqa_ticker_items %}
+        <span class="caqa-ticker-entry" style="color: {{ item.text_color }};">
+          <span class="caqa-ticker-sep" aria-hidden="true">◆</span>
+          <span>{{ item.text }}</span>
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  if (window.__caqaBottomTickerClockInit) return;
+  window.__caqaBottomTickerClockInit = true;
+  var dayEl = document.getElementById('caqaTickerDayDate');
+  var timeEl = document.getElementById('caqaTickerClock');
+  if (!dayEl || !timeEl) return;
+
+  var arDays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function updateTickerClock() {
+    var now = new Date();
+    var dayName = arDays[now.getDay()] || '';
+    var dateStr = now.getFullYear() + '/' + pad2(now.getMonth() + 1) + '/' + pad2(now.getDate());
+    dayEl.textContent = dayName + ' ' + dateStr;
+    timeEl.textContent = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+  }
+  updateTickerClock();
+  setInterval(updateTickerClock, 1000);
+})();
+</script>
+{% endif %}

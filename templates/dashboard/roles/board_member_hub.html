@@ -145,15 +145,24 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="from_hub" value="1">
                                 <div class="row g-2 mb-2">
-                                    <div class="col-md-5">
-                                        <select name="vote_choice" class="form-select form-select-sm" required>
-                                            {% for code, label in vote_choices %}
-                                            <option value="{{ code }}">{{ label }}</option>
-                                            {% endfor %}
+                                    <div class="col-md-4">
+                                        <select name="vote_choice" class="form-select form-select-sm fw-bold" required>
+                                            {% if b.is_tiered %}
+                                                {% for code, label in tiered_vote_choices %}
+                                                <option value="{{ code }}">{{ label }}</option>
+                                                {% endfor %}
+                                            {% else %}
+                                                {% for code, label in vote_choices %}
+                                                <option value="{{ code }}">{{ label }}</option>
+                                                {% endfor %}
+                                            {% endif %}
                                         </select>
                                     </div>
-                                    <div class="col-md-5">
-                                        <input type="text" name="abstain_justification" class="form-control form-control-sm" placeholder="مبرر الامتناع أو التحفظ (اختياري)...">
+                                    <div class="col-md-3">
+                                        <input type="text" name="abstain_justification" class="form-control form-control-sm" placeholder="ملاحظة العضو (اختياري)...">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <input type="text" name="voter_recommendations" class="form-control form-control-sm" placeholder="توصيات العضو (اختياري)...">
                                     </div>
                                     <div class="col-md-2">
                                         <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">إرسال صوتي</button>
@@ -192,6 +201,82 @@
                     </div>
                     {% else %}
                     <div class="alert alert-light border text-muted mb-4">لا توجد ملفات تقييم جامعة مدرجة في جلساتك حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-success mb-2">1ب. ملفات طلبات افتتاح الكليات والأقسام والبرامج المدرجة في جلساتك ({{ study_openings|length }})</h6>
+                    {% if study_openings %}
+                    <div class="list-group mb-4">
+                        {% for op in study_openings %}
+                        <a href="{% url 'institutions:opening_detail' op.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span>
+                                <strong class="font-monospace text-success">{{ op.request_number }}</strong> —
+                                <strong>{{ op.institution.name }}</strong> ({{ op.get_entity_type_display }}: {{ op.proposed_name }})
+                                <span class="badge bg-light text-dark border ms-1">جلسة {{ op.docketed_meeting.meeting_number }}</span>
+                            </span>
+                            <span class="badge bg-success">فتح ودراسة ملف الافتتاح الكامل</span>
+                        </a>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد ملفات طلبات افتتاح مدرجة في جلساتك حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-danger mb-2">1ج. ملفات التظلمات المدرجة للتصويت في جلساتك (5 ملفات + الإخلاء المالي) ({{ study_grievances|length }})</h6>
+                    {% if study_grievances %}
+                    <div class="list-group mb-4">
+                        {% for grv in study_grievances %}
+                        <a href="{% url 'decisions:phase3_meeting_room' grv.docketed_meeting_id %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span>
+                                <strong class="font-monospace text-danger">{{ grv.grievance_number }}</strong> —
+                                <strong>{{ grv.institution.name }}</strong>
+                                <span class="badge bg-light text-dark border ms-1">جلسة {{ grv.docketed_meeting.meeting_number }}</span>
+                            </span>
+                            <span class="badge bg-danger">فتح قاعة الجلسة ودراسة الملفات الـ 5</span>
+                        </a>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-danger mb-2">1د. تكليفاتي في لجان التظلم (من أعضاء مجلس الإدارة) ({{ my_grievance_committees|length }})</h6>
+                    {% if my_grievance_committees %}
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم التظلم</th><th>المؤسسة</th><th>صفتي في اللجنة</th><th>إقرار النزاهة (COI)</th><th>الإجراء</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for cm in my_grievance_committees %}
+                                <tr>
+                                    <td class="font-monospace fw-bold"><a href="{% url 'grievances:detail' cm.committee.grievance.pk %}">{{ cm.committee.grievance.grievance_number }}</a></td>
+                                    <td>{{ cm.committee.grievance.institution.name }}</td>
+                                    <td><span class="badge bg-primary">{{ cm.get_role_in_committee_display }}</span></td>
+                                    <td>
+                                        {% if cm.coi_signed %}
+                                        <span class="badge bg-success">موقّع ✓</span>
+                                        {% else %}
+                                        <span class="badge bg-warning text-dark">بانتظار التوقيع</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if not cm.coi_signed %}
+                                        <a href="{% url 'grievances:coi_declaration' cm.committee.grievance.pk %}" class="btn btn-sm btn-warning fw-bold py-0">
+                                            <i class="fa-solid fa-file-signature me-1"></i>قبول وتوقيع النزاهة (COI)
+                                        </a>
+                                        {% elif cm.committee.grievance.dossier_dispatched_to_committee %}
+                                        <a href="{% url 'grievances:workspace' cm.committee.grievance.pk %}" class="btn btn-sm btn-primary fw-bold py-0">
+                                            <i class="fa-solid fa-briefcase me-1"></i>فحص ملفات التقييم والتقرير
+                                        </a>
+                                        {% else %}
+                                        <span class="badge bg-info text-dark">بانتظار إرسال ملفات التقييم للجنة</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد تكليفات لك في لجان تظلم حالياً.</div>
                     {% endif %}
 
                     <h6 class="fw-bold text-warning text-dark mb-2">2. خطط التحسين المستمر المعروضة للدراسة ({{ study_improvement_plans|length }})</h6>

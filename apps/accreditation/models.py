@@ -187,6 +187,14 @@ class AccreditationApplication(models.Model):
     contact_email = models.EmailField(blank=True, verbose_name='البريد الإلكتروني لمسؤول التواصل')
     notes = models.TextField(blank=True, verbose_name='ملاحظات وبيانات إضافية')
     initial_license_document = models.FileField(upload_to='applications/licenses/%Y/', blank=True, null=True, verbose_name='وثيقة الترخيص أو قرار الإنشاء')
+    linked_license = models.ForeignKey(
+        'institutions.HigherEducationLicense',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='accreditation_applications',
+        verbose_name='شهادة الترخيص الوزاري المرتبطة (من خزنة التراخيص)'
+    )
 
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ إنشاء الطلب')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='آخر تحديث')
@@ -232,6 +240,65 @@ class AccreditationApplication(models.Model):
         if self.program_id and self.program.college_id:
             return self.program.college
         return None
+
+    @property
+    def resolved_academic_sector(self):
+        """Resolves the exact AcademicSector for this application (General / Medical / Engineering / Humanities / Postgrad)."""
+        from apps.standards.models import AcademicSector
+        if self.track == AccreditationTrackType.INSTITUTIONAL:
+            return AcademicSector.GENERAL
+        if self.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
+            return AcademicSector.MEDICAL_HEALTH
+        if self.program_id and self.program:
+            if getattr(self.program, 'academic_sector', AcademicSector.GENERAL) != AcademicSector.GENERAL:
+                return self.program.academic_sector
+            if getattr(self.program, 'degree_level', '') in ('MASTER', 'PHD'):
+                return AcademicSector.POSTGRADUATE
+        return AcademicSector.GENERAL
+
+    def get_applicable_categories(self):
+        """
+        Returns the exact active StandardCategory queryset bound to this application's
+        `standard_version` (strictly isolating disciplinary sectors & versions!).
+        Falls back cleanly to the active version for (track, resolved_academic_sector)
+        or legacy track-based categories if no version is bound yet.
+        """
+        from apps.standards.models import StandardCategory, StandardVersion
+
+        if self.standard_version_id:
+            qs = StandardCategory.objects.filter(
+                version_id=self.standard_version_id,
+                is_active=True,
+            ).prefetch_related('indicators').order_by('order', 'code')
+            if qs.exists():
+                return qs
+
+        resolved_ver = StandardVersion.resolve_active_for(self.track, self.resolved_academic_sector)
+        if resolved_ver:
+            qs = StandardCategory.objects.filter(
+                version=resolved_ver,
+                is_active=True,
+            ).prefetch_related('indicators').order_by('order', 'code')
+            if qs.exists():
+                return qs
+
+        qs = StandardCategory.objects.filter(
+            track=self.track,
+            is_active=True,
+        ).prefetch_related('indicators').order_by('order', 'code')
+        if not qs.exists() and self.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
+            qs = StandardCategory.objects.filter(
+                track=AccreditationTrackType.PROGRAMMATIC,
+                is_active=True,
+            ).prefetch_related('indicators').order_by('order', 'code')
+        return qs
+
+    def get_applicable_indicators(self):
+        """Returns the exact ordered StandardIndicator queryset for this application's StandardVersion."""
+        cats = self.get_applicable_categories()
+        return StandardIndicator.objects.filter(
+            category__in=cats
+        ).select_related('category').order_by('category__order', 'order', 'code')
 
     @property
     def requires_dean_approval(self):
@@ -1100,8 +1167,27 @@ class ReviewerTaskAssignment(models.Model):
         related_name='reviewer_tasks',
         verbose_name='المعيار المرتبط بالتكليف (اختياري)'
     )
+    standard_categories = models.ManyToManyField(
+        'standards.StandardCategory',
+        blank=True,
+        related_name='multi_reviewer_tasks',
+        verbose_name='المعايير المكلف بها (متعدد)'
+    )
+    assigned_indicators = models.ManyToManyField(
+        'standards.StandardIndicator',
+        blank=True,
+        related_name='reviewer_tasks',
+        verbose_name='المؤشرات المحددة المكلف بها (متعدد)'
+    )
     title = models.CharField(max_length=255, verbose_name='عنوان التكليف')
+    assigned_works = models.TextField(
+        blank=True,
+        verbose_name='قائمة الأعمال والمهام التفصيلية المسندة (عمل في كل سطر)'
+    )
     instructions = models.TextField(verbose_name='تفاصيل ومطلوبات التكليف')
+    include_ssr = models.BooleanField(default=True, verbose_name='إرسال وإتاحة تقرير التقييم الذاتي (SSR)')
+    include_evidences = models.BooleanField(default=True, verbose_name='إرسال وإتاحة بنك الأدلة والشواهد')
+    include_visit_plan = models.BooleanField(default=True, verbose_name='إرسال وإتاحة خطة الزيارة الأولية')
     due_date = models.DateField(null=True, blank=True, verbose_name='تاريخ التسليم المطلوب')
     status = models.CharField(
         max_length=20,
@@ -1111,11 +1197,16 @@ class ReviewerTaskAssignment(models.Model):
     )
     member_report_content = models.TextField(blank=True, verbose_name='تقرير وإنجاز عضو الفريق')
     member_findings = models.TextField(blank=True, verbose_name='الملاحظات ونقاط القوة والقصور والأدلة المرصودة')
+    evidence_title = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name='عنوان الدليل / الشاهد المضاف من عضو الفريق'
+    )
     member_attachment = models.FileField(
         upload_to='reviewer_tasks/%Y/%m/',
         blank=True,
         null=True,
-        verbose_name='ملف مرفق من عضو الفريق'
+        verbose_name='ملف الدليل / المرفق من عضو الفريق'
     )
     submitted_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ تسليم التقرير لرئيس الفريق')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='تاريخ التكليف')
@@ -1128,6 +1219,24 @@ class ReviewerTaskAssignment(models.Model):
 
     def __str__(self):
         return f"[{self.application.application_number}] {self.title} -> {self.assigned_to.get_full_name() or self.assigned_to.username}"
+
+    def get_works_list(self):
+        return [line.strip() for line in (self.assigned_works or '').splitlines() if line.strip()]
+
+    def get_target_indicators(self):
+        """Returns the distinct ordered list of indicators assigned to this task (explicit indicators + categories)."""
+        from apps.standards.models import StandardIndicator
+        ind_ids = set(self.assigned_indicators.values_list('id', flat=True))
+        cat_ids = set(self.standard_categories.values_list('id', flat=True))
+        if self.standard_category_id:
+            cat_ids.add(self.standard_category_id)
+        if cat_ids:
+            ind_ids.update(
+                StandardIndicator.objects.filter(category_id__in=cat_ids).values_list('id', flat=True)
+            )
+        if not ind_ids:
+            return StandardIndicator.objects.none()
+        return StandardIndicator.objects.filter(id__in=ind_ids).select_related('category').order_by('category__order', 'order')
 
 
 class SecretariatHubState(models.Model):

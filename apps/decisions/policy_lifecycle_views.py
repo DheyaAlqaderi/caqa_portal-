@@ -266,6 +266,8 @@ def policy_create_draft(request):
         )
 
     if request.method == 'POST':
+        from apps.accreditation.views import _validate_uploaded_file
+
         title = request.POST.get('title', '').strip()
         policy_type = request.POST.get('policy_type', CouncilPolicy.PolicyType.EXECUTIVE_REGULATION).strip()
         version_number = request.POST.get('version_number', '1.0').strip() or '1.0'
@@ -274,7 +276,13 @@ def policy_create_draft(request):
         supersedes_id = request.POST.get('supersedes_policy_id', '').strip()
         standard_version_id = request.POST.get('linked_standard_version_id', '').strip()
         doc_file = request.FILES.get('document_file')
-        next_url = request.POST.get('next_url', '').strip() or '/decisions/policies/registry/?tab=drafts'
+        next_url = _safe_policy_next_url(request, '/decisions/policies/registry/?tab=drafts')
+
+        if doc_file:
+            ok_f, err_f = _validate_uploaded_file(doc_file)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect(next_url)
 
         if not title or not summary:
             messages.error(request, "يرجى إدخال عنوان اللائحة/السياسة وخلاصة الأهداف والمواد الأساسية.")
@@ -348,21 +356,47 @@ def policy_create_draft(request):
     return redirect('/decisions/policies/registry/?tab=drafts')
 
 
+def _safe_policy_next_url(request, default_url):
+    from django.utils.http import url_has_allowed_host_and_scheme
+    candidate = (request.POST.get('next_url') or request.GET.get('next_url') or '').strip()
+    if candidate and url_has_allowed_host_and_scheme(candidate, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return candidate
+    return default_url
+
+
+LOCKED_POLICY_STATUSES = {
+    CouncilPolicy.RatificationStatus.RATIFIED,
+    CouncilPolicy.RatificationStatus.EFFECTIVE,
+    CouncilPolicy.RatificationStatus.SUPERSEDED,
+}
+
+
 @login_required
 def policy_revise_draft(request, policy_pk):
     """
     تعديل مسودة لائحة معادة من الشؤون القانونية أو من معالي الوزير وإعادة رفعها للسكرتارية (القسم 7).
     """
+    from apps.accreditation.views import _validate_uploaded_file
+
     if not can_create_policy_draft(request.user):
         return HttpResponseForbidden("غير مصرح لك بتعديل مسودات اللوائح والسياسات.")
 
     policy = get_object_or_404(CouncilPolicy, pk=policy_pk)
+    if policy.status in LOCKED_POLICY_STATUSES:
+        return HttpResponseForbidden("اللائحة مصادق عليها أو نافذة رسمياً ولا يمكن تعديلها كمسودة (يرجى إنشاء إصدار جديد بديل).")
+
     if request.method == 'POST':
         new_summary = request.POST.get('summary', '').strip()
         new_version = request.POST.get('version_number', '').strip()
         new_file = request.FILES.get('document_file')
         revision_notes = request.POST.get('revision_notes', '').strip()
-        next_url = request.POST.get('next_url', '').strip() or '/decisions/policies/registry/?tab=drafts'
+        next_url = _safe_policy_next_url(request, '/decisions/policies/registry/?tab=drafts')
+
+        if new_file:
+            ok_f, err_f = _validate_uploaded_file(new_file)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect(next_url)
 
         with transaction.atomic():
             if new_summary:
@@ -404,16 +438,25 @@ def chairman_docket_policy_in_meeting(request, policy_pk):
     """
     إدراج لائحة أو سياسة كبند رسمي في جدول أعمال جلسة مجلس إدارة للتداول والتصويت عليها.
     """
-    if not (request.user.is_superuser or request.user.role == User.Roles.COUNCIL_CHAIRMAN):
-        return HttpResponseForbidden("غير مصرح لك: إدراج اللوائح في جلسات مجلس الإدارة مخصص حصراً لرئيس المجلس.")
+    if not (request.user.is_superuser or request.user.role in [User.Roles.COUNCIL_CHAIRMAN, User.Roles.COUNCIL_VICE_CHAIRMAN]):
+        return HttpResponseForbidden("غير مصرح لك: إدراج اللوائح في جلسات مجلس الإدارة مخصص حصراً لرئاسة المجلس.")
 
     policy = get_object_or_404(CouncilPolicy, pk=policy_pk)
+    if policy.status in LOCKED_POLICY_STATUSES:
+        return HttpResponseForbidden("اللائحة مصادق عليها أو نافذة رسمياً ولا يمكن إعادة إدراجها في جلسة مجلس إدارة.")
+
     if request.method == 'POST':
         meeting_id = request.POST.get('meeting_id', '').strip()
         meeting = CouncilMeeting.objects.filter(pk=meeting_id).first() if meeting_id.isdigit() else None
         if not meeting:
             messages.error(request, "يرجى اختيار جلسة مجلس إدارة صالحة لإدراج اللائحة فيها.")
             return redirect('/decisions/chairman-hub/?section=4')
+        if meeting.status in [
+            CouncilMeeting.MeetingStatus.COMPLETED,
+            CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+            CouncilMeeting.MeetingStatus.CANCELLED,
+        ]:
+            return HttpResponseForbidden("لا يمكن إدراج لائحة في جلسة منتهية أو ملغاة.")
 
         with transaction.atomic():
             order_num = meeting.agenda_items.count() + 1
@@ -470,7 +513,7 @@ def publish_and_enforce_policy(request, policy_pk):
         )
 
     policy = get_object_or_404(CouncilPolicy, pk=policy_pk)
-    next_url = request.POST.get('next_url', '').strip() or '/decisions/policies/registry/'
+    next_url = _safe_policy_next_url(request, '/decisions/policies/registry/')
 
     if policy.status not in [
         CouncilPolicy.RatificationStatus.RATIFIED,
@@ -493,6 +536,47 @@ def publish_and_enforce_policy(request, policy_pk):
                 old_pol = policy.supersedes_policy
                 old_pol.status = CouncilPolicy.RatificationStatus.SUPERSEDED
                 old_pol.save(update_fields=['status', 'updated_at'])
+
+            # تفعيل إصدار المعايير الوطنية المرتبط باللائحة تلقائياً وتقاعد السابق (Phase 3 Live Wiring)
+            activated_std_ver = None
+            if policy.linked_standard_version_id:
+                std_ver = policy.linked_standard_version
+                if std_ver.is_weight_balanced or not std_ver.categories.exists():
+                    StandardVersion.objects.filter(
+                        track=std_ver.track,
+                        academic_sector=std_ver.academic_sector,
+                        status=StandardVersion.VersionStatus.ACTIVE,
+                    ).exclude(pk=std_ver.pk).update(
+                        status=StandardVersion.VersionStatus.RETIRED,
+                        is_locked=True,
+                    )
+                    std_ver.status = StandardVersion.VersionStatus.ACTIVE
+                    if policy.ministerial_decree_number:
+                        std_ver.adoption_decree = policy.ministerial_decree_number
+                    std_ver.effective_date = policy.effective_date or timezone.localdate()
+                    if not std_ver.governing_regulation_ref:
+                        std_ver.governing_regulation_ref = f"{policy.title} (v{policy.version_number})"
+                    std_ver.save(update_fields=[
+                        'status', 'adoption_decree', 'effective_date',
+                        'governing_regulation_ref', 'updated_at',
+                    ])
+                    activated_std_ver = std_ver
+                    record_audit_log(
+                        user=request.user,
+                        action='STANDARD_VERSION_ACTIVATED_BY_POLICY',
+                        target_model='StandardVersion',
+                        target_id=std_ver.pk,
+                        details=(
+                            f"تفعيل تلقائي لإصدار المعايير ({std_ver.title} v{std_ver.version_number}) "
+                            f"وتقاعد الإصدار السابق بموجب نفاذ اللائحة الوزارية ({policy.title} — {policy.ministerial_decree_number or 'معتمدة'})."
+                        ),
+                        request=request,
+                    )
+                else:
+                    messages.warning(
+                        request,
+                        f"تنبيه: تعذّر التفعيل التلقائي لإصدار المعايير المرتبط ({std_ver.title}) لأن مجموع أوزانه ({std_ver.total_weight}%) لا يساوي 100.00%."
+                    )
 
             # مزامنة في مكتبتي ومستودع الجامعات
             sync_single_policy_to_library(policy, actor=request.user)
@@ -538,7 +622,7 @@ def publish_and_enforce_policy(request, policy_pk):
                         user=fin,
                         title=f"توجيه تنفيذي مالي: تطبيق لائحة الرسوم الجديدة ({policy.title})",
                         message=f"يرجى تحديث جدول الرسوم وأجور الخدمات في النظام (FeeSchedule) وفقاً للائحة النافذة ({policy.title}) بالقرار الوزاري ({policy.ministerial_decree_number}).",
-                        url="/accreditation/finance-hub/?section=3",
+                        url="/accreditation/dg-finance-hub/?section=3",
                     )
             elif policy.policy_type == CouncilPolicy.PolicyType.ACCREDITATION_STANDARDS:
                 for ev in User.objects.filter(
@@ -632,6 +716,8 @@ def circular_create(request):
         )
 
     if request.method == 'POST':
+        from apps.accreditation.views import _validate_uploaded_file
+
         title = request.POST.get('title', '').strip()
         circular_number = request.POST.get('circular_number', '').strip()
         circular_type = request.POST.get('circular_type', OfficialCircular.CircularType.COUNCIL_DIRECTIVE).strip()
@@ -640,7 +726,13 @@ def circular_create(request):
         linked_policy_id = request.POST.get('linked_policy_id', '').strip()
         attachment = request.FILES.get('attachment')
         publish_now = request.POST.get('publish_now', '1') == '1'
-        next_url = request.POST.get('next_url', '').strip() or '/decisions/policies/registry/?tab=circulars'
+        next_url = _safe_policy_next_url(request, '/decisions/policies/registry/?tab=circulars')
+
+        if attachment:
+            ok_f, err_f = _validate_uploaded_file(attachment)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect(next_url)
 
         if not title or not body:
             messages.error(request, "يرجى إدخال عنوان التعميم ونص التوجيه الرسمي.")

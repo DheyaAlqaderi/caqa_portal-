@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 190" width="320" height="190">
+
+        <ellipse cx="160" cy="95" rx="146" ry="82" fill="none" stroke="#0a2e6e" stroke-width="4.5"/>
+        <ellipse cx="160" cy="95" rx="136" ry="72" fill="none" stroke="#0a2e6e" stroke-width="1.6"/>
+        <text x="160" y="54" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="12" font-weight="800" fill="#0a2e6e">جامعة عدن</text>
+        <line x1="48" y1="68" x2="272" y2="68" stroke="#0a2e6e" stroke-width="1.4"/>
+        <text x="160" y="96" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="14" font-weight="800" fill="#0a2e6e">عميد مركز ضمان الجودة بالمؤسسة</text>
+        <line x1="48" y1="112" x2="272" y2="112" stroke="#0a2e6e" stroke-width="1.4"/>
+        <text x="160" y="136" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="12" font-weight="700" fill="#0a2e6e">أستاذ دكتور (بروفيسور) خليل خ…</text>
+        <text x="160" y="156" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="9.5" font-weight="700" fill="#0a2e6e">الجمهورية اليمنية — معتمد إلكترونياً</text>
+        
+</svg>

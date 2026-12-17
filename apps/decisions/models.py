@@ -381,6 +381,14 @@ class CouncilAgendaItem(models.Model):
         related_name='agenda_items',
         verbose_name='التظلم المرتبط'
     )
+    registry_grievance = models.ForeignKey(
+        'grievances.GrievanceAppeal',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='meeting_agenda_items',
+        verbose_name='ملف التظلم الرسمي المرتبط (سجل التظلمات)'
+    )
     standard_version = models.ForeignKey(
         'standards.StandardVersion',
         on_delete=models.SET_NULL,
@@ -529,11 +537,19 @@ class CouncilAgendaDiscussion(models.Model):
         return f"{self.get_intervention_type_display()} - {name} ({self.agenda_item.item_number})"
 
 
+class AccreditationTier(models.TextChoices):
+    GOLD = 'GOLD', 'اعتماد ذهبي (الدرجة الذهبية)'
+    SILVER = 'SILVER', 'اعتماد فضي (الدرجة الفضية)'
+    BRONZE = 'BRONZE', 'اعتماد برونزي (الدرجة البرونزية)'
+    GOOD = 'GOOD', 'اعتماد بدرجة جيد'
+
+
 class CouncilBallot(models.Model):
     """
     Voting Session associated with a specific Agenda Item (and/or Accreditation Application)
     deliberated within an authorized Council Meeting with quorum verification.
-    Supports both PUBLIC and SECRET voting modes and enforces Article 6 voting rules.
+    Supports both PUBLIC and SECRET voting modes, STANDARD and TIERED_ACCREDITATION
+    (Gold / Silver / Bronze / Good / Denied) voting schemes, and enforces Article 6 voting rules.
     """
     class BallotStatus(models.TextChoices):
         OPEN = 'OPEN', 'الاقتراع مفتوح للتصويت'
@@ -543,6 +559,10 @@ class CouncilBallot(models.Model):
     class VotingMode(models.TextChoices):
         PUBLIC = 'PUBLIC', 'تصويت علني موثق بالاسم'
         SECRET = 'SECRET', 'اقتراع سري مشفر ومفصول الهوية'
+
+    class BallotScheme(models.TextChoices):
+        STANDARD = 'STANDARD', 'تصويت قياسي (موافقة / مشروط / رفض / امتناع)'
+        TIERED_ACCREDITATION = 'TIERED_ACCREDITATION', 'تصويت متدرج لدورات التقييم (ذهبي / فضي / برونزي / جيد / لا يوافق)'
 
     meeting = models.ForeignKey(
         CouncilMeeting,
@@ -577,6 +597,12 @@ class CouncilBallot(models.Model):
         default=VotingMode.SECRET,
         verbose_name='نمط التصويت (علني / سري)'
     )
+    ballot_scheme = models.CharField(
+        max_length=30,
+        choices=BallotScheme.choices,
+        default=BallotScheme.STANDARD,
+        verbose_name='نظام التصويت (قياسي / متدرج بالدرجات)'
+    )
     status = models.CharField(
         max_length=20,
         choices=BallotStatus.choices,
@@ -609,8 +635,19 @@ class CouncilBallot(models.Model):
     votes_reject_count = models.PositiveIntegerField(default=0, verbose_name='عدد الأصوات الرافضة')
     votes_full_count = models.PositiveIntegerField(default=0, verbose_name='أصوات الاعتماد الكامل')
     votes_conditional_count = models.PositiveIntegerField(default=0, verbose_name='أصوات الاعتماد المشروط')
-    votes_denied_count = models.PositiveIntegerField(default=0, verbose_name='أصوات رفض الاعتماد')
+    votes_denied_count = models.PositiveIntegerField(default=0, verbose_name='أصوات رفض الاعتماد / لا يوافق')
     votes_abstain_count = models.PositiveIntegerField(default=0, verbose_name='أصوات الامتناع')
+    votes_gold_count = models.PositiveIntegerField(default=0, verbose_name='أصوات التصويت الذهبي')
+    votes_silver_count = models.PositiveIntegerField(default=0, verbose_name='أصوات التصويت الفضي')
+    votes_bronze_count = models.PositiveIntegerField(default=0, verbose_name='أصوات التصويت البرونزي')
+    votes_good_count = models.PositiveIntegerField(default=0, verbose_name='أصوات التصويت بدرجة جيد')
+    winning_tier = models.CharField(
+        max_length=15,
+        choices=AccreditationTier.choices,
+        blank=True,
+        default='',
+        verbose_name='درجة الاعتماد الفائزة بالتصويت'
+    )
     non_voting_count = models.PositiveIntegerField(default=0, verbose_name='عدد الأعضاء الذين لم يصوتوا')
 
     # Article 6 Majority & Tie-Break Outcome fields
@@ -641,6 +678,15 @@ class CouncilBallot(models.Model):
     @property
     def is_open(self):
         return self.status == self.BallotStatus.OPEN
+
+    @property
+    def is_tiered(self):
+        if self.ballot_scheme == self.BallotScheme.TIERED_ACCREDITATION:
+            return True
+        return bool(
+            self.votes_gold_count or self.votes_silver_count
+            or self.votes_bronze_count or self.votes_good_count
+        )
 
     def total_votes_cast(self):
         if self.voting_mode == self.VotingMode.PUBLIC:
@@ -677,11 +723,55 @@ class CouncilBallot(models.Model):
                 count += 1
         return count
 
+    def _compute_winning_tier(self, gold_c, silver_c, bronze_c, good_c, chairperson_tie_break=None):
+        """
+        Determines the winning Accreditation Tier among positive tiered votes:
+          1. Unique plurality winner among (GOLD, SILVER, BRONZE, GOOD).
+          2. On tie between top tiers:
+             - Uses chairperson_tie_break if explicitly provided as one of the tied tiers.
+             - In PUBLIC mode, uses Chairperson's voted tier if among the tied tiers (Article 6).
+             - Otherwise computes weighted quality average (GOLD=4, SILVER=3, BRONZE=2, GOOD=1)
+               and selects the tied tier closest to the weighted average (higher rank on exact midpoint).
+        """
+        from .tier_utils import TIER_ORDER, TIER_WEIGHTS
+
+        counts = {
+            'GOLD': gold_c,
+            'SILVER': silver_c,
+            'BRONZE': bronze_c,
+            'GOOD': good_c,
+        }
+        total_tiered = sum(counts.values())
+        if total_tiered == 0:
+            return ''
+
+        max_count = max(counts.values())
+        top_tiers = [t for t in TIER_ORDER if counts[t] == max_count]
+        if len(top_tiers) == 1:
+            return top_tiers[0]
+
+        if chairperson_tie_break in top_tiers:
+            return chairperson_tie_break
+
+        if self.voting_mode == self.VotingMode.PUBLIC:
+            from apps.accounts.models import User
+            chair_vote = self.public_votes.filter(
+                models.Q(voter=self.meeting.chairperson_user) |
+                models.Q(voter__role=User.Roles.COUNCIL_CHAIRMAN)
+            ).first()
+            if chair_vote and chair_vote.vote_choice in top_tiers:
+                return chair_vote.vote_choice
+
+        weighted_avg = sum(counts[t] * TIER_WEIGHTS[t] for t in TIER_ORDER) / total_tiered
+        # Pick tied tier closest to weighted average; on exact distance tie, prefer higher rank (earlier in TIER_ORDER)
+        return min(top_tiers, key=lambda t: (abs(TIER_WEIGHTS[t] - weighted_avg), TIER_ORDER.index(t)))
+
     def tally_results(self, chairperson_tie_break=None):
         """
         Calculates voting results according to Article 6 of the Council establishment decree:
         - Decisions, recommendations, and proposals are adopted by a majority of the votes of members present.
         - In the event of a tie, the side supported by the Council Chairperson prevails.
+        - Supports both STANDARD and TIERED_ACCREDITATION (Gold / Silver / Bronze / Good / Denied) schemes.
         - Preserves full anonymity in SECRET mode and full attribution in PUBLIC mode.
         """
         present_count = self.meeting.confirmed_attendance_count()
@@ -692,6 +782,10 @@ class CouncilBallot(models.Model):
         else:
             qs = self.secret_votes.all()
 
+        gold_c = qs.filter(vote_choice='GOLD').count()
+        silver_c = qs.filter(vote_choice='SILVER').count()
+        bronze_c = qs.filter(vote_choice='BRONZE').count()
+        good_c = qs.filter(vote_choice='GOOD').count()
         full_c = qs.filter(vote_choice='FULL').count()
         cond_c = qs.filter(vote_choice='CONDITIONAL').count()
         approve_std_c = qs.filter(vote_choice='APPROVE').count()
@@ -699,7 +793,11 @@ class CouncilBallot(models.Model):
         reject_std_c = qs.filter(vote_choice='REJECT').count()
         abstain_c = qs.filter(vote_choice='ABSTAIN').count()
 
-        total_approve = full_c + cond_c + approve_std_c
+        tiered_approve = gold_c + silver_c + bronze_c + good_c
+        if tiered_approve > 0 and self.ballot_scheme != self.BallotScheme.TIERED_ACCREDITATION:
+            self.ballot_scheme = self.BallotScheme.TIERED_ACCREDITATION
+
+        total_approve = full_c + cond_c + approve_std_c + tiered_approve
         total_reject = denied_c + reject_std_c
         total_cast = total_approve + total_reject + abstain_c
 
@@ -707,13 +805,19 @@ class CouncilBallot(models.Model):
         self.eligible_voters_snapshot = max(eligible_count, total_cast)
         self.non_voting_count = max(0, self.eligible_voters_snapshot - total_cast)
 
-        self.votes_full_count = full_c + approve_std_c
+        self.votes_gold_count = gold_c
+        self.votes_silver_count = silver_c
+        self.votes_bronze_count = bronze_c
+        self.votes_good_count = good_c
+
+        self.votes_full_count = full_c + approve_std_c + tiered_approve
         self.votes_conditional_count = cond_c
         self.votes_denied_count = denied_c + reject_std_c
         self.votes_abstain_count = abstain_c
 
         self.votes_approve_count = total_approve
         self.votes_reject_count = total_reject
+        self.winning_tier = ''
 
         # Article 6 Tie-Breaking and Majority Calculation
         self.tie_occurred = (total_approve == total_reject and total_approve > 0)
@@ -730,16 +834,21 @@ class CouncilBallot(models.Model):
                     models.Q(voter__role=User.Roles.COUNCIL_CHAIRMAN)
                 ).first()
                 if chair_vote:
-                    if chair_vote.vote_choice in ['APPROVE', 'FULL', 'CONDITIONAL']:
-                        resolved_side = 'APPROVE'
+                    if chair_vote.vote_choice in ['APPROVE', 'FULL', 'CONDITIONAL', 'GOLD', 'SILVER', 'BRONZE', 'GOOD']:
+                        resolved_side = chair_vote.vote_choice if chair_vote.vote_choice in ['GOLD', 'SILVER', 'BRONZE', 'GOOD'] else 'APPROVE'
                     elif chair_vote.vote_choice in ['REJECT', 'DENIED']:
                         resolved_side = 'REJECT'
 
-            if resolved_side in ['APPROVE', 'FULL']:
+            if resolved_side in ['APPROVE', 'FULL', 'GOLD', 'SILVER', 'BRONZE', 'GOOD']:
                 self.tie_broken_by_chairperson = True
                 self.chairperson_tie_break_side = 'APPROVE'
                 self.majority_achieved = True
                 self.final_result = 'APPROVED_BY_CHAIR_TIEBREAK'
+                if tiered_approve > 0:
+                    self.winning_tier = self._compute_winning_tier(
+                        gold_c, silver_c, bronze_c, good_c,
+                        chairperson_tie_break=resolved_side if resolved_side in ['GOLD', 'SILVER', 'BRONZE', 'GOOD'] else None,
+                    )
             elif resolved_side in ['REJECT', 'DENIED']:
                 self.tie_broken_by_chairperson = True
                 self.chairperson_tie_break_side = 'REJECT'
@@ -751,7 +860,13 @@ class CouncilBallot(models.Model):
         else:
             if total_approve > total_reject:
                 self.majority_achieved = True
-                if cond_c > (full_c + approve_std_c):
+                if tiered_approve > 0:
+                    self.winning_tier = self._compute_winning_tier(
+                        gold_c, silver_c, bronze_c, good_c,
+                        chairperson_tie_break=chairperson_tie_break,
+                    )
+                    self.final_result = f'TIER_{self.winning_tier}_APPROVED'
+                elif cond_c > (full_c + approve_std_c):
                     self.final_result = 'CONDITIONAL_APPROVED'
                 else:
                     self.final_result = 'APPROVED'
@@ -769,6 +884,166 @@ class CouncilBallot(models.Model):
         if self.agenda_item:
             self.agenda_item.status = CouncilAgendaItem.ItemStatus.VOTING_CLOSED
             self.agenda_item.save()
+
+    def get_final_result_display_ar(self):
+        """Human-readable Arabic summary of final_result including winning accreditation tier."""
+        mapping = {
+            'TIER_GOLD_APPROVED': 'موافقة المجلس — منح الاعتماد بالدرجة الذهبية',
+            'TIER_SILVER_APPROVED': 'موافقة المجلس — منح الاعتماد بالدرجة الفضية',
+            'TIER_BRONZE_APPROVED': 'موافقة المجلس — منح الاعتماد بالدرجة البرونزية',
+            'TIER_GOOD_APPROVED': 'موافقة المجلس — منح الاعتماد بدرجة جيد',
+            'APPROVED': 'موافقة الأغلبية — منح الاعتماد الكامل',
+            'CONDITIONAL_APPROVED': 'موافقة الأغلبية — منح الاعتماد المشروط',
+            'APPROVED_BY_CHAIR_TIEBREAK': (
+                f'موافقة بترجيح رئيس المجلس ({self.get_winning_tier_display()})'
+                if self.winning_tier else 'موافقة بترجيح صوت رئيس المجلس (المادة 6)'
+            ),
+            'REJECTED': 'رفض الأغلبية — عدم الموافقة على منح الاعتماد',
+            'REJECTED_BY_CHAIR_TIEBREAK': 'رفض بترجيح صوت رئيس المجلس (المادة 6)',
+            'TIE_PENDING_CHAIRPERSON': 'تعادل في الأصوات — بانتظار ترجيح رئيس المجلس',
+            'NO_DECISION': 'لم تُسجل أصوات مرجّحة',
+        }
+        return mapping.get(self.final_result, self.final_result or self.get_status_display())
+
+    def get_tier_analytics(self):
+        """
+        Builds a complete percentages & recommendations breakdown for the Session Voting Results Report.
+        Strictly anonymizes member notes/recommendations in SECRET voting mode.
+        """
+        from .tier_utils import get_tier_meta
+
+        total_cast = self.votes_approve_count + self.votes_reject_count + self.votes_abstain_count
+        if total_cast == 0 and self.status == self.BallotStatus.CLOSED:
+            total_cast = self.total_votes_cast()
+
+        def pct(val):
+            return round((val * 100.0) / total_cast, 1) if total_cast > 0 else 0.0
+
+        tiers = [
+            {
+                'code': 'GOLD',
+                'label': 'تصويت ذهبي (الدرجة الذهبية)',
+                'short_label': 'ذهبي',
+                'count': self.votes_gold_count,
+                'percentage': pct(self.votes_gold_count),
+                'percentage_str': f"{pct(self.votes_gold_count):.1f}",
+                'meta': get_tier_meta('GOLD'),
+            },
+            {
+                'code': 'SILVER',
+                'label': 'تصويت فضي (الدرجة الفضية)',
+                'short_label': 'فضي',
+                'count': self.votes_silver_count,
+                'percentage': pct(self.votes_silver_count),
+                'percentage_str': f"{pct(self.votes_silver_count):.1f}",
+                'meta': get_tier_meta('SILVER'),
+            },
+            {
+                'code': 'BRONZE',
+                'label': 'تصويت برونزي (الدرجة البرونزية)',
+                'short_label': 'برونزي',
+                'count': self.votes_bronze_count,
+                'percentage': pct(self.votes_bronze_count),
+                'percentage_str': f"{pct(self.votes_bronze_count):.1f}",
+                'meta': get_tier_meta('BRONZE'),
+            },
+            {
+                'code': 'GOOD',
+                'label': 'تصويت بدرجة جيد',
+                'short_label': 'جيد',
+                'count': self.votes_good_count,
+                'percentage': pct(self.votes_good_count),
+                'percentage_str': f"{pct(self.votes_good_count):.1f}",
+                'meta': get_tier_meta('GOOD'),
+            },
+            {
+                'code': 'DENIED',
+                'label': 'لا يوافق / مرفوض',
+                'short_label': 'مرفوض',
+                'count': self.votes_denied_count,
+                'percentage': pct(self.votes_denied_count),
+                'percentage_str': f"{pct(self.votes_denied_count):.1f}",
+                'meta': {
+                    'code': 'DENIED',
+                    'label': 'لا يوافق / مرفوض',
+                    'short_label': 'مرفوض',
+                    'icon': 'fa-circle-xmark',
+                    'primary_hex': '#DC2626',
+                    'accent_hex': '#EF4444',
+                    'progress_bg': '#DC2626',
+                    'badge_style': 'background-color: #dc2626; color: #ffffff;',
+                },
+            },
+        ]
+
+        # Collect observations & recommendations (strictly anonymized in SECRET mode)
+        member_notes = []
+        if self.status == self.BallotStatus.CLOSED:
+            if self.voting_mode == self.VotingMode.PUBLIC:
+                for idx, pv in enumerate(self.public_votes.select_related('voter').order_by('voted_at'), start=1):
+                    note_txt = (pv.justification or '').strip()
+                    rec_txt = (pv.recommendations or '').strip()
+                    if note_txt or rec_txt:
+                        member_notes.append({
+                            'index': idx,
+                            'author_label': pv.voter.get_full_name() or pv.voter.username,
+                            'choice_label': pv.get_vote_choice_display(),
+                            'choice_code': pv.vote_choice,
+                            'notes': note_txt,
+                            'recommendations': rec_txt,
+                        })
+            else:
+                for idx, sv in enumerate(self.secret_votes.order_by('created_at', 'id'), start=1):
+                    note_txt = (sv.abstain_justification or '').strip()
+                    rec_txt = (sv.voter_recommendations or '').strip()
+                    if note_txt or rec_txt:
+                        member_notes.append({
+                            'index': idx,
+                            'author_label': f'عضو مجلس إدارة (صوت سري #{idx})',
+                            'choice_label': sv.get_vote_choice_display(),
+                            'choice_code': sv.vote_choice,
+                            'notes': note_txt,
+                            'recommendations': rec_txt,
+                        })
+
+        suggested_decision_type = 'DENIED'
+        if self.majority_achieved:
+            suggested_decision_type = (
+                'CONDITIONAL_ACCREDITATION'
+                if self.final_result == 'CONDITIONAL_APPROVED'
+                else 'FULL_ACCREDITATION'
+            )
+
+        eligible = self.eligible_voters_snapshot or self.eligible_voters_count_live()
+        turnout_pct = min(100.0, round((total_cast * 100.0) / eligible, 1) if eligible > 0 else 0.0)
+        approval_pct = pct(self.votes_approve_count)
+        reject_pct = pct(self.votes_reject_count)
+        abstain_pct = pct(self.votes_abstain_count)
+
+        return {
+            'is_tiered': self.is_tiered,
+            'total_cast': total_cast,
+            'eligible_voters': eligible,
+            'present_members': self.present_members_snapshot,
+            'non_voting': self.non_voting_count,
+            'turnout_pct': turnout_pct,
+            'turnout_pct_str': f"{turnout_pct:.1f}",
+            'tiers': tiers,
+            'approval_total': self.votes_approve_count,
+            'approval_pct': approval_pct,
+            'approval_pct_str': f"{approval_pct:.1f}",
+            'reject_total': self.votes_reject_count,
+            'reject_pct': reject_pct,
+            'reject_pct_str': f"{reject_pct:.1f}",
+            'abstain_count': self.votes_abstain_count,
+            'abstain_pct': abstain_pct,
+            'winning_tier': self.winning_tier,
+            'winning_tier_label': self.get_winning_tier_display() if self.winning_tier else '',
+            'winning_tier_meta': get_tier_meta(self.winning_tier) if self.winning_tier else None,
+            'final_result_ar': self.get_final_result_display_ar(),
+            'suggested_decision_type': suggested_decision_type,
+            'member_notes': member_notes,
+        }
 
 
 class CouncilBallotVoterRecord(models.Model):
@@ -807,11 +1082,15 @@ class CouncilSecretVote(models.Model):
     Immutable once created.
     """
     class VoteChoice(models.TextChoices):
+        GOLD = 'GOLD', 'تصويت ذهبي (اعتماد بالدرجة الذهبية)'
+        SILVER = 'SILVER', 'تصويت فضي (اعتماد بالدرجة الفضية)'
+        BRONZE = 'BRONZE', 'تصويت برونزي (اعتماد بالدرجة البرونزية)'
+        GOOD = 'GOOD', 'تصويت جيد (اعتماد بدرجة جيد)'
         APPROVE = 'APPROVE', 'موافقة'
         REJECT = 'REJECT', 'رفض / عدم موافقة'
         FULL = 'FULL', 'منح الاعتماد الكامل'
         CONDITIONAL = 'CONDITIONAL', 'منح الاعتماد المشروط'
-        DENIED = 'DENIED', 'رفض منح الاعتماد'
+        DENIED = 'DENIED', 'لا يوافق / رفض منح الاعتماد'
         ABSTAIN = 'ABSTAIN', 'امتناع مسبب'
 
     ballot = models.ForeignKey(
@@ -825,7 +1104,8 @@ class CouncilSecretVote(models.Model):
         choices=VoteChoice.choices,
         verbose_name='خيار التصويت السري'
     )
-    abstain_justification = models.TextField(blank=True, verbose_name='المبررات القانونية والأكاديمية للامتناع')
+    abstain_justification = models.TextField(blank=True, verbose_name='ملاحظات أو مبررات الصوت')
+    voter_recommendations = models.TextField(blank=True, verbose_name='توصيات عضو المجلس السرية')
     cast_hash = models.CharField(max_length=64, editable=False, verbose_name='رمز البصمة الرقمية المشفر للاقتراع')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -865,6 +1145,7 @@ class CouncilPublicVote(models.Model):
         verbose_name='خيار التصويت العلني'
     )
     justification = models.TextField(blank=True, verbose_name='ملاحظات أو تسبيب الصوت')
+    recommendations = models.TextField(blank=True, verbose_name='توصيات عضو المجلس')
     voted_at = models.DateTimeField(auto_now_add=True, verbose_name='وقت التصويت')
 
     class Meta:
@@ -1096,6 +1377,13 @@ class AccreditationDecision(models.Model):
         choices=DecisionType.choices,
         verbose_name='القرار النهائي للمجلس'
     )
+    accreditation_tier = models.CharField(
+        max_length=15,
+        choices=AccreditationTier.choices,
+        blank=True,
+        default='',
+        verbose_name='درجة شهادة الاعتماد (ذهبي / فضي / برونزي / جيد)'
+    )
     decree_number = models.CharField(max_length=100, unique=True, verbose_name='رقم القرار الوزاري / قرار المجلس')
     decision_date = models.DateField(verbose_name='تاريخ صدور القرار')
     validity_years = models.PositiveIntegerField(
@@ -1119,7 +1407,13 @@ class AccreditationDecision(models.Model):
         ordering = ['-decision_date']
 
     def __str__(self):
-        return f"قرار رقم ({self.decree_number}) - {self.get_decision_type_display()}"
+        tier_suffix = f" ({self.get_accreditation_tier_display()})" if self.accreditation_tier else ""
+        return f"قرار رقم ({self.decree_number}) - {self.get_decision_type_display()}{tier_suffix}"
+
+    @property
+    def tier_meta(self):
+        from .tier_utils import get_tier_meta
+        return get_tier_meta(self.accreditation_tier)
 
 
 class AccreditationCertificate(models.Model):
@@ -1160,12 +1454,74 @@ class AccreditationCertificate(models.Model):
     )
     printed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ طباعة الوثيقة')
 
+    # --- مرحلة التنفيذ والإشهار (Execution & Public Promulgation) ---
+    chairman_signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='chairman_signed_certificates',
+        verbose_name='رئيس المجلس الموقع إلكترونياً'
+    )
+    chairman_signed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ ووقت توقيع رئيس المجلس'
+    )
+    is_published_in_registry = models.BooleanField(
+        default=True,
+        verbose_name='منشورة ومفعّلة في السجل الوطني العام ورمز QR',
+        help_text='تُنشأ الشهادات الصادرة حديثاً من رئيس المجلس غير منشورة حتى تُراجعها الأمانة العامة وتُفعّل النشر ورمز QR.'
+    )
+    published_in_registry_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ تفعيل النشر في السجل الوطني'
+    )
+    published_in_registry_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='published_registry_certificates',
+        verbose_name='المسؤول المفعل للنشر في السجل الوطني'
+    )
+    registry_verification_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات مراجعة وتدقيق بيانات الشهادة قبل النشر'
+    )
+
     class Meta:
         verbose_name = 'شهادة اعتماد رسمية'
         verbose_name_plural = 'شهادات الاعتماد الصادرة'
 
     def __str__(self):
         return f"شهادة اعتماد رقم ({self.national_registry_code}) - {self.get_status_display()}"
+
+    @property
+    def accreditation_tier(self):
+        return getattr(self.decision, 'accreditation_tier', '') or ''
+
+    @property
+    def tier_meta(self):
+        from .tier_utils import get_tier_meta
+        return get_tier_meta(self.accreditation_tier)
+
+    @property
+    def is_ministry_notified(self):
+        """Returns True iff an official Ministry of Higher Education notice has been signed & dispatched or acknowledged."""
+        return self.external_notices.filter(
+            target_authority_type=AccreditationExternalNotice.AuthorityType.MINISTRY_HIGHER_ED,
+            status__in=[
+                AccreditationExternalNotice.NoticeStatus.SIGNED_AND_DISPATCHED,
+                AccreditationExternalNotice.NoticeStatus.ACKNOWLEDGED_BY_MINISTRY,
+            ],
+        ).exists()
+
+    @property
+    def is_ready_for_press_release(self):
+        """Strict statutory gate: BOTH National Registry publication AND Ministry notification must be complete."""
+        return bool(self.is_published_in_registry and self.is_ministry_notified)
 
     def generate_qr_code(self, verification_url):
         try:
@@ -1956,4 +2312,809 @@ class CouncilEvaluationDossier(models.Model):
     def is_financially_cleared(self):
         inv = self.latest_invoice
         return bool(inv and inv.status == 'PAID')
+
+
+# ==============================================================================
+# PHASE 9: EXECUTION & PUBLIC PROMULGATION MODELS (التنفيذ والإشهار)
+# ==============================================================================
+
+class AccreditationExternalNotice(models.Model):
+    """
+    Official External Notification Memo (مذكرة الإخطار الرسمية الخارجية):
+    Drafted by General Secretariat (Secretary General's Office), signed & dispatched by Council Chairman
+    to the Ministry of Higher Education and relevant regulatory bodies (e.g. Supreme Medical Council,
+    Engineering/Professional Syndicates), with formal receipt/inclusion acknowledgment by the Ministry.
+    """
+    class AuthorityType(models.TextChoices):
+        MINISTRY_HIGHER_ED = 'MINISTRY_HIGHER_ED', 'وزارة التعليم العالي والبحث العلمي'
+        SUPREME_MEDICAL_COUNCIL = 'SUPREME_MEDICAL_COUNCIL', 'المجلس الطبي الأعلى'
+        ENGINEERING_SYNDICATE = 'ENGINEERING_SYNDICATE', 'نقابة المهندسين / النقابات المهنية'
+        OTHER_REGULATORY_BODY = 'OTHER_REGULATORY_BODY', 'جهة سيادية أو تنظيمية ذات علاقة'
+
+    class NoticeStatus(models.TextChoices):
+        DRAFT_BY_SECGEN = 'DRAFT_BY_SECGEN', 'مسودة قيد الإعداد بمكتب الأمين العام'
+        SENT_FOR_CHAIRMAN_SIGN = 'SENT_FOR_CHAIRMAN_SIGN', 'مرفوعة لتوقيع رئيس المجلس'
+        SIGNED_AND_DISPATCHED = 'SIGNED_AND_DISPATCHED', 'موقّعة ومُرسلة رسمياً للجهة المستلمة'
+        ACKNOWLEDGED_BY_MINISTRY = 'ACKNOWLEDGED_BY_MINISTRY', 'تم الاستلام والإدراج في قوائم التعليم المعتمد والتنسيق'
+
+    decision = models.ForeignKey(
+        AccreditationDecision,
+        on_delete=models.CASCADE,
+        related_name='external_notices',
+        verbose_name='قرار الاعتماد'
+    )
+    certificate = models.ForeignKey(
+        AccreditationCertificate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='external_notices',
+        verbose_name='شهادة الاعتماد المرفقة'
+    )
+    notice_number = models.CharField(
+        max_length=80,
+        unique=True,
+        verbose_name='رقم مذكرة الإخطار الرسمية'
+    )
+    target_authority_type = models.CharField(
+        max_length=40,
+        choices=AuthorityType.choices,
+        default=AuthorityType.MINISTRY_HIGHER_ED,
+        verbose_name='نوع الجهة المستلمة'
+    )
+    target_authority_name = models.CharField(
+        max_length=255,
+        verbose_name='اسم الجهة المستلمة بالتفصيل'
+    )
+    memo_subject = models.CharField(
+        max_length=300,
+        verbose_name='موضوع مذكرة الإخطار'
+    )
+    memo_body = models.TextField(
+        verbose_name='نص مذكرة الإخطار الرسمية'
+    )
+    status = models.CharField(
+        max_length=35,
+        choices=NoticeStatus.choices,
+        default=NoticeStatus.DRAFT_BY_SECGEN,
+        verbose_name='حالة المذكرة'
+    )
+
+    prepared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='prepared_external_notices',
+        verbose_name='مُعد المسودة (الأمانة العامة)'
+    )
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='signed_external_notices',
+        verbose_name='الموقّع (رئيس المجلس)'
+    )
+    signed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ التوقيع')
+    dispatched_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الإرسال الرسمي')
+
+    acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='acknowledged_external_notices',
+        verbose_name='المسؤول المؤكد للاستلام (الوزارة)'
+    )
+    acknowledged_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ تأكيد الاستلام والإدراج')
+    ministry_acknowledgment_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات الوزارة وإفادة الإدراج في قوائم التنسيق والقبول'
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'مذكرة إخطار خارجية رسمية'
+        verbose_name_plural = 'مذكرات الإخطار الخارجية (الوزارة والجهات السيادية)'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.notice_number}] {self.target_authority_name} - {self.get_status_display()}"
+
+
+class AccreditationPressRelease(models.Model):
+    """
+    Official Press Release & Public Announcement (البيان الصحفي والإعلان العام):
+    Authored and published by MEDIA_DIRECTOR (مدير الإعلام والعلاقات العامة بالأمانة العامة).
+    Strictly gated until BOTH:
+      1) certificate.is_published_in_registry == True
+      2) Ministry of Higher Education notice is SIGNED_AND_DISPATCHED or ACKNOWLEDGED_BY_MINISTRY
+    """
+    class ReleaseStatus(models.TextChoices):
+        DRAFT = 'DRAFT', 'مسودة بيان صحفي'
+        PUBLISHED = 'PUBLISHED', 'منشور رسمياً للجمهور ووسائل الإعلام'
+
+    certificate = models.OneToOneField(
+        AccreditationCertificate,
+        on_delete=models.CASCADE,
+        related_name='press_release',
+        verbose_name='شهادة الاعتماد'
+    )
+    decision = models.ForeignKey(
+        AccreditationDecision,
+        on_delete=models.CASCADE,
+        related_name='press_releases',
+        verbose_name='قرار الاعتماد'
+    )
+    release_number = models.CharField(
+        max_length=80,
+        unique=True,
+        verbose_name='رقم البيان الصحفي الرسمي'
+    )
+    headline = models.CharField(
+        max_length=300,
+        verbose_name='العنوان الرئيسي للخبر / البيان الصحفي'
+    )
+    summary = models.TextField(
+        verbose_name='ملخص البيان للجمهور والطلبة وأولياء الأمور'
+    )
+    full_body = models.TextField(
+        verbose_name='النص الكامل للبيان الصحفي الرسمي'
+    )
+    channels_published = models.CharField(
+        max_length=300,
+        default='الموقع الإلكتروني الرسمي للمجلس، الصفحات الرسمية الموثقة، وكالة الأنباء الرسمية',
+        verbose_name='قنوات النشر المعتمدة'
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=ReleaseStatus.choices,
+        default=ReleaseStatus.DRAFT,
+        verbose_name='حالة النشر الإعلامي'
+    )
+    authored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='authored_press_releases',
+        verbose_name='مُعد البيان'
+    )
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='published_press_releases',
+        verbose_name='ناشر البيان (مدير الإعلام)'
+    )
+    published_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ النشر الرسمي للجمهور')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'بيان صحفي وإعلان عام'
+        verbose_name_plural = 'البيانات الصحفية والإعلانات العامة للاعتماد'
+        ordering = ['-published_at', '-created_at']
+
+    def __str__(self):
+        return f"[{self.release_number}] {self.headline}"
+
+
+# ==============================================================================
+# Interactive Media Center: News Posts, Reactions, Comments & Bottom News Ticker
+# المركز الإعلامي التفاعلي: المنشورات الإخبارية (صور/فيديو) والتفاعل وشريط الأخبار المتحرك
+# ==============================================================================
+from apps.decisions.media_validators import (
+    validate_hex_color,
+    validate_news_image,
+    validate_news_video,
+)
+
+
+class MediaNewsPost(models.Model):
+    """
+    Rich news post published by the Media Director (MEDIA_DIRECTOR / ADMIN) covering
+    CAQA news, Yemeni Higher Education news, portal updates, and workshops/events,
+    supporting optional images and short videos plus user likes/dislikes/comments.
+    """
+    class PostCategory(models.TextChoices):
+        COUNCIL_NEWS = 'COUNCIL_NEWS', 'أخبار مجلس الاعتماد الأكاديمي'
+        HIGHER_ED_NEWS = 'HIGHER_ED_NEWS', 'أخبار التعليم العالي في اليمن'
+        PORTAL_UPDATES = 'PORTAL_UPDATES', 'تحديثات وأخبار النظام الرقمي'
+        EVENTS_WORKSHOPS = 'EVENTS_WORKSHOPS', 'فعاليات وورش عمل وتدريب'
+        GENERAL_ANNOUNCEMENT = 'GENERAL_ANNOUNCEMENT', 'إعلانات وتنويهات عامة'
+
+    title = models.CharField(
+        max_length=260,
+        verbose_name='عنوان الخبر / المنشور',
+    )
+    category = models.CharField(
+        max_length=30,
+        choices=PostCategory.choices,
+        default=PostCategory.COUNCIL_NEWS,
+        db_index=True,
+        verbose_name='تصنيف المنشور',
+    )
+    summary = models.TextField(
+        blank=True,
+        verbose_name='ملخص مختصر للخبر (اختياري)',
+    )
+    body = models.TextField(
+        verbose_name='المحتوى الكامل للمنشور الإخباري',
+    )
+    image = models.FileField(
+        upload_to='media_center/images/%Y/%m/',
+        blank=True,
+        null=True,
+        validators=[validate_news_image],
+        verbose_name='صورة مرفقة بالمنشور (اختياري — حتى 8MB)',
+    )
+    video = models.FileField(
+        upload_to='media_center/videos/%Y/%m/',
+        blank=True,
+        null=True,
+        validators=[validate_news_video],
+        verbose_name='فيديو قصير مرفق بالمنشور (اختياري — MP4/WebM حتى 25MB)',
+    )
+    is_pinned = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='تثبيت المنشور في أعلى الصفحة',
+    )
+    is_published = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name='منشور ومرئي للمستخدمين',
+    )
+    allow_comments = models.BooleanField(
+        default=True,
+        verbose_name='السماح بالتعليقات على المنشور',
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='media_news_posts',
+        verbose_name='الناشر (مدير الإعلام)',
+    )
+    published_at = models.DateTimeField(
+        default=timezone.now,
+        db_index=True,
+        verbose_name='تاريخ النشر',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'منشور إخباري (المركز الإعلامي)'
+        verbose_name_plural = 'المنشورات الإخبارية في المركز الإعلامي'
+        ordering = ['-is_pinned', '-published_at', '-id']
+
+    def __str__(self):
+        return f"[{self.get_category_display()}] {self.title[:70]}"
+
+    @property
+    def likes_count(self) -> int:
+        return self.reactions.filter(reaction_type=MediaPostReaction.ReactionType.LIKE).count()
+
+    @property
+    def dislikes_count(self) -> int:
+        return self.reactions.filter(reaction_type=MediaPostReaction.ReactionType.DISLIKE).count()
+
+    @property
+    def visible_comments_count(self) -> int:
+        return self.comments.filter(is_hidden=False).count()
+
+
+class MediaPostReaction(models.Model):
+    """Stores a single Like or Dislike per authenticated user per MediaNewsPost."""
+    class ReactionType(models.TextChoices):
+        LIKE = 'LIKE', 'إعجاب'
+        DISLIKE = 'DISLIKE', 'غير إعجاب'
+
+    post = models.ForeignKey(
+        MediaNewsPost,
+        on_delete=models.CASCADE,
+        related_name='reactions',
+        verbose_name='المنشور الإخباري',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='media_post_reactions',
+        verbose_name='المستخدم',
+    )
+    reaction_type = models.CharField(
+        max_length=12,
+        choices=ReactionType.choices,
+        db_index=True,
+        verbose_name='نوع التفاعل',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'تفاعل مع منشور إخباري'
+        verbose_name_plural = 'تفاعلات المنشورات الإخبارية'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['post', 'user'],
+                name='unique_media_post_user_reaction',
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} -> {self.get_reaction_type_display()} ({self.post_id})"
+
+
+class MediaPostComment(models.Model):
+    """User comment on a MediaNewsPost with moderation support for Media Director / Admin."""
+    post = models.ForeignKey(
+        MediaNewsPost,
+        on_delete=models.CASCADE,
+        related_name='comments',
+        verbose_name='المنشور الإخباري',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='media_post_comments',
+        verbose_name='المعلّق',
+    )
+    body = models.TextField(
+        max_length=1500,
+        verbose_name='نص التعليق',
+    )
+    is_hidden = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='مخفي إشرافياً',
+    )
+    moderated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='moderated_media_comments',
+        verbose_name='المشرف المعدّل',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'تعليق على منشور إخباري'
+        verbose_name_plural = 'تعليقات المنشورات الإخبارية'
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.user.username}: {self.body[:50]}"
+
+
+class NewsTickerItem(models.Model):
+    """
+    Plain-text news ticker entry managed by Media Director (MEDIA_DIRECTOR / ADMIN),
+    rendered horizontally in the slim fixed bottom bar with customizable per-item text color.
+    """
+    PRESET_COLORS = [
+        ('#FFFFFF', 'أبيض ناصع'),
+        ('#FACC15', 'ذهبي رسمي'),
+        ('#4ADE80', 'أخضر زمردي'),
+        ('#38BDF8', 'سماوي مشرق'),
+        ('#FB923C', 'برتقالي تنبيهي'),
+        ('#F87171', 'أحمر عاجل'),
+        ('#E879F9', 'بنفسجي فاتح'),
+    ]
+
+    text = models.CharField(
+        max_length=320,
+        verbose_name='نص الخبر في الشريط المتحرك (نص فقط)',
+    )
+    text_color = models.CharField(
+        max_length=7,
+        default='#FFFFFF',
+        validators=[validate_hex_color],
+        verbose_name='لون النص في الشريط',
+    )
+    display_order = models.PositiveIntegerField(
+        default=10,
+        db_index=True,
+        verbose_name='ترتيب الظهور',
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name='مفعّل في الشريط',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_ticker_items',
+        verbose_name='أُضيف بواسطة',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'خبر في الشريط المتحرك'
+        verbose_name_plural = 'أخبار الشريط المتحرك السفلي'
+        ordering = ['display_order', '-updated_at', '-id']
+
+    def __str__(self):
+        return f"[{self.display_order}] {self.text[:60]}"
+
+
+class NewsTickerSettings(models.Model):
+    """Singleton global configuration for the slim fixed bottom news ticker."""
+    class TickerSpeed(models.TextChoices):
+        SLOW = 'SLOW', 'بطيء (مريح للقراءة)'
+        MEDIUM = 'MEDIUM', 'متوسط (افتراضي)'
+        FAST = 'FAST', 'سريع'
+
+    SPEED_SECONDS_MAP = {
+        'SLOW': 55,
+        'MEDIUM': 34,
+        'FAST': 20,
+    }
+
+    is_enabled = models.BooleanField(
+        default=True,
+        verbose_name='تفعيل عرض شريط الأخبار السفلي في لوحات التحكم',
+    )
+    speed = models.CharField(
+        max_length=10,
+        choices=TickerSpeed.choices,
+        default=TickerSpeed.MEDIUM,
+        verbose_name='سرعة حركة النص',
+    )
+    background_color = models.CharField(
+        max_length=7,
+        default='#0B1F3A',
+        validators=[validate_hex_color],
+        verbose_name='لون خلفية الشريط',
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_ticker_settings',
+        verbose_name='آخر تحديث بواسطة',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'إعدادات شريط الأخبار المتحرك'
+        verbose_name_plural = 'إعدادات شريط الأخبار المتحرك'
+
+    def __str__(self):
+        return f"شريط الأخبار ({'مفعّل' if self.is_enabled else 'متوقف'} — {self.get_speed_display()})"
+
+    @property
+    def duration_seconds(self) -> int:
+        return self.SPEED_SECONDS_MAP.get(self.speed, 34)
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.first()
+        if obj is None:
+            obj = cls.objects.create()
+        return obj
+
+
+# ==============================================================================
+# MOHE <-> CAQA INTEROPERABILITY MODELS (التنفيذ المشترك والتقرير الوطني — م41)
+# ==============================================================================
+
+class JointEnforcementOrder(models.Model):
+    """
+    Bidirectional formal enforcement & coordination order linking:
+      - CAQA Board Decisions (Suspension / Revocation / Tiered Accreditation / Capacity Recommendations)
+        --> Ministry of Higher Education (Minister, Unified Admissions Director, Educational Sector, Supreme Council)
+      - Ministry of Higher Education Sanctions (Admissions Freeze / Capacity Reduction / License Revocation)
+        --> CAQA Leadership & Secretariat (Emergency Accreditation Review / Application Hold)
+    """
+    class OrderDirection(models.TextChoices):
+        CAQA_TO_MINISTRY = 'CAQA_TO_MINISTRY', 'من مجلس الاعتماد إلى وزارة التعليم العالي'
+        MINISTRY_TO_CAQA = 'MINISTRY_TO_CAQA', 'من وزارة التعليم العالي إلى مجلس الاعتماد'
+
+    class ActionType(models.TextChoices):
+        FREEZE_ADMISSIONS = 'FREEZE_ADMISSIONS', 'إيقاف القبول مؤقتاً في بوابة التنسيق الموحد'
+        REDUCE_CAPACITY = 'REDUCE_CAPACITY', 'تخفيض الطاقة الاستيعابية المعتمدة'
+        REVOKE_LICENSE_CLOSURE = 'REVOKE_LICENSE_CLOSURE', 'سحب الترخيص وإغلاق البرنامج/الكيان'
+        SUSPEND_ACCREDITATION_REVIEW = 'SUSPEND_ACCREDITATION_REVIEW', 'مراجعة/تعليق طارئ لملف أو شهادة الاعتماد'
+        UPDATE_ACCREDITED_ADMISSIONS = 'UPDATE_ACCREDITED_ADMISSIONS', 'تحديث قوائم التعليم المعتمد والتنسيق والقبول'
+        LIFT_RESTRICTIONS = 'LIFT_RESTRICTIONS', 'رفع التجميد وإعادة فتح القبول والطاقة الاستيعابية'
+
+    class OrderStatus(models.TextChoices):
+        PENDING_MINISTRY_APPROVAL = 'PENDING_MINISTRY_APPROVAL', 'بانتظار اعتماد وتوجيه معالي الوزير'
+        REFERRED_TO_ADMISSIONS = 'REFERRED_TO_ADMISSIONS', 'محال للإدارة العامة للقبول والتنسيق للتنفيذ'
+        PENDING_CAQA_REVIEW = 'PENDING_CAQA_REVIEW', 'محال لمجلس الاعتماد للمراجعة والتنفيذ'
+        EXECUTED = 'EXECUTED', 'تم التنفيذ الفعلي والتحديث في المنظومة'
+        LIFTED = 'LIFTED', 'تم رفع الإجراء بعد استيفاء المتطلبات'
+        REJECTED = 'REJECTED', 'معتذر عنه / لم يُعتمد'
+
+    order_number = models.CharField(
+        max_length=80,
+        unique=True,
+        verbose_name='رقم أمر التنفيذ / التوجيه المشترك',
+    )
+    direction = models.CharField(
+        max_length=25,
+        choices=OrderDirection.choices,
+        default=OrderDirection.CAQA_TO_MINISTRY,
+        db_index=True,
+        verbose_name='اتجاه التكامل والتنفيذ',
+    )
+    action_type = models.CharField(
+        max_length=35,
+        choices=ActionType.choices,
+        db_index=True,
+        verbose_name='نوع الإجراء التنفيذي المطلوب',
+    )
+    status = models.CharField(
+        max_length=30,
+        choices=OrderStatus.choices,
+        default=OrderStatus.PENDING_MINISTRY_APPROVAL,
+        db_index=True,
+        verbose_name='حالة التنفيذ',
+    )
+    institution = models.ForeignKey(
+        'institutions.Institution',
+        on_delete=models.CASCADE,
+        related_name='joint_enforcement_orders',
+        verbose_name='المؤسسة التعليمية المعنية',
+    )
+    college = models.ForeignKey(
+        'institutions.College',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='الكلية المعنية (إن وجدت)',
+    )
+    program = models.ForeignKey(
+        'institutions.AcademicProgram',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='البرنامج الأكاديمي المعني (إن وجد)',
+    )
+    decision = models.ForeignKey(
+        AccreditationDecision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='قرار مجلس الاعتماد المرتبط',
+    )
+    certificate = models.ForeignKey(
+        AccreditationCertificate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='شهادة الاعتماد المرتبطة',
+    )
+    opening_request = models.ForeignKey(
+        'institutions.OpeningRequest',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='طلب الافتتاح / الترخيص المرتبط',
+    )
+    surveillance_cycle = models.ForeignKey(
+        'surveillance.ImprovementSurveillanceCycle',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='ملف التحسين والمتابعة المرتبط',
+    )
+    external_notice = models.ForeignKey(
+        AccreditationExternalNotice,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='joint_enforcement_orders',
+        verbose_name='مذكرة الإخطار الخارجية المرتبطة',
+    )
+    source_decree_ref = models.CharField(
+        max_length=150,
+        blank=True,
+        verbose_name='مرجع القرار الصادر (قرار المجلس أو القرار الوزاري)',
+    )
+    previous_seat_capacity = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='الطاقة الاستيعابية السابقة (مقعد)',
+    )
+    recommended_seat_capacity = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='الطاقة الاستيعابية المقررة / المقترحة (مقعد)',
+    )
+    justification = models.TextField(verbose_name='المبررات القانونية والفنية والحيثيات')
+    minister_directive = models.TextField(blank=True, verbose_name='توجيه واعتماد معالي وزير التعليم العالي')
+    execution_notes = models.TextField(blank=True, verbose_name='ملاحظات وتأكيد التنفيذ الفعلي')
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='issued_joint_orders',
+        verbose_name='الجهة / المسؤول المُصدر',
+    )
+    minister_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='minister_approved_joint_orders',
+        verbose_name='اعتماد معالي الوزير بواسطة',
+    )
+    minister_approved_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ اعتماد الوزير')
+    executed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='executed_joint_orders',
+        verbose_name='المسؤول المنفّذ',
+    )
+    executed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ التنفيذ الفعلي')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'أمر تنفيذ وجزاء مشترك (الوزارة ↔ المجلس)'
+        verbose_name_plural = 'أوامر التنفيذ والجزاءات المشتركة (الوزارة ↔ المجلس)'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.order_number}] {self.get_action_type_display()} — {self.institution.name}"
+
+    @classmethod
+    def generate_order_number(cls, prefix='JEO'):
+        year = timezone.now().year
+        seq = cls.objects.count() + 1
+        candidate = f"{prefix}-{year}-{seq:04d}"
+        while cls.objects.filter(order_number=candidate).exists():
+            seq += 1
+            candidate = f"{prefix}-{year}-{seq:04d}"
+        return candidate
+
+
+class NationalQualityStatusReport(models.Model):
+    """
+    Statutory Periodic/Annual National Higher Education Quality Status Report
+    required under Article (41) of Yemen Higher Education Law No. 13 of 2010:
+    Prepared by CAQA Chairman/SecGen and submitted to H.E. Minister of Higher Education
+    and the Supreme Council for Higher Education for sovereign policy alignment.
+    """
+    class PeriodType(models.TextChoices):
+        ANNUAL = 'ANNUAL', 'تقرير سنوي شامل'
+        SEMI_ANNUAL = 'SEMI_ANNUAL', 'تقرير نصف سنوي دوري'
+        SPECIAL = 'SPECIAL', 'تقرير استثنائي / قطاعي'
+
+    class ReportStatus(models.TextChoices):
+        DRAFT = 'DRAFT', 'مسودة قيد الإعداد'
+        SUBMITTED_TO_MINISTER = 'SUBMITTED_TO_MINISTER', 'مرفوع إلى معالي وزير التعليم العالي'
+        MINISTER_ENDORSED = 'MINISTER_ENDORSED', 'معتمد بتوجيهات معالي الوزير'
+        SUBMITTED_TO_SUPREME_COUNCIL = 'SUBMITTED_TO_SUPREME_COUNCIL', 'مرفوع إلى المجلس الأعلى للتعليم العالي'
+        ADOPTED_PUBLISHED = 'ADOPTED_PUBLISHED', 'مُقرّ ومعتمد سيادياً'
+
+    report_number = models.CharField(
+        max_length=80,
+        unique=True,
+        verbose_name='رقم التقرير الوطني',
+    )
+    title = models.CharField(
+        max_length=255,
+        verbose_name='عنوان التقرير الوطني لحالة جودة التعليم العالي',
+    )
+    academic_year = models.CharField(
+        max_length=25,
+        default='2025/2026',
+        verbose_name='العام الجامعي / الأكاديمي',
+    )
+    period_type = models.CharField(
+        max_length=20,
+        choices=PeriodType.choices,
+        default=PeriodType.ANNUAL,
+        verbose_name='دورية التقرير',
+    )
+    status = models.CharField(
+        max_length=35,
+        choices=ReportStatus.choices,
+        default=ReportStatus.DRAFT,
+        db_index=True,
+        verbose_name='حالة التقرير',
+    )
+    executive_summary = models.TextField(verbose_name='الملخص التنفيذي لحالة جودة التعليم العالي')
+    key_challenges = models.TextField(blank=True, verbose_name='أبرز التحديات والفجوات المرصودة على المستوى الوطني')
+    strategic_recommendations = models.TextField(
+        blank=True,
+        verbose_name='التوصيات الاستراتيجية المرفوعة لمعالي الوزير والمجلس الأعلى',
+    )
+    metrics_snapshot = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='لقطة المؤشرات الإحصائية الوطنية المعتمدة',
+    )
+    prepared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='prepared_national_quality_reports',
+        verbose_name='مُعد التقرير',
+    )
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='submitted_national_quality_reports',
+        verbose_name='موقّع ورافع التقرير (رئيس المجلس)',
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الرفع الرسمي')
+    minister_directives = models.TextField(blank=True, verbose_name='توجيهات وملاحظات معالي وزير التعليم العالي')
+    minister_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='minister_reviewed_quality_reports',
+        verbose_name='مُعتمد التوجيه الوزاري',
+    )
+    minister_reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ التوجيه الوزاري')
+    supreme_council_resolution_ref = models.CharField(
+        max_length=150,
+        blank=True,
+        verbose_name='رقم قرار / محضر المجلس الأعلى للتعليم العالي',
+    )
+    supreme_council_directives = models.TextField(
+        blank=True,
+        verbose_name='قرار وتوجيهات المجلس الأعلى للتعليم العالي',
+    )
+    supreme_council_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='supreme_council_reviewed_quality_reports',
+        verbose_name='ممثل المجلس الأعلى الموقّع',
+    )
+    supreme_council_reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ إقرار المجلس الأعلى')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'تقرير وطني دوري لحالة جودة التعليم العالي (م41)'
+        verbose_name_plural = 'التقارير الوطنية الدورية لحالة جودة التعليم العالي (م41)'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.report_number}] {self.title} ({self.academic_year})"
+
+    @classmethod
+    def generate_report_number(cls):
+        year = timezone.now().year
+        seq = cls.objects.count() + 1
+        candidate = f"NQR-{year}-{seq:03d}"
+        while cls.objects.filter(report_number=candidate).exists():
+            seq += 1
+            candidate = f"NQR-{year}-{seq:03d}"
+        return candidate
+
 

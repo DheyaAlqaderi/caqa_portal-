@@ -20,6 +20,7 @@ from apps.accounts.models import User, record_audit_log, send_notification
 from apps.site_visits.models import SiteVisitSchedule
 from .models import (
     AccreditationApplication,
+    ApplicationStatus,
     SecretariatHubState,
     SecretariatActionLog,
     FinalExternalEvaluationReport,
@@ -144,8 +145,26 @@ def dg_evaluation_hub_dashboard(request):
         Q(action_code__startswith='DG_EVAL_')
     ).select_related('actor', 'application__institution').order_by('-created_at')[:35]
 
-    sec1_badge = sec1_pending_team.count()
-    sec2_badge = sec2_ready_for_visit_plan.count()
+    # زيارات تقييم جاهزية الافتتاح الميدانية + زيارات التحقق الميداني لدورات التحسين المستمر
+    from apps.institutions.models import OpeningRequest
+    from apps.surveillance.models import ImprovementSurveillanceCycle
+
+    sec1_opening_visits = OpeningRequest.objects.filter(
+        stage__in=[
+            OpeningRequest.Stage.STAGE_4_SITE_VISIT,
+            OpeningRequest.Stage.STAGE_5_CONDITIONAL_VERIFICATION,
+        ]
+    ).select_related('institution', 'target_college').prefetch_related('technical_committee').order_by('-updated_at')
+
+    sec2_surveillance_visits = ImprovementSurveillanceCycle.objects.filter(
+        current_stage__in=[
+            ImprovementSurveillanceCycle.Stage.STAGE_3_DESK_REVIEW,
+            ImprovementSurveillanceCycle.Stage.STAGE_4_SITE_VISIT,
+        ]
+    ).select_related('decision__application__institution', 'decision__application__program').order_by('-updated_at')
+
+    sec1_badge = sec1_pending_team.count() + sec1_opening_visits.count()
+    sec2_badge = sec2_ready_for_visit_plan.count() + sec2_surveillance_visits.count()
     sec3_badge = sec3_incoming_reports.filter(
         final_report_status=SecretariatHubState.ExternalReportBrokerStatus.SENT_TO_DG_EVAL,
         sent_to_secgen=False,
@@ -154,14 +173,14 @@ def dg_evaluation_hub_dashboard(request):
     sections_meta = [
         {
             'num': 1,
-            'title': '1. تعيين وتكليف فرق التقييم الخارجي',
+            'title': '1. تعيين فرق التقييم ولجان الافتتاح',
             'icon': 'fa-users-gear',
             'badge': sec1_badge,
             'total': sec1_badge + sec1_assigned_teams.count(),
         },
         {
             'num': 2,
-            'title': '2. إعداد واعتماد خطط الزيارات الميدانية',
+            'title': '2. خطط الزيارات الميدانية وزيارات التحسين',
             'icon': 'fa-calendar-days',
             'badge': sec2_badge,
             'total': sec2_badge + sec2_sent_visit_plans.count(),
@@ -192,6 +211,8 @@ def dg_evaluation_hub_dashboard(request):
     context = {
         'active_section': active_section,
         'sections_meta': sections_meta,
+        'sec1_opening_visits': sec1_opening_visits,
+        'sec2_surveillance_visits': sec2_surveillance_visits,
         'total_pending_all': sec1_badge + sec2_badge + sec3_badge,
         'sec1_pending_team': sec1_pending_team,
         'sec1_assigned_teams': sec1_assigned_teams,
@@ -216,83 +237,96 @@ def dg_eval_endorse_final_report(request, pk):
     اعتماد التقرير النهائي للتقييم الخارجي فنياً وإعادته للسكرتارية (القسمين 5 و9) جاهزاً للرفع للأمين العام،
     أو إرجاعه بملاحظات فنية إلى القسم 3 بسكرتارية الأمانة العامة.
     """
+    from django.http import HttpResponseNotAllowed
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
     if not _is_dg_evaluation_operator(request.user):
         return HttpResponseForbidden(
             "غير مصرح لك: اعتماد أو إرجاع التقرير النهائي للتقييم الخارجي مخصص حصراً لمدير عام التقييم والمراجعة الخارجية."
         )
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution'), pk=pk)
+    if application.status in [
+        ApplicationStatus.FULL_ACCREDITATION,
+        ApplicationStatus.CONDITIONAL_ACCREDITATION,
+        ApplicationStatus.DENIED,
+        ApplicationStatus.REJECTED,
+    ]:
+        return HttpResponseForbidden("صدر قرار نهائي في هذا الطلب ولا يمكن تعديل اعتماد التقرير النهائي.")
+
     hub = SecretariatHubState.for_app(application)
+    decision = request.POST.get('endorse_decision', 'APPROVE').strip().upper()
+    notes = request.POST.get('notes', '').strip()
 
-    if request.method == 'POST':
-        decision = request.POST.get('endorse_decision', 'APPROVE').strip().upper()
-        notes = request.POST.get('notes', '').strip()
+    with transaction.atomic():
+        final_rep = getattr(application, 'final_evaluation_report', None)
+        if decision == 'APPROVE':
+            if final_rep:
+                final_rep.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.REGISTERED_AND_REFERRED
+                final_rep.registered_by_dg_at = timezone.now()
+                final_rep.save(update_fields=['workflow_stage', 'registered_by_dg_at'])
 
-        with transaction.atomic():
-            final_rep = getattr(application, 'final_evaluation_report', None)
-            if decision == 'APPROVE':
-                if final_rep:
-                    final_rep.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.REGISTERED_AND_REFERRED
-                    final_rep.registered_by_dg_at = timezone.now()
-                    final_rep.save(update_fields=['workflow_stage', 'registered_by_dg_at'])
+            hub.archived_in_ready_reports = True
+            hub.archived_at = hub.archived_at or timezone.now()
+            hub.ready_for_secgen = True
+            hub.save(update_fields=['archived_in_ready_reports', 'archived_at', 'ready_for_secgen', 'updated_at'])
 
-                hub.archived_in_ready_reports = True
-                hub.archived_at = hub.archived_at or timezone.now()
-                hub.ready_for_secgen = True
-                hub.save(update_fields=['archived_in_ready_reports', 'archived_at', 'ready_for_secgen', 'updated_at'])
-
-                _log_sec_action(
-                    section_number=9,
-                    action_code='DG_EVAL_ENDORSED_FINAL_TO_SEC9',
-                    title=f"اعتماد مدير عام التقييم للتقرير النهائي ({application.application_number}) وتأكيده جاهزاً للأمين العام",
-                    actor=request.user,
-                    application=application,
-                    target_role=User.Roles.COUNCIL_SECRETARY,
-                    notes=notes,
+            _log_sec_action(
+                section_number=9,
+                action_code='DG_EVAL_ENDORSED_FINAL_TO_SEC9',
+                title=f"اعتماد مدير عام التقييم للتقرير النهائي ({application.application_number}) وتأكيده جاهزاً للأمين العام",
+                actor=request.user,
+                application=application,
+                target_role=User.Roles.COUNCIL_SECRETARY,
+                notes=notes,
+            )
+            record_audit_log(
+                user=request.user,
+                action='DG_EVAL_FINAL_REPORT_ENDORSED',
+                target_model='AccreditationApplication',
+                target_id=application.pk,
+                details=f"اعتماد مدير عام التقييم للتقرير النهائي للطلب ({application.application_number}) وإعادته للسكرتارية القسم 9.",
+                request=request,
+            )
+            for sec in get_council_secretary_users():
+                send_notification(
+                    user=sec,
+                    title=f"اعتماد مدير عام التقييم للتقرير النهائي ({application.application_number}) — جاهز للأمين العام",
+                    message=(
+                        f"اعتمد مدير عام التقييم والمراجعة الخارجية التقرير النهائي لـ ({application.institution.name}) "
+                        f"رقم ({application.application_number}). أصبح الملف مكتملاً في القسم التاسع لإرساله لأمين عام الأمانة."
+                    ),
+                    url="/accreditation/secretariat-hub/?section=9",
                 )
-                record_audit_log(
-                    user=request.user,
-                    action='DG_EVAL_FINAL_REPORT_ENDORSED',
-                    target_model='AccreditationApplication',
-                    target_id=application.pk,
-                    details=f"اعتماد مدير عام التقييم للتقرير النهائي للطلب ({application.application_number}) وإعادته للسكرتارية القسم 9.",
-                    request=request,
-                )
-                for sec in get_council_secretary_users():
-                    send_notification(
-                        user=sec,
-                        title=f"اعتماد مدير عام التقييم للتقرير النهائي ({application.application_number}) — جاهز للأمين العام",
-                        message=(
-                            f"اعتمد مدير عام التقييم والمراجعة الخارجية التقرير النهائي لـ ({application.institution.name}) "
-                            f"رقم ({application.application_number}). أصبح الملف مكتملاً في القسم التاسع لإرساله لأمين عام الأمانة."
-                        ),
-                        url="/accreditation/secretariat-hub/?section=9",
-                    )
-                messages.success(request, f"تم اعتماد التقرير النهائي للطلب ({application.application_number}) وإشعار سكرتارية الأمانة العامة لرفعه لأمين عام المجلس.")
-            else:
-                if not notes:
-                    messages.error(request, "يجب كتابة الملاحظات الفنية عند إعادة التقرير إلى سكرتارية الأمانة.")
-                    return redirect('/accreditation/dg-evaluation-hub/?section=3')
+            messages.success(request, f"تم اعتماد التقرير النهائي للطلب ({application.application_number}) وإشعار سكرتارية الأمانة العامة لرفعه لأمين عام المجلس.")
+        else:
+            if not notes:
+                messages.error(request, "يجب كتابة الملاحظات الفنية عند إعادة التقرير إلى سكرتارية الأمانة.")
+                return redirect('/accreditation/dg-evaluation-hub/?section=3')
 
-                hub.final_report_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
-                hub.save(update_fields=['final_report_status', 'updated_at'])
+            # H-3 fix: Clear ready_for_secgen & archived_in_ready_reports so rejected report is removed from Secretariat Section 9!
+            hub.final_report_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
+            hub.ready_for_secgen = False
+            hub.archived_in_ready_reports = False
+            hub.save(update_fields=['final_report_status', 'ready_for_secgen', 'archived_in_ready_reports', 'updated_at'])
 
-                _log_sec_action(
-                    section_number=3,
-                    action_code='DG_EVAL_RETURNED_FINAL_WITH_NOTES',
-                    title=f"إعادة التقرير النهائي ({application.application_number}) بملاحظات فنية من مدير عام التقييم للسكرتارية",
-                    actor=request.user,
-                    application=application,
-                    target_role=User.Roles.COUNCIL_SECRETARY,
-                    notes=notes,
+            _log_sec_action(
+                section_number=3,
+                action_code='DG_EVAL_RETURNED_FINAL_WITH_NOTES',
+                title=f"إعادة التقرير النهائي ({application.application_number}) بملاحظات فنية من مدير عام التقييم للسكرتارية",
+                actor=request.user,
+                application=application,
+                target_role=User.Roles.COUNCIL_SECRETARY,
+                notes=notes,
+            )
+            for sec in get_council_secretary_users():
+                send_notification(
+                    user=sec,
+                    title=f"ملاحظات مدير عام التقييم على التقرير النهائي ({application.application_number})",
+                    message=f"أعاد مدير عام التقييم التقرير النهائي لـ ({application.institution.name}) بالملاحظات التالية: {notes}",
+                    url="/accreditation/secretariat-hub/?section=3",
                 )
-                for sec in get_council_secretary_users():
-                    send_notification(
-                        user=sec,
-                        title=f"ملاحظات مدير عام التقييم على التقرير النهائي ({application.application_number})",
-                        message=f"أعاد مدير عام التقييم التقرير النهائي لـ ({application.institution.name}) بالملاحظات التالية: {notes}",
-                        url="/accreditation/secretariat-hub/?section=3",
-                    )
-                messages.warning(request, f"تمت إعادة التقرير النهائي للطلب ({application.application_number}) بالملاحظات الفنية إلى سكرتارية الأمانة العامة.")
+            messages.warning(request, f"تمت إعادة التقرير النهائي للطلب ({application.application_number}) بالملاحظات الفنية إلى سكرتارية الأمانة العامة.")
 
     return redirect('/accreditation/dg-evaluation-hub/?section=3')

@@ -101,12 +101,12 @@ class GrievanceDraftWorkflowTests(TestCase):
         resp = self.client.get(reverse('grievances:list'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, reverse('grievances:draft_create', args=[self.decision.pk]))
-        self.assertNotContains(resp, reverse('grievances:submit', args=[self.decision.pk]))
+        self.assertContains(resp, reverse('grievances:submit', args=[self.decision.pk]))
 
-    def test_officer_still_cannot_file_petition_directly(self):
+    def test_officer_can_access_submit_form_directly(self):
         self.client.force_login(self.officer_a)
         resp = self.client.get(reverse('grievances:submit', args=[self.decision.pk]))
-        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.status_code, 200)
         self.assertFalse(GrievanceAppeal.objects.exists())
 
     def test_officer_cannot_reach_legal_review(self):
@@ -139,11 +139,11 @@ class GrievanceDraftWorkflowTests(TestCase):
         self.assertRedirects(resp, reverse('grievances:draft_edit', args=[draft.pk]))
 
     # ── filing ───────────────────────────────────────────────────────────────
-    def test_officer_cannot_submit_draft(self):
+    def test_officer_can_submit_completed_draft(self):
         draft = self._officer_creates_draft()
         self.client.post(reverse('grievances:draft_submit', args=[draft.pk]))
         draft.refresh_from_db()
-        self.assertEqual(draft.status, GrievanceAppeal.AppealStatus.DRAFT)
+        self.assertEqual(draft.status, GrievanceAppeal.AppealStatus.SUBMITTED)
 
     def test_president_files_officer_draft(self):
         draft = self._officer_creates_draft()
@@ -156,7 +156,8 @@ class GrievanceDraftWorkflowTests(TestCase):
         self.assertEqual(draft.submitted_by, self.president_a)
         self.assertEqual(draft.prepared_by, self.officer_a)
         self.assertTrue(draft.is_within_statutory_deadline)
-        self.assertTrue(Notification.objects.filter(recipient=self.legal).exists())
+        # Strict central broker: Legal is NOT notified until Secretariat forwards it
+        self.assertFalse(Notification.objects.filter(recipient=self.legal).exists())
 
         # Now visible to the legal directorate, and locked for editing
         self.client.force_login(self.legal)

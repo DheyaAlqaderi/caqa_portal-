@@ -2,12 +2,13 @@ from django.contrib import admin
 from django.urls import path, re_path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from apps.accounts.views import dashboard_view
 from apps.accounts.media_access import protected_media
+from apps.institutions.landing_views import public_landing_view, root_entry_view
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', dashboard_view, name='core_dashboard'),
+    path('', root_entry_view, name='core_dashboard'),
+    path('home/', public_landing_view, name='public_home'),
     path('portal/', include('apps.accounts.portal_urls', namespace='portal')),
     path('registry/', include('apps.institutions.public_urls')),
     path('public/', include('apps.institutions.public_urls')),
@@ -20,6 +21,7 @@ urlpatterns = [
     path('surveillance/', include('apps.surveillance.urls', namespace='surveillance')),
     path('operations/', include('apps.operations.urls', namespace='operations')),
     path('grievances/', include('apps.grievances.urls', namespace='grievances')),
+    path('assistant/', include('apps.assistant.urls', namespace='assistant')),
     path('api/v1/', include('apps.accreditation.api_urls', namespace='api_v1')),
     # Uploaded files are never served openly: every request passes the same
     # role, tenant and conflict-of-interest checks as the pages that list them.

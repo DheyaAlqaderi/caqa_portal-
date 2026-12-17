@@ -29,7 +29,10 @@ from apps.accounts.models import User, record_audit_log, send_notification
 from apps.accreditation.phase1_views import _dedupe_users, get_university_decision_trio
 from apps.accreditation.phase2_views import get_council_secretary_users
 from apps.accreditation.secretariat_hub_views import _log_sec_action
-from apps.grievances.models import GrievanceAppeal as RegistryGrievanceAppeal
+from apps.grievances.models import (
+    GrievanceAppeal as RegistryGrievanceAppeal,
+    GrievanceCommitteeMember,
+)
 from apps.surveillance.models import (
     ContinuousImprovementPlan,
     AnnualMonitoringReport,
@@ -43,6 +46,7 @@ from .models import (
     CouncilBallotVoterRecord,
     CouncilSecretVote,
     CouncilMeetingMinutes,
+    AccreditationTier,
     AccreditationDecision,
     AccreditationCertificate,
     CouncilPolicy,
@@ -102,12 +106,22 @@ def chairman_hub_dashboard(request):
     except (ValueError, TypeError):
         active_section = 1
 
-    # 1. القسم الأول: ملفات التقييم الجامعة الواردة من أمين عام المجلس
+    # 1. القسم الأول: ملفات التقييم الجامعة وطلبات الافتتاح الواردة من أمين عام المجلس
+    from apps.institutions.models import OpeningRequest
     sec1_incoming_dossiers = CouncilEvaluationDossier.objects.filter(
         status=CouncilEvaluationDossier.DossierStatus.SENT_TO_CHAIRMAN
     ).select_related(
         'application__institution', 'application__program', 'compiled_by'
     ).order_by('-sent_to_chairman_at', '-updated_at')
+
+    sec1_incoming_openings = OpeningRequest.objects.filter(
+        stage=OpeningRequest.Stage.STAGE_5_BOARD_RECOMMENDATION,
+        docketed_meeting__isnull=True,
+    ).select_related('institution', 'target_college', 'secgen_endorsed_by').order_by('-secgen_endorsed_at', '-updated_at')
+
+    sec1_docketed_openings = OpeningRequest.objects.filter(
+        docketed_meeting__isnull=False,
+    ).select_related('institution', 'docketed_meeting', 'docketed_ballot').order_by('-updated_at')[:20]
 
     sec1_docketed_dossiers = CouncilEvaluationDossier.objects.filter(
         status__in=[
@@ -154,18 +168,36 @@ def chairman_hub_dashboard(request):
         ballot = CouncilBallot.objects.filter(
             meeting=d.docketed_meeting, application=d.application
         ).order_by('-closed_at').first()
-        sec3_items.append({'dossier': d, 'ballot': ballot})
+        sec3_items.append({
+            'dossier': d,
+            'ballot': ballot,
+            'analytics': ballot.get_tier_analytics() if ballot else None,
+        })
+
+    sec3_opening_ready = OpeningRequest.objects.filter(
+        stage=OpeningRequest.Stage.STAGE_5_BOARD_RECOMMENDATION,
+        docketed_meeting__status__in=[
+            CouncilMeeting.MeetingStatus.COMPLETED,
+            CouncilMeeting.MeetingStatus.ADJOURNED,
+            CouncilMeeting.MeetingStatus.MINUTES_RATIFIED,
+        ],
+        docketed_ballot__status=CouncilBallot.BallotStatus.CLOSED,
+    ).select_related('institution', 'target_college', 'docketed_meeting', 'docketed_ballot').order_by('-updated_at')
 
     # 4. القسم الرابع: التظلمات واللوائح والسياسات والترشيحات المرفوعة للمجلس
     sec4_grievances_qs = RegistryGrievanceAppeal.objects.filter(
         status__in=[
+            RegistryGrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN,
             RegistryGrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
             RegistryGrievanceAppeal.AppealStatus.COMMITTEE_ASSIGNED,
+            RegistryGrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER,
             RegistryGrievanceAppeal.AppealStatus.UNDER_COMMITTEE_INVESTIGATION,
+            RegistryGrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL,
             RegistryGrievanceAppeal.AppealStatus.COMMITTEE_REPORT_SUBMITTED,
             RegistryGrievanceAppeal.AppealStatus.REFERRED_TO_COUNCIL,
+            RegistryGrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN,
         ]
-    ).select_related('institution', 'decision__application').order_by('-updated_at')
+    ).select_related('institution', 'decision__application', 'finance_cleared_by').order_by('-updated_at')
     sec4_policies = CouncilPolicy.objects.order_by('-updated_at')[:30]
     sec4_nominations = BoardNomination.objects.order_by('-updated_at')[:30]
 
@@ -203,7 +235,19 @@ def chairman_hub_dashboard(request):
         'decision__application__institution'
     ).order_by('-visit_date')[:20]
 
-    # 6. القسم السادس: سجل القرارات والشهادات ومحاضر الجلسات السيادية
+    from apps.surveillance.models import ImprovementSurveillanceCycle
+    sec5_surveillance_cycles = ImprovementSurveillanceCycle.objects.select_related(
+        'decision__application__institution',
+        'decision__application__program',
+        'closure_report',
+        'docketed_meeting',
+    ).order_by('-updated_at')[:30]
+    sec5_pending_cycles_count = ImprovementSurveillanceCycle.objects.filter(
+        current_stage=ImprovementSurveillanceCycle.Stage.STAGE_6_BOARD_VOTING
+    ).count()
+
+    # 6. القسم السادس: سجل القرارات والشهادات ومذكرات الإخطار الخارجية ومحاضر الجلسات السيادية
+    from apps.decisions.models import AccreditationExternalNotice
     sec6_decisions = AccreditationDecision.objects.select_related(
         'application__institution', 'application__program', 'meeting', 'certificate'
     ).order_by('-decision_date', '-created_at')[:40]
@@ -211,8 +255,21 @@ def chairman_hub_dashboard(request):
         'decision__application__institution'
     ).order_by('-issue_date')[:30]
     sec6_minutes = CouncilMeetingMinutes.objects.select_related('meeting').order_by('-created_at')[:20]
+    sec6_pending_notices = AccreditationExternalNotice.objects.select_related(
+        'decision__application__institution', 'certificate', 'prepared_by'
+    ).filter(
+        status=AccreditationExternalNotice.NoticeStatus.SENT_FOR_CHAIRMAN_SIGN
+    ).order_by('-updated_at')
+    sec6_dispatched_notices = AccreditationExternalNotice.objects.select_related(
+        'decision__application__institution', 'certificate', 'signed_by', 'acknowledged_by'
+    ).filter(
+        status__in=[
+            AccreditationExternalNotice.NoticeStatus.SIGNED_AND_DISPATCHED,
+            AccreditationExternalNotice.NoticeStatus.ACKNOWLEDGED_BY_MINISTRY,
+        ]
+    ).order_by('-dispatched_at')[:25]
 
-    sec1_badge = sec1_incoming_dossiers.count()
+    sec1_badge = sec1_incoming_dossiers.count() + sec1_incoming_openings.count()
     sec2_badge = CouncilMeeting.objects.filter(
         status__in=[
             CouncilMeeting.MeetingStatus.UNDER_PREPARATION,
@@ -220,34 +277,43 @@ def chairman_hub_dashboard(request):
             CouncilMeeting.MeetingStatus.IN_SESSION,
         ]
     ).count()
-    sec3_badge = len(sec3_items)
+    sec3_badge = len(sec3_items) + sec3_opening_ready.count()
     sec4_badge = sec4_grievances_qs.filter(status=RegistryGrievanceAppeal.AppealStatus.REFERRED_TO_COUNCIL).count()
-    sec5_badge = sec5_pending_plans_count + sec5_pending_reports_count
+    sec5_badge = sec5_pending_plans_count + sec5_pending_reports_count + sec5_pending_cycles_count
+    sec6_badge = sec6_pending_notices.count()
 
     sections_meta = [
-        {'num': 1, 'title': '1. ملفات التقييم الجامعة الواردة من الأمين العام', 'icon': 'fa-folder-open', 'badge': sec1_badge, 'total': sec1_badge + sec1_docketed_dossiers.count()},
+        {'num': 1, 'title': '1. الملفات وطلبات الافتتاح الواردة من الأمين العام', 'icon': 'fa-folder-open', 'badge': sec1_badge, 'total': sec1_badge + sec1_docketed_dossiers.count() + sec1_docketed_openings.count()},
         {'num': 2, 'title': '2. إدارة جلسات المجلس والدعوات والنصاب', 'icon': 'fa-people-roof', 'badge': sec2_badge, 'total': len(sec2_meetings)},
-        {'num': 3, 'title': '3. إصدار القرارات النهائية والشهادات (QR)', 'icon': 'fa-stamp', 'badge': sec3_badge, 'total': sec3_badge},
+        {'num': 3, 'title': '3. إصدار القرارات وتوصيات الافتتاح والشهادات (QR)', 'icon': 'fa-stamp', 'badge': sec3_badge, 'total': sec3_badge},
         {'num': 4, 'title': '4. التظلمات واللوائح والسياسات والترشيحات', 'icon': 'fa-scale-balanced', 'badge': sec4_badge, 'total': sec4_grievances_qs.count() + sec4_policies.count()},
         {'num': 5, 'title': '5. خطط التحسين والمتابعة وإصدار القرار', 'icon': 'fa-chart-line', 'badge': sec5_badge, 'total': sec5_improvement_plans.count() + sec5_annual_reports_qs.count()},
-        {'num': 6, 'title': '6. سجل القرارات والشهادات والمحاضر السيادية', 'icon': 'fa-award', 'badge': 0, 'total': sec6_decisions.count()},
+        {'num': 6, 'title': '6. القرارات ومذكرات الإخطار الخارجية والمحاضر', 'icon': 'fa-award', 'badge': sec6_badge, 'total': sec6_decisions.count()},
     ]
 
     context = {
         'active_section': active_section,
         'sections_meta': sections_meta,
-        'total_pending_all': sec1_badge + sec3_badge + sec4_badge + sec5_badge,
+        'total_pending_all': sec1_badge + sec3_badge + sec4_badge + sec5_badge + sec6_badge,
         'sec1_incoming_dossiers': sec1_incoming_dossiers,
+        'sec1_incoming_openings': sec1_incoming_openings,
         'sec1_docketed_dossiers': sec1_docketed_dossiers,
+        'sec1_docketed_openings': sec1_docketed_openings,
         'sec2_meetings': sec2_meetings,
         'eligible_board_members': eligible_board_members,
         'sec3_items': sec3_items,
+        'sec3_opening_ready': sec3_opening_ready,
+        'opening_board_rec_choices': OpeningRequest.BoardRecommendation.choices,
         'decision_types': AccreditationDecision.DecisionType.choices,
+        'accreditation_tiers': AccreditationTier.choices,
         'sec4_grievances': sec4_grievances_qs[:30],
         'sec4_policies': sec4_policies,
         'sec4_nominations': sec4_nominations,
         'sec5_improvement_plans': sec5_improvement_plans[:40],
         'sec5_annual_reports': sec5_annual_reports_qs[:35],
+        'sec5_surveillance_cycles': sec5_surveillance_cycles,
+        'sec6_pending_notices': sec6_pending_notices,
+        'sec6_dispatched_notices': sec6_dispatched_notices,
         'sec5_surveillance_visits': sec5_surveillance_visits,
         'sec6_decisions': sec6_decisions,
         'sec6_certificates': sec6_certificates,
@@ -414,6 +480,13 @@ def chairman_approve_policy(request, policy_pk):
         return HttpResponseForbidden("غير مصرح لك: إقرار اللوائح والسياسات بالمجلس مخصص حصراً لرئيس مجلس الاعتماد.")
 
     policy = get_object_or_404(CouncilPolicy, pk=policy_pk)
+    if policy.status in [
+        CouncilPolicy.RatificationStatus.RATIFIED,
+        CouncilPolicy.RatificationStatus.EFFECTIVE,
+        CouncilPolicy.RatificationStatus.SUPERSEDED,
+    ]:
+        return HttpResponseForbidden("اللائحة مصادق عليها أو نافذة رسمياً ولا يمكن تعديل قرار المجلس بشأنها.")
+
     if request.method == 'POST':
         action = request.POST.get('policy_action', 'APPROVE').strip()
         notes = request.POST.get('notes', '').strip()
@@ -542,10 +615,17 @@ def board_member_hub_dashboard(request):
             'has_voted': has_voted,
         })
 
-    # 3. القسم الثالث: مكتبة دراسة ملفات التقييم الجامعة وخطط التحسين وتقارير المتابعة واللوائح
+    # 3. القسم الثالث: مكتبة دراسة ملفات التقييم الجامعة وطلبات الافتتاح وخطط التحسين وتقارير المتابعة واللوائح
+    from apps.institutions.models import OpeningRequest
     study_dossiers = CouncilEvaluationDossier.objects.filter(
         docketed_meeting_id__in=invited_meeting_ids
     ).select_related('application__institution', 'application__program', 'docketed_meeting').order_by('-updated_at')
+    study_openings = OpeningRequest.objects.filter(
+        docketed_meeting_id__in=invited_meeting_ids
+    ).select_related('institution', 'target_college', 'docketed_meeting').order_by('-updated_at')
+    study_grievances = RegistryGrievanceAppeal.objects.filter(
+        docketed_meeting_id__in=invited_meeting_ids
+    ).select_related('institution', 'docketed_meeting', 'committee').order_by('-updated_at')
     study_improvement_plans = ContinuousImprovementPlan.objects.filter(
         status__in=[
             ContinuousImprovementPlan.PlanStatus.REFERRED_TO_COUNCIL,
@@ -564,6 +644,15 @@ def board_member_hub_dashboard(request):
     ).select_related('decision__application__institution').order_by('-submission_date')[:20]
     study_policies = CouncilPolicy.objects.order_by('-updated_at')[:15]
 
+    # تكليفات عضو المجلس في لجان التظلم (المرحلة الثالثة)
+    my_grievance_committees = GrievanceCommitteeMember.objects.filter(
+        user=user
+    ).select_related(
+        'committee__grievance__institution',
+        'committee__chairperson',
+    ).order_by('-committee__formed_at')
+    pending_coi_count = my_grievance_committees.filter(coi_signed=False).count()
+
     # 4. القسم الرابع: سجل حضوري ومشاركاتي والقرارات الصادرة
     my_votes_count = CouncilBallotVoterRecord.objects.filter(voter=user).count()
     my_meetings_decisions = AccreditationDecision.objects.filter(
@@ -573,18 +662,30 @@ def board_member_hub_dashboard(request):
     sections_meta = [
         {'num': 1, 'title': '1. دعوات الجلسات وتأكيد الحضور (النصاب)', 'icon': 'fa-envelope-open-text', 'badge': pending_invitations_count, 'total': my_attendances.count()},
         {'num': 2, 'title': '2. قاعة التصويت السري المشفر (الجلسات المنعقدة)', 'icon': 'fa-check-to-slot', 'badge': unvoted_count, 'total': len(my_ballots)},
-        {'num': 3, 'title': '3. مكتبة دراسة الملفات وخطط التحسين والمتابعة', 'icon': 'fa-book-open', 'badge': 0, 'total': study_dossiers.count() + study_improvement_plans.count()},
+        {'num': 3, 'title': '3. مكتبة دراسة الملفات ولجان التظلم والتحسين', 'icon': 'fa-book-open', 'badge': pending_coi_count, 'total': study_dossiers.count() + study_openings.count() + my_grievance_committees.count() + study_improvement_plans.count()},
         {'num': 4, 'title': '4. سجل حضوري ومشاركاتي والقرارات الصادرة', 'icon': 'fa-clock-rotate-left', 'badge': 0, 'total': my_meetings_decisions.count()},
+    ]
+
+    tiered_vote_choices = [
+        ('GOLD', 'تصويت ذهبي (اعتماد بالدرجة الذهبية)'),
+        ('SILVER', 'تصويت فضي (اعتماد بالدرجة الفضية)'),
+        ('BRONZE', 'تصويت برونزي (اعتماد بالدرجة البرونزية)'),
+        ('GOOD', 'تصويت جيد (اعتماد بدرجة جيد)'),
+        ('DENIED', 'لا يوافق / رفض منح الاعتماد'),
     ]
 
     context = {
         'active_section': active_section,
         'sections_meta': sections_meta,
-        'total_pending_all': pending_invitations_count + unvoted_count,
+        'total_pending_all': pending_invitations_count + unvoted_count + pending_coi_count,
         'my_attendances': my_attendances,
         'my_ballots': my_ballots,
         'vote_choices': CouncilSecretVote.VoteChoice.choices,
+        'tiered_vote_choices': tiered_vote_choices,
         'study_dossiers': study_dossiers,
+        'study_openings': study_openings,
+        'study_grievances': study_grievances,
+        'my_grievance_committees': my_grievance_committees,
         'study_improvement_plans': study_improvement_plans,
         'study_annual_reports': study_annual_reports,
         'study_policies': study_policies,

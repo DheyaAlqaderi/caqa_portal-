@@ -40,7 +40,7 @@
                 {% endif %}
             </div>
 
-            {% if is_reviewer %}
+            {% if can_edit_external_report %}
             <form method="POST">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="save_draft">
@@ -144,7 +144,7 @@
                 {% endif %}
             </div>
 
-            {% if is_reviewer %}
+            {% if can_edit_external_report %}
             <form method="POST">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="finalize_report">

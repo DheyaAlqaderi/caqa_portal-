@@ -4,7 +4,11 @@ from .models import (
     AnnualMonitoringReport,
     SurveillanceVisit,
     CorrectiveActionItem,
-    ImprovementPlanEvidence
+    ImprovementPlanEvidence,
+    ImprovementSurveillanceCycle,
+    SurveillanceGapItem,
+    ImprovementProgressReport,
+    SurveillanceClosureReport,
 )
 
 class CorrectiveActionItemInline(admin.TabularInline):
@@ -44,3 +48,28 @@ class SurveillanceVisitAdmin(admin.ModelAdmin):
 class ImprovementPlanEvidenceAdmin(admin.ModelAdmin):
     list_display = ('title', 'plan', 'uploaded_by', 'uploaded_at')
     search_fields = ('title', 'description')
+
+
+class SurveillanceGapItemInline(admin.TabularInline):
+    model = SurveillanceGapItem
+    extra = 0
+
+
+@admin.register(ImprovementSurveillanceCycle)
+class ImprovementSurveillanceCycleAdmin(admin.ModelAdmin):
+    list_display = ('cycle_number', 'decision', 'current_stage', 'plan_due_date', 'requires_site_visit', 'final_outcome', 'opened_at')
+    list_filter = ('current_stage', 'requires_site_visit', 'final_outcome')
+    search_fields = ('cycle_number', 'final_decree_number')
+    inlines = [SurveillanceGapItemInline]
+
+
+@admin.register(ImprovementProgressReport)
+class ImprovementProgressReportAdmin(admin.ModelAdmin):
+    list_display = ('cycle', 'report_number', 'reporting_period', 'desk_status', 'submitted_at')
+    list_filter = ('desk_status',)
+
+
+@admin.register(SurveillanceClosureReport)
+class SurveillanceClosureReportAdmin(admin.ModelAdmin):
+    list_display = ('report_code', 'cycle', 'overall_closure_percent', 'secretariat_recommendation', 'elevated_to_board_at')
+    list_filter = ('secretariat_recommendation',)

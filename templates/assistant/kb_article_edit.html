@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+
+{% block title %}تعديل المقال المعرفي — {{ article.title }}{% endblock %}
+
+{% block content %}
+<div class="container py-3" dir="rtl">
+  <div class="row justify-content-center">
+    <div class="col-lg-9">
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+          <span><i class="fa-solid fa-pen-to-square me-2"></i>تعديل مقال المساعد الذكي: {{ article.title }}</span>
+          <a href="{% url 'assistant:kb_manage' %}" class="btn btn-sm btn-light fw-bold">عودة لإدارة المعرفة</a>
+        </div>
+        <div class="card-body small">
+          <form method="POST" class="row g-3">
+            {% csrf_token %}
+            <div class="col-md-6">
+              <label class="form-label fw-bold">عنوان الموضوع <span class="text-danger">*</span></label>
+              <input type="text" name="title" class="form-control" value="{{ article.title }}" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold">التصنيف</label>
+              <select name="category" class="form-select">
+                {% for code, label in categories %}
+                <option value="{{ code }}" {% if article.category == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-bold">الأولوية</label>
+              <input type="number" name="priority" class="form-control" min="1" max="100" value="{{ article.priority }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-bold">الإجابة المختصرة <span class="text-danger">*</span></label>
+              <textarea name="summary" rows="2" class="form-control" required>{{ article.summary }}</textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-bold">المحتوى الكامل والخطوات <span class="text-danger">*</span></label>
+              <textarea name="content" rows="8" class="form-control" required>{{ article.content }}</textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-bold">الكلمات المفتاحية والمرادفات</label>
+              <input type="text" name="keywords" class="form-control" value="{{ article.keywords }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-bold">الأسئلة النموذجية (سؤال في كل سطر)</label>
+              <textarea name="sample_questions" rows="3" class="form-control">{{ sample_questions_text }}</textarea>
+            </div>
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_active" value="1" id="is_active_cb" {% if article.is_active %}checked{% endif %}>
+                <label class="form-check-label fw-bold" for="is_active_cb">مفعّل ويظهر في نتائج المساعد الذكي</label>
+              </div>
+            </div>
+            <div class="col-12 d-flex justify-content-end gap-2">
+              <a href="{% url 'assistant:kb_manage' %}" class="btn btn-outline-secondary">إلغاء</a>
+              <button type="submit" class="btn btn-primary fw-bold px-4">
+                <i class="fa-solid fa-save me-1"></i>حفظ التعديلات
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

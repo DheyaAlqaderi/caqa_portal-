@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load accreditation_tags %}
 
 {% block title %}تكليفات أعضاء فريق التقييم الخارجي | {{ app.application_number }}{% endblock %}
 
@@ -7,34 +8,41 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1 mb-1 fw-bold">
-                <i class="fa-solid fa-people-arrows me-1"></i> المرحلة الثانية: تكليفات رئيس الفريق وتقارير أعضاء الفريق
+                <i class="fa-solid fa-people-arrows me-1"></i> توزيع وتنفيذ مهام ومعايير ومؤشرات فريق التقييم الخارجي
             </span>
             <h4 class="fw-bold text-dark mb-1">
-                إدارة وتنفيذ تكليفات فريق التقييم الخارجي — {{ app.institution.name }}
+                تكليفات فريق التقييم الخارجي — {{ app.institution.name }}
             </h4>
             <div class="small text-muted">
                 رقم الطلب: <span class="font-monospace fw-bold text-dark">{{ app.application_number }}</span>
                 • رئيس الفريق: <strong>{{ team.chairperson.get_full_name|default:team.chairperson.username }}</strong>
+                {% if visit_schedule %} • الخطة: <strong class="text-primary">{{ visit_schedule.plan_title }}</strong>{% endif %}
             </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-file-lines me-1"></i> التقييم الذاتي (SSR)
+            </a>
+            <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-outline-success btn-sm fw-bold">
+                <i class="fa-solid fa-folder-open me-1"></i> بنك الشواهد ({{ app.evidences.count }})
+            </a>
             {% if is_chair %}
-            <a href="{% url 'accreditation:final_external_report_edit' app.pk %}" class="btn btn-success fw-bold shadow-sm">
-                <i class="fa-solid fa-file-contract me-1"></i> تجميع تقارير الفريق في التقرير النهائي
+            <a href="{% url 'accreditation:final_external_report_edit' app.pk %}" class="btn btn-success btn-sm fw-bold shadow-sm">
+                <i class="fa-solid fa-file-contract me-1"></i> تجميع التقرير النهائي
             </a>
             {% endif %}
-            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-outline-secondary">
+            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-outline-secondary btn-sm">
                 <i class="fa-solid fa-arrow-right me-1"></i> لوحة المحكمين
             </a>
         </div>
     </div>
 
-    <!-- Chairperson ONLY: Create & Assign Task Form -->
+    <!-- Chairperson ONLY: Create Multi-Work, Multi-Standard & Multi-Indicator Delegation -->
     {% if is_chair %}
     <div class="card border-primary shadow-sm mb-4">
         <div class="card-header bg-primary text-white fw-bold">
             <i class="fa-solid fa-user-plus me-2"></i>
-            تكليف عضو من فريق التقييم الخارجي بمهمة محددة (صلاحية حصرية لرئيس الفريق)
+            تكليف عضو من الفريق (تحديد عدة أعمال ومعايير ومؤشرات + إرسال التقييم الذاتي والشواهد وخطة الزيارة)
         </div>
         <div class="card-body">
             <form method="POST">
@@ -49,53 +57,84 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">المعيار المرتبط (اختياري):</label>
-                        <select name="standard_category" class="form-select">
-                            <option value="">-- تكليف عام / ميداني --</option>
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold small">عنوان التكليف: <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" required placeholder="مثال: تقييم معايير الحوكمة والمناهج ومطابقة شواهدها">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold small">تاريخ التسليم المطلوب:</label>
+                        <input type="date" name="due_date" class="form-control">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">تحديد عدة معايير مكلف بها العضو (اضغط Ctrl للاختيار المتعدد):</label>
+                        <select name="standard_categories" class="form-select" multiple size="4">
                             {% for cat in categories %}
-                            <option value="{{ cat.pk }}">{{ cat.code }} - {{ cat.title }}</option>
+                            <option value="{{ cat.pk }}">{{ cat.code }} — {{ cat.title }}</option>
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">تاريخ التسليم المطلوب (اختياري):</label>
-                        <input type="date" name="due_date" class="form-control">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">تحديد عدة مؤشرات دقيقة مكلف بها العضو (اختيار متعدد):</label>
+                        <select name="assigned_indicators" class="form-select" multiple size="4">
+                            {% for ind in all_indicators %}
+                            <option value="{{ ind.pk }}">[{{ ind.category.code }}/{{ ind.code }}] {{ ind.title|truncatechars:75 }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
-                    <div class="col-md-5">
-                        <label class="form-label fw-bold small">عنوان التكليف: <span class="text-danger">*</span></label>
-                        <input type="text" name="title" class="form-control" required placeholder="مثال: تقييم المختبرات ومصادر التعلم / فحص ملفات أعضاء هيئة التدريس">
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">عدة أعمال ومهام تفصيلية (اكتب كل عمل في سطر مستقل):</label>
+                        <textarea name="assigned_works" class="form-control" rows="3" placeholder="1. فحص ومطابقة التقييم الذاتي للمعايير المحددة&#10;2. التحقق من شواهد المختبرات وأعضاء هيئة التدريس&#10;3. إضافة الأدلة الميدانية وإرسال تقرير التكليف"></textarea>
                     </div>
-                    <div class="col-md-7">
-                        <label class="form-label fw-bold small">تفاصيل ومطلوبات التكليف: <span class="text-danger">*</span></label>
-                        <textarea name="instructions" class="form-control" rows="2" required placeholder="حدد المهام الدقيقة المطلوبة من العضو وتفاصيل التقرير المتوقع تسليمه لرئيس الفريق..."></textarea>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">توجيهات وتفاصيل التكليف: <span class="text-danger">*</span></label>
+                        <textarea name="instructions" class="form-control" rows="3" required placeholder="توجيهات رئيس الفريق حول آلية التقييم والمطابقة وتفاصيل التقرير المتوقع تسليمه..."></textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="p-2 rounded bg-light border d-flex flex-wrap gap-4 align-items-center small">
+                            <strong class="text-primary"><i class="fa-solid fa-paperclip me-1"></i> الملفات المرسلة والمرفقة مع التكليف للعضو:</strong>
+                            <div class="form-check form-check-inline mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_ssr" value="1" id="incSsr" checked>
+                                <label class="form-check-label fw-bold" for="incSsr">تقرير التقييم الذاتي (SSR)</label>
+                            </div>
+                            <div class="form-check form-check-inline mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_evidences" value="1" id="incEv" checked>
+                                <label class="form-check-label fw-bold" for="incEv">بنك الأدلة والشواهد ({{ app.evidences.count }})</label>
+                            </div>
+                            <div class="form-check form-check-inline mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_visit_plan" value="1" id="incVp" checked>
+                                <label class="form-check-label fw-bold" for="incVp">خطة الزيارة الأولية</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm">
-                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال التكليف مع إشعار لعضو الفريق
+                    <i class="fa-solid fa-paper-plane me-1"></i> إرسال التكليف والملفات والمعايير والمؤشرات لعضو الفريق
                 </button>
             </form>
         </div>
     </div>
     {% endif %}
 
-    <!-- Tasks List (All tasks for Chairperson, Own tasks ONLY for Team Member) -->
+    <!-- Tasks List -->
     <div class="card card-custom shadow-sm border-0">
         <div class="card-header bg-light fw-bold text-dark d-flex justify-content-between align-items-center">
             <span>
                 <i class="fa-solid fa-tasks text-success me-2"></i>
-                {% if is_chair %}سجل تكليفات أعضاء الفريق وتقارير الإنجاز المستلمة ({{ tasks|length }}){% else %}التكليفات الموكلة إليك من رئيس الفريق ({{ tasks|length }}){% endif %}
+                {% if is_chair %}سجل تكليفات أعضاء الفريق وتقارير الإنجاز المستلمة ({{ enriched_tasks|length }}){% else %}التكليفات الموكلة إليك من رئيس الفريق ({{ enriched_tasks|length }}){% endif %}
             </span>
         </div>
         <div class="card-body">
-            {% for task in tasks %}
-            <div class="border rounded p-3 mb-3 {% if task.status == 'SUBMITTED' or task.status == 'ACCEPTED' %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
+            {% for entry in enriched_tasks %}
+            {% with task=entry.task %}
+            <div class="border rounded p-3 mb-4 {% if task.status == 'SUBMITTED' or task.status == 'ACCEPTED' %}bg-success bg-opacity-10 border-success{% else %}bg-light{% endif %}">
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                     <div>
                         <h6 class="fw-bold text-dark mb-1">{{ task.title }}</h6>
                         <div class="small text-muted">
                             المكلَّف: <strong class="text-primary">{{ task.assigned_to.get_full_name|default:task.assigned_to.username }}</strong>
-                            {% if task.standard_category %} • المعيار: <strong>{{ task.standard_category.title }}</strong>{% endif %}
                             {% if task.due_date %} • الموعد: <span class="font-monospace">{{ task.due_date }}</span>{% endif %}
                         </div>
                     </div>
@@ -104,8 +143,52 @@
                     </span>
                 </div>
 
+                <!-- Attached Reference Links Sent by Chairperson -->
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    {% if task.include_ssr %}
+                    <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-xs btn-outline-primary py-0 px-2 small">
+                        <i class="fa-solid fa-file-lines me-1"></i> فتح التقييم الذاتي (SSR)
+                    </a>
+                    {% endif %}
+                    {% if task.include_evidences %}
+                    <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-xs btn-outline-success py-0 px-2 small">
+                        <i class="fa-solid fa-folder-open me-1"></i> فتح بنك الشواهد ({{ app.evidences.count }})
+                    </a>
+                    {% endif %}
+                    {% if task.include_visit_plan and visit_schedule %}
+                    <a href="{% url 'site_visits:console' app.pk %}" class="btn btn-xs btn-outline-dark py-0 px-2 small">
+                        <i class="fa-solid fa-calendar-check me-1"></i> {{ visit_schedule.plan_title }}
+                    </a>
+                    {% endif %}
+                </div>
+
+                <!-- Assigned Standards, Indicators & Works -->
                 <div class="small text-dark bg-white p-2 rounded border mb-3">
-                    <strong>تفاصيل التكليف من رئيس الفريق:</strong> {{ task.instructions }}
+                    <div><strong>توجيهات رئيس الفريق:</strong> {{ task.instructions }}</div>
+                    {% if entry.works %}
+                    <div class="mt-2">
+                        <strong class="text-primary">الأعمال والمهام المحددة:</strong>
+                        <ul class="mb-0 mt-1">
+                            {% for w in entry.works %}<li>{{ w }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                    {% if entry.categories %}
+                    <div class="mt-2">
+                        <strong class="text-success">المعايير المكلف بها:</strong>
+                        {% for cat in entry.categories %}
+                        <span class="badge bg-success-subtle text-success border me-1">{{ cat.code }} — {{ cat.title }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    {% if entry.target_indicators %}
+                    <div class="mt-2">
+                        <strong class="text-dark">المؤشرات المطلوب تقييمها ({{ entry.target_indicators|length }}):</strong>
+                        {% for ind in entry.target_indicators %}
+                        <span class="badge bg-light text-dark border me-1">{{ ind.code }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                 </div>
 
                 {% if task.status == 'SUBMITTED' or task.status == 'ACCEPTED' %}
@@ -121,32 +204,84 @@
                         <div style="white-space: pre-line;">{{ task.member_findings }}</div>
                     </div>
                     {% endif %}
-                    {% if task.member_attachment %}
-                    <div class="mt-2">
-                        <a href="{{ task.member_attachment.url }}" target="_blank" class="btn btn-sm btn-outline-success">
-                            <i class="fa-solid fa-paperclip me-1"></i> تحميل المرفق
+                    {% if task.evidence_title or task.member_attachment %}
+                    <div class="mt-2 pt-2 border-top d-flex align-items-center gap-2 flex-wrap">
+                        {% if task.evidence_title %}<span class="badge bg-info text-dark"><i class="fa-solid fa-file-shield me-1"></i> الدليل المضاف: {{ task.evidence_title }}</span>{% endif %}
+                        {% if task.member_attachment %}
+                        <a href="{{ task.member_attachment.url }}" target="_blank" class="btn btn-sm btn-outline-success py-0">
+                            <i class="fa-solid fa-paperclip me-1"></i> تحميل الدليل المرفق
                         </a>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </div>
                 {% elif request.user.id == task.assigned_to_id %}
-                <!-- Assigned Team Member Submission Form -->
-                <form method="POST" action="{% url 'accreditation:team_task_submit' task.pk %}" enctype="multipart/form-data" class="bg-white p-3 rounded border">
+                <!-- Assigned Team Member Execution Form: Score Indicators + Add Evidence + Submit Report to Chair -->
+                <form method="POST" action="{% url 'accreditation:team_task_submit' task.pk %}" enctype="multipart/form-data" class="bg-white p-3 rounded border border-primary">
                     {% csrf_token %}
-                    <div class="mb-2">
-                        <label class="form-label fw-bold small text-success">تقرير إنجاز التكليف: <span class="text-danger">*</span></label>
-                        <textarea name="member_report_content" class="form-control" rows="4" required placeholder="اكتب تقريرك التفصيلي ونتائج التقييم للمهمة الموكلة إليك..."></textarea>
+
+                    {% if entry.target_indicators %}
+                    <div class="mb-3">
+                        <h6 class="fw-bold text-primary mb-2">
+                            <i class="fa-solid fa-list-check me-1"></i> أولاً: تعبئة وتقييم المعايير والمؤشرات المكلف بها ({{ entry.target_indicators|length }}):
+                        </h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width:12%;">المؤشر</th>
+                                        <th style="width:33%;">وصف المؤشر</th>
+                                        <th style="width:22%;">تقييم الاستيفاء</th>
+                                        <th style="width:33%;">ملاحظة المطابقة والدليل</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for ind in entry.target_indicators %}
+                                    {% with sc=existing_scores_map|get_item:ind.id %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold text-center">{{ ind.code }}</td>
+                                        <td>{{ ind.title }}</td>
+                                        <td>
+                                            <select name="score_ind_{{ ind.id }}" class="form-select form-select-sm">
+                                                <option value="">-- اختر التقييم --</option>
+                                                {% for val, lbl in score_levels %}
+                                                <option value="{{ val }}" {% if sc and sc.score_level == val %}selected{% endif %}>{{ lbl }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <input type="text" name="notes_ind_{{ ind.id }}" value="{{ sc.evidence_verification_notes|default:'' }}" class="form-control form-control-sm" placeholder="ملاحظات المطابقة مع الشاهد...">
+                                        </td>
+                                    </tr>
+                                    {% endwith %}
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
+                    {% endif %}
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-primary">عنوان الدليل / الشاهد المضاف (اختياري):</label>
+                            <input type="text" name="evidence_title" class="form-control form-control-sm" placeholder="مثال: محضر مطابقة مختبرات الكلية">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-primary">رفع ملف الدليل الداعم (PDF / صور / Word):</label>
+                            <input type="file" name="member_attachment" class="form-control form-control-sm">
+                        </div>
+                    </div>
+
                     <div class="mb-2">
+                        <label class="form-label fw-bold small text-success">ثانياً: تقرير إنجاز التكليف: <span class="text-danger">*</span></label>
+                        <textarea name="member_report_content" class="form-control" rows="3" required placeholder="اكتب تقريرك التفصيلي ونتائج تقييم الأعمال والمعايير والمؤشرات الموكلة إليك..."></textarea>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label fw-bold small">الملاحظات ونقاط القوة والقصور والأدلة المرصودة:</label>
                         <textarea name="member_findings" class="form-control" rows="2" placeholder="أبرز الملاحظات والأدلة الميدانية..."></textarea>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small">مرفق داعم (اختياري):</label>
-                        <input type="file" name="member_attachment" class="form-control form-control-sm">
-                    </div>
                     <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
-                        <i class="fa-solid fa-paper-plane me-1"></i> إرسال تقرير التكليف إلى رئيس فريق التقييم الخارجي
+                        <i class="fa-solid fa-paper-plane me-1"></i> حفظ تقييم المعايير وإضافة الدليل وإرسال تقرير التكليف إلى رئيس الفريق
                     </button>
                 </form>
                 {% else %}
@@ -155,6 +290,7 @@
                 </div>
                 {% endif %}
             </div>
+            {% endwith %}
             {% empty %}
             <div class="text-center py-4 text-muted">لا توجد تكليفات مسجلة حالياً لهذا الفريق.</div>
             {% endfor %}

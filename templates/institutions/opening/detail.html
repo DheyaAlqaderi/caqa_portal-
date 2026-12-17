@@ -1,0 +1,1343 @@
+{% extends 'base.html' %}
+{% block title %}ملف طلب الافتتاح ({{ req.request_number }}) — {{ req.proposed_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Official Multi-Entity Logos Letterhead (MOHE + Council + University + College) -->
+    {% include 'includes/report_header_logos.html' with institution=req.institution college=req.target_college show_council=True show_mohe=True report_title="ملف وتقرير طلب افتتاح وترخيص كيان أكاديمي" report_subtitle=req.request_number %}
+
+    <!-- Header Banner -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0f172a 0%, #0f5132 55%, #1d4ed8 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    {{ req.get_entity_type_display }} — {{ req.request_number }}
+                </span>
+                <span class="badge bg-info text-dark fw-bold mb-2 ms-1">
+                    {{ req.get_accreditation_scope_display }}
+                </span>
+                {% if req.is_private_institution %}
+                <span class="badge bg-light text-dark fw-bold mb-2 ms-1">
+                    <i class="fa-solid fa-scale-balanced text-warning me-1"></i> تعليم عالي أهلي (قانون 13/2005)
+                </span>
+                {% else %}
+                <span class="badge bg-light text-dark fw-bold mb-2 ms-1">
+                    <i class="fa-solid fa-university text-success me-1"></i> جامعة حكومية
+                </span>
+                {% endif %}
+                <h3 class="fw-bold mb-1">{{ req.proposed_name }}</h3>
+                <div class="small text-white-50">
+                    الجامعة: <strong class="text-white">{{ req.institution.name }}</strong>
+                    {% if req.target_college %} | الكلية الحاضنة: <strong class="text-white">{{ req.target_college.name }}</strong>{% endif %}
+                    | السعة المقترحة: <strong class="text-white">{{ req.proposed_capacity }}</strong> مقعداً
+                    | مؤشرات الجاهزية: <strong class="text-warning">{{ total_indicators }} مؤشر</strong> (شواهد مرفوعة: {{ evidences_uploaded_count }})
+                </div>
+            </div>
+            <div class="text-end">
+                <div class="badge bg-light text-dark fs-6 mb-2">{{ req.get_stage_display }}</div>
+                <div class="d-flex flex-wrap justify-content-end gap-1">
+                    {% if issued_initial_license %}
+                    <a href="{% url 'institutions:license_certificate_print' issued_initial_license.pk %}" target="_blank" class="btn btn-warning btn-sm fw-bold text-dark">
+                        <i class="fa-solid fa-print me-1"></i> شهادة الترخيص الأولي (QR)
+                    </a>
+                    {% endif %}
+                    {% if issued_final_license %}
+                    <a href="{% url 'institutions:license_certificate_print' issued_final_license.pk %}" target="_blank" class="btn btn-success btn-sm fw-bold">
+                        <i class="fa-solid fa-certificate me-1"></i> شهادة الترخيص النهائي (QR)
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-light btn-sm fw-bold text-dark">
+                        <i class="fa-solid fa-file-shield text-success me-1"></i> خزنة التراخيص
+                    </a>
+                    <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-outline-light btn-sm">عودة لقائمة طلبات الافتتاح</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6-Stage Progress Stepper -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body py-3">
+            <div class="row g-2 text-center">
+                {% for st in stages_meta %}
+                <div class="col-6 col-md-2">
+                    <div class="p-2 rounded-3 h-100 border {% if req.stage_number > st.num %}bg-success bg-opacity-10 border-success{% elif req.stage_number == st.num %}bg-primary bg-opacity-10 border-primary border-2{% else %}bg-light opacity-75{% endif %}">
+                        <div class="mb-1">
+                            {% if req.stage_number > st.num %}
+                            <span class="badge rounded-pill bg-success"><i class="fa-solid fa-check"></i> {{ st.num }}</span>
+                            {% elif req.stage_number == st.num %}
+                            <span class="badge rounded-pill bg-primary">{{ st.num }} (الحالية)</span>
+                            {% else %}
+                            <span class="badge rounded-pill bg-secondary">{{ st.num }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="fw-bold small text-dark">{{ st.title }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">{{ st.actor }}</div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Ministerial Final License Banner (if Licensed) -->
+    {% if req.stage == 'STAGE_6_LICENSED' %}
+    <div class="alert {% if req.license_status == 'REVOKED' %}alert-danger{% elif req.license_status == 'ADMISSIONS_SUSPENDED' %}alert-warning{% else %}alert-success{% endif %} shadow-sm mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+            <h5 class="fw-bold mb-0"><i class="fa-solid fa-certificate me-1"></i> صدر القرار الوزاري بالترخيص النهائي والافتتاح ({{ req.ministerial_license_number }})</h5>
+            <span class="badge {% if req.license_status == 'ACTIVE' %}bg-success{% elif req.license_status == 'ADMISSIONS_SUSPENDED' %}bg-warning text-dark{% else %}bg-danger{% endif %} fs-6">
+                {{ req.get_license_status_display }}
+            </span>
+        </div>
+        <div class="small">
+            تاريخ القرار: <strong>{{ req.ministerial_license_date }}</strong> |
+            الطاقة الاستيعابية المعتمدة: <strong>{{ req.approved_seat_capacity }} مقعداً</strong> |
+            {% if req.initial_license_number %}مرجع الترخيص الأولي السابق: <strong>{{ req.initial_license_number }}</strong> |{% endif %}
+            {% if req.supreme_council_decree_ref %}مصادقة المجلس الأعلى: <strong>{{ req.supreme_council_decree_ref }}</strong> |{% endif %}
+            بوابة التنسيق الموحد:
+            {% if req.admissions_activated %}
+            <span class="badge bg-success">مفعّل رسمياً ({{ req.admissions_portal_code }})</span>
+            {% else %}
+            <span class="badge bg-info text-dark">تم إخطار القبول والتنسيق — بانتظار التفعيل</span>
+            {% endif %}
+        </div>
+        {% if req.ministerial_license_notes %}<div class="small mt-1">{{ req.ministerial_license_notes }}</div>{% endif %}
+        {% if req.license_status_reason %}<div class="small mt-1 fw-bold">آخر تحديث تنظيمي: {{ req.license_status_reason }}</div>{% endif %}
+    </div>
+    {% elif req.has_initial_license %}
+    <div class="alert alert-warning border-warning border-2 shadow-sm mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">
+                    <i class="fa-solid fa-file-shield text-warning me-1"></i>
+                    صدر قرار «الترخيص الأولي (المبدئي)» رقم ({{ req.initial_license_number }})
+                </h5>
+                <div class="small text-dark">
+                    تاريخ الصدور: <strong>{{ req.initial_license_date }}</strong> |
+                    مهلة استكمال التجهيزات حتى: <strong class="text-danger">{{ req.initial_license_expiry_date }}</strong>
+                </div>
+            </div>
+            <span class="badge bg-danger fs-6 px-3 py-2">
+                <i class="fa-solid fa-ban me-1"></i> يُحظر القبول أو بدء الدراسة قبل الترخيص النهائي
+            </span>
+        </div>
+        {% if req.initial_license_notes %}<div class="small mt-2 text-dark">{{ req.initial_license_notes|linebreaksbr }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if req.stage == 'STAGE_2_MINISTRY_REJECTED' or req.stage == 'STAGE_6_DENIED' %}
+    <div class="alert alert-danger shadow-sm mb-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-circle-xmark me-1"></i> {{ req.get_stage_display }}</h5>
+        <div class="small">{{ req.ministry_screening_notes|default:req.initial_license_notes|default:req.board_conditions_notes }}</div>
+    </div>
+    {% endif %}
+
+    <!-- University Internal Sign-Off Chain Strip (Quality -> Dean -> University President) -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-bold text-dark">
+            <i class="fa-solid fa-signature text-success me-2"></i> مسار الاعتماد والتوقيعات الداخلية بالجامعة (المرحلة 1)
+        </div>
+        <div class="card-body py-2">
+            <div class="row g-2 small">
+                <div class="col-md-4">
+                    <div class="p-2 rounded border bg-light h-100">
+                        <div class="fw-bold text-primary">1. إعداد ملف الطلب والمؤشرات</div>
+                        <div class="text-muted">المعدّ: {{ req.submitted_by.get_full_name|default:req.submitted_by.username|default:"—" }}</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-2 rounded border {% if req.dean_endorsed %}bg-success bg-opacity-10 border-success{% elif not req.requires_dean_approval %}bg-light text-muted{% else %}bg-warning bg-opacity-10 border-warning{% endif %} h-100">
+                        <div class="fw-bold">2. توقيع عميد الكلية</div>
+                        {% if not req.requires_dean_approval %}
+                        <span class="badge bg-secondary">غير مطلوب (كلية جديدة / كلية واحدة)</span>
+                        {% elif req.dean_endorsed %}
+                        <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> موقّع ومعتمد</span>
+                        <div class="text-muted mt-1">{{ req.dean_endorsed_by.get_full_name|default:req.dean_endorsed_by.username }} {% if req.dean_decree_ref %}({{ req.dean_decree_ref }}){% endif %}</div>
+                        {% else %}
+                        <span class="badge bg-warning text-dark">بانتظار توقيع عميد الكلية</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-2 rounded border {% if req.president_endorsed %}bg-success bg-opacity-10 border-success{% else %}bg-warning bg-opacity-10 border-warning{% endif %} h-100">
+                        <div class="fw-bold">3. اعتماد وتوقيع رئيس الجامعة للرفع للوزارة</div>
+                        {% if req.president_endorsed %}
+                        <span class="badge bg-success"><i class="fa-solid fa-check-double me-1"></i> معتمد ومُرسل للوزارة</span>
+                        <div class="text-muted mt-1">{{ req.president_endorsed_by.get_full_name|default:req.president_endorsed_by.username }} {% if req.president_decree_ref %}({{ req.president_decree_ref }}){% endif %}</div>
+                        {% else %}
+                        <span class="badge bg-warning text-dark">بانتظار توقيع رئيس الجامعة</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if req.entity_type == 'COLLEGE' and req.founding_programs_summary %}
+    <div class="card border-primary border-opacity-25 shadow-sm mb-4">
+        <div class="card-header bg-primary bg-opacity-10 fw-bold text-primary small">
+            <i class="fa-solid fa-layer-group me-1"></i> الأقسام والبرامج التأسيسية المقترحة مع الكلية الجديدة (وفق المعيار COL-4)
+        </div>
+        <div class="card-body py-2 small">{{ req.founding_programs_summary|linebreaksbr }}</div>
+    </div>
+    {% endif %}
+
+    {% if req.is_private_institution %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning bg-opacity-25 fw-bold text-dark small">
+            <i class="fa-solid fa-building-shield me-1"></i> وثائق ومتطلبات التعليم العالي الأهلي (المادة 6 من قانون 13 لسنة 2005م)
+        </div>
+        <div class="card-body py-2">
+            <div class="row g-2 small">
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold">رأس المال المصرح به</div>
+                        <div>{% if req.declared_capital_amount %}{{ req.declared_capital_amount }} {% else %}<span class="text-muted">غير محدد</span>{% endif %}</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold">خطاب الضمان البنكي (10%)</div>
+                        <div>
+                            {% if req.bank_guarantee_amount %}<strong>{{ req.bank_guarantee_amount }}</strong>{% endif %}
+                            {% if req.bank_guarantee_number %}<span class="font-monospace d-block">{{ req.bank_guarantee_number }} ({{ req.bank_guarantee_bank_name }})</span>{% endif %}
+                            {% if req.bank_guarantee_file %}
+                            <a href="{% url 'institutions:opening_core_doc' req.pk 'bank_guarantee_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0 mt-1"><i class="fa-solid fa-eye"></i> عرض الضمان</a>
+                            {% else %}<span class="text-muted">لم يُرفق ملف الضمان بعد</span>{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold">النظام الأساسي واللوائح</div>
+                        {% if req.bylaws_statute_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'bylaws_statute_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0 mt-1"><i class="fa-solid fa-eye"></i> عرض النظام الأساسي</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold">ملكية / إيجار المباني</div>
+                        {% if req.premises_ownership_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'premises_ownership_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0 mt-1"><i class="fa-solid fa-eye"></i> عرض وثائق المباني</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 4 Core Opening Documents Strip -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-bold text-primary">
+            <i class="fa-solid fa-folder-tree me-2"></i> الوثائق الأساسية الأربعة لطلب الافتتاح وسند الرسوم
+        </div>
+        <div class="card-body">
+            <div class="row g-2 small">
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold mb-1">1. قرار مجلس الجامعة</div>
+                        {% if req.university_council_decree_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'university_council_decree_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0"><i class="fa-solid fa-eye"></i> عرض الوثيقة</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold mb-1">2. دراسة الجدوى وسوق العمل</div>
+                        {% if req.feasibility_study_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'feasibility_study_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0"><i class="fa-solid fa-eye"></i> عرض الوثيقة</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold mb-1">3. الخطة الدراسية (NARS)</div>
+                        {% if req.curriculum_nars_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'curriculum_nars_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0"><i class="fa-solid fa-eye"></i> عرض الوثيقة</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-2 border rounded bg-light h-100">
+                        <div class="fw-bold mb-1">4. كشوفات الكادر والتجهيزات</div>
+                        {% if req.faculty_equipment_file %}
+                        <a href="{% url 'institutions:opening_core_doc' req.pk 'faculty_equipment_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0"><i class="fa-solid fa-eye"></i> عرض الوثيقة</a>
+                        {% else %}<span class="text-muted">غير مرفق بعد</span>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- STAGE-SPECIFIC ROLE ACTION PANELS (STAGES 1B -> 6)                     -->
+    <!-- ====================================================================== -->
+
+    <!-- STAGE 1 (B): COLLEGE DEAN ENDORSEMENT -->
+    {% if is_dean_signer and req.stage == 'STAGE_1_PENDING_DEAN' %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-file-signature me-2"></i> المرحلة (1ب): مراجعة وتوقيع عميد الكلية قبل الرفع لرئيس الجامعة
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'institutions:opening_dean_endorse' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">رقم محضر / إحالة مجلس الكلية</label>
+                    <input type="text" name="dean_decree_ref" class="form-control" placeholder="محضر مجلس الكلية رقم (...)">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">ملاحظات وتوصية عميد الكلية</label>
+                    <textarea name="dean_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap mt-2">
+                    <button type="submit" name="dean_decision" value="ENDORSE" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-signature me-1"></i> توقيع عميد الكلية والرفع إلى رئيس الجامعة
+                    </button>
+                    <button type="submit" name="dean_decision" value="RETURN" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة لمسؤول الجودة للتعديل
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 1 (C): UNIVERSITY PRESIDENT ENDORSEMENT & OFFICIAL DISPATCH TO MINISTRY -->
+    {% if is_president_signer and req.stage == 'STAGE_1_PENDING_PRESIDENT' %}
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-stamp me-2"></i> المرحلة (1ج): اعتماد وتوقيع رئيس الجامعة والإرسال الرسمي لوزارة التعليم العالي
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'institutions:opening_president_endorse' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">رقم قرار مجلس الجامعة / الإحالة الرئاسية</label>
+                    <input type="text" name="president_decree_ref" class="form-control" placeholder="قرار مجلس الجامعة رقم (...)">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">توجيهات واعتماد رئيس الجامعة</label>
+                    <textarea name="president_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap mt-2">
+                    <button type="submit" name="president_decision" value="ENDORSE_AND_SUBMIT" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-paper-plane me-1"></i> توقيع رئيس الجامعة والإرسال الرسمي إلى وزارة التعليم العالي
+                    </button>
+                    <button type="submit" name="president_decision" value="RETURN" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة لمسودة الجامعة للاستكمال
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 2 (A): MINISTRY EDUCATIONAL SECTOR / PRIVATE HIGHER ED SCREENING -->
+    {% if is_mohe_screener and req.stage == 'STAGE_2_MINISTRY_SCREENING' %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-landmark me-2"></i> المرحلة (2أ): الفحص المبدئي والجدوى والضمان البنكي (قطاع الشؤون التعليمية / التعليم الأهلي)
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'institutions:opening_ministry_screen' req.pk %}">
+                {% csrf_token %}
+                <div class="d-flex flex-wrap gap-4 mb-3 small fw-bold">
+                    <label class="form-check"><input type="checkbox" name="market_saturation_checked" class="form-check-input" checked> التحقق من عدم تشبع سوق العمل</label>
+                    <label class="form-check"><input type="checkbox" name="national_plan_aligned" class="form-check-input" checked> المطابقة للخطة الوطنية للتعليم العالي</label>
+                    <label class="form-check"><input type="checkbox" name="legal_status_verified" class="form-check-input" checked> سلامة الوضع القانوني للجامعة</label>
+                    {% if req.is_private_institution %}
+                    <label class="form-check text-danger"><input type="checkbox" name="bank_guarantee_verified" class="form-check-input"> التحقق من خطاب الضمان البنكي (10%) والنظام الأساسي (إلزامي للتعليم الأهلي — قانون 13/2005)</label>
+                    {% endif %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">ملاحظات قطاع الشؤون التعليمية / أسباب الرفض (إن وُجدت)</label>
+                    <textarea name="ministry_screening_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="ministry_decision" value="RECOMMEND_INITIAL_LICENSE" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-share-from-square me-1"></i> توصية بالقبول المبدئي والرفع لمعالي الوزير لإصدار «الترخيص الأولي»
+                    </button>
+                    <button type="submit" name="ministry_decision" value="REJECT" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-ban me-1"></i> عدم الموافقة (رفض مبدئي مسبب للجامعة)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 2 (B): H.E. MINISTER ISSUES INITIAL (PROVISIONAL) LICENSE DECREE -->
+    {% if is_minister and req.stage == 'STAGE_2_PENDING_INITIAL_LICENSE' %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-file-shield me-2"></i> المرحلة (2ب): إصدار قرار «الترخيص الأولي (المبدئي)» بمهلة تجهيز (معالي وزير التعليم العالي)
+        </div>
+        <div class="card-body">
+            <div class="alert alert-light border small mb-3">
+                <strong>توصية قطاع الشؤون التعليمية:</strong> {{ req.ministry_screening_notes|default:"استيفاء الفحص المبدئي والضوابط القانونية." }}
+            </div>
+            <form method="post" action="{% url 'institutions:opening_issue_initial_license' req.pk %}" enctype="multipart/form-data" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">رقم قرار الترخيص الأولي (المبدئي)</label>
+                    <input type="text" name="initial_license_number" class="form-control" placeholder="ترخيص-أولي-2026-...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">تاريخ صدور الترخيص الأولي</label>
+                    <input type="date" name="initial_license_date" value="{{ today_date|date:'Y-m-d' }}" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">انتهاء مهلة استكمال التجهيزات</label>
+                    <input type="date" name="initial_license_expiry_date" value="{{ default_initial_expiry|date:'Y-m-d' }}" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">مرفق قرار الترخيص الأولي (اختياري PDF)</label>
+                    <input type="file" name="initial_license_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">توجيهات وشروط الترخيص الأولي</label>
+                    <textarea name="initial_license_notes" rows="2" class="form-control" placeholder="يُمنح الترخيص الأولي لاستكمال البنية التحتية والمعامل والكادر ويُحظر قبول الطلاب قبل الترخيص النهائي..."></textarea>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap mt-2">
+                    <button type="submit" name="initial_license_action" value="ISSUE_INITIAL_LICENSE" class="btn btn-warning text-dark fw-bold px-4">
+                        <i class="fa-solid fa-stamp me-1"></i> إصدار قرار الترخيص الأولي (المبدئي) ومنح مهلة التجهيز للجامعة
+                    </button>
+                    <button type="submit" name="initial_license_action" value="REJECT" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-ban me-1"></i> رفض منح الترخيص الأولي
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 2 (C): UNIVERSITY PREPARATION COMPLETION -> SUBMIT TO CAQA FOR GENERAL/SPECIAL ACCREDITATION -->
+    {% if is_university and req.stage == 'STAGE_2_INITIAL_LICENSED_PREPARATION' %}
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-helmet-safety me-2"></i> المرحلة (2ج): استكمال التجهيزات الميدانية وطلب الاعتماد العام/الخاص والترخيص النهائي
+        </div>
+        <div class="card-body">
+            <p class="small text-muted mb-3">
+                بعد إكمال تجهيز المباني والمعامل والكادر الأكاديمي وتحديث مؤشرات الجاهزية والشواهد أدناه، ارفع ملف استكمال التجهيزات لإحالته إلى سكرتارية مجلس الاعتماد الأكاديمي لإجراء التقييم الفني والميداني وإصدار الترخيص النهائي.
+            </p>
+            <form method="post" action="{% url 'institutions:opening_submit_preparation' req.pk %}" enctype="multipart/form-data" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">تحديث وثائق ملكية/إيجار المباني (اختياري)</label>
+                    <input type="file" name="premises_ownership_file" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">تحديث كشوفات الكادر المتفرغ والتجهيزات المنجزة (اختياري)</label>
+                    <input type="file" name="faculty_equipment_file" class="form-control form-control-sm">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">تقرير استكمال التجهيزات وطلب الاعتماد العام/الخاص للترخيص النهائي</label>
+                    <textarea name="preparation_completion_notes" rows="2" class="form-control" required placeholder="وضح ما تم استكماله من القاعات والمعامل والكادر الأكاديمي وفق شروط الترخيص الأولي..."></textarea>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i> إعلان استكمال التجهيزات وإرسال الملف إلى سكرتارية مجلس الاعتماد (المرحلة 3)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 3 (A): FEES NOTICE (DG FINANCE ONLY) & PAYMENT -->
+    {% if req.stage == 'STAGE_3_FEES_PENDING' %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-file-invoice-dollar me-2"></i> المرحلة (3أ): رسوم تقييم جاهزية الافتتاح (الشؤون المالية / الجامعة)
+        </div>
+        <div class="card-body">
+            {% if is_finance_actor and not req.fee_invoice_number %}
+            <form method="post" action="{% url 'institutions:opening_issue_fee' req.pk %}" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">مبلغ رسوم تقييم الافتتاح المقررة (مدير عام الشؤون المالية)</label>
+                    <input type="number" step="0.01" name="evaluation_fee_amount" value="500000" class="form-control" required>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-primary fw-bold">إصدار إشعار الرسوم وإرساله للجامعة</button>
+                </div>
+            </form>
+            {% elif req.fee_invoice_number %}
+            <div class="alert alert-info small mb-3">
+                <strong>إشعار الرسوم الصادر:</strong> {{ req.fee_invoice_number }} — المبلغ المقرر: <strong>{{ req.evaluation_fee_amount }}</strong>
+                {% if req.fee_verification_notes %}<div class="text-danger mt-1"><strong>ملاحظات الشؤون المالية:</strong> {{ req.fee_verification_notes }}</div>{% endif %}
+            </div>
+            {% if is_university %}
+            <form method="post" action="{% url 'institutions:opening_pay_fee' req.pk %}" enctype="multipart/form-data" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">إرفاق سند سداد رسوم تقييم الافتتاح (PDF / صورة) <span class="text-danger">*</span></label>
+                    <input type="file" name="fee_receipt_file" class="form-control" required>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-success fw-bold">إرسال سند السداد للتحقق المالي (الشؤون المالية)</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small text-muted">بانتظار قيام الجامعة بسداد الرسوم وإرفاق سند التوريد البنكي.</div>
+            {% endif %}
+            {% else %}
+            <div class="small text-muted">بانتظار قيام مدير عام الشؤون المالية والإدارية بتحديد وإصدار إشعار رسوم التقييم.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 3 (B): MANDATORY FINANCIAL CLEARANCE GATE (DG FINANCE ONLY) -->
+    {% if req.stage == 'STAGE_3_FEE_VERIFICATION' %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-money-check-dollar me-2"></i> المرحلة (3ب): التحقق من سند السداد وإصدار الإبراء المالي (مدير عام الشؤون المالية والإدارية)
+        </div>
+        <div class="card-body">
+            {% if req.fee_receipt_file %}
+            <div class="mb-3 small">
+                <strong>إشعار الرسوم:</strong> {{ req.fee_invoice_number }} ({{ req.evaluation_fee_amount }}) —
+                <a href="{% url 'institutions:opening_core_doc' req.pk 'fee_receipt_file' %}" target="_blank" class="btn btn-sm btn-outline-success">
+                    <i class="fa-solid fa-receipt me-1"></i> عرض سند سداد الرسوم المرفق
+                </a>
+            </div>
+            {% endif %}
+            {% if is_finance_actor %}
+            <form method="post" action="{% url 'institutions:opening_verify_fee' req.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">ملاحظات التحقق المالي والإبراء</label>
+                    <textarea name="fee_verification_notes" rows="2" class="form-control" placeholder="تمت مطابقة سند التوريد البنكي..."></textarea>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="finance_action" value="APPROVE_CLEARANCE" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> اعتماد السند وإصدار الإبراء المالي (فتح الفحص المكتبي)
+                    </button>
+                    <button type="submit" name="finance_action" value="REJECT_RECEIPT" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> رفض السند وإعادته للجامعة
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small text-muted">بانتظار مراجعة مدير عام الشؤون المالية والإدارية لسند السداد وإصدار الإبراء المالي.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 3 (C): DESK REVIEW & PER-INDICATOR EVALUATION (CENTRAL SECRETARIAT HUB / DG ACCREDITATION ONLY) -->
+    {% if is_desk_reviewer and req.stage == 'STAGE_3_DESK_REVIEW' %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-magnifying-glass me-2"></i> المرحلة (3ج): الفحص المكتبي وتقييم كافة مؤشرات الجاهزية (مدير عام الاعتماد والتراخيص)
+        </div>
+        <div class="card-body">
+            <div class="alert alert-success py-2 small mb-3 d-flex flex-wrap justify-content-between align-items-center">
+                <span><i class="fa-solid fa-circle-check me-1"></i> <strong>الإبراء المالي معتمد</strong> بواسطة: {{ req.fee_verified_by.get_full_name|default:req.fee_verified_by.username|default:"الشؤون المالية" }}</span>
+                {% if req.fee_receipt_file %}
+                <a href="{% url 'institutions:opening_core_doc' req.pk 'fee_receipt_file' %}" target="_blank" class="btn btn-sm btn-outline-success py-0">عرض سند السداد</a>
+                {% endif %}
+            </div>
+            <form method="post" action="{% url 'institutions:opening_desk_review' req.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <h6 class="fw-bold text-primary small mb-2">تقييم مؤشرات الجاهزية مكتبياً (يُمنع التمرير بوجود مؤشرات ناقصة):</h6>
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr><th style="width:75px;">الرمز</th><th style="width:34%;">المؤشر وبيان الجامعة</th><th style="width:22%;">نتيجة الفحص المكتبي</th><th>ملاحظات الفحص المكتبي</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for bucket in grouped_standards %}
+                                <tr class="table-secondary"><td colspan="4" class="fw-bold">{{ bucket.standard.title }}</td></tr>
+                                {% for resp in bucket.responses %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-center">{{ resp.indicator.code }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ resp.indicator.title }}</div>
+                                        <div class="text-muted">{{ resp.university_response|default:"— لم يُكتب بيان —" }}</div>
+                                        {% if resp.evidence_file %}
+                                        <a href="{% url 'institutions:opening_evidence_view' resp.pk %}" target="_blank" class="badge bg-success text-decoration-none"><i class="fa-solid fa-eye"></i> الشاهد</a>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <select name="desk_{{ resp.pk }}" class="form-select form-select-sm">
+                                            {% for code, label in desk_check_choices %}
+                                            <option value="{{ code }}" {% if resp.desk_review_status == code %}selected{% endif %}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="text" name="dnote_{{ resp.pk }}" value="{{ resp.desk_notes }}" class="form-control form-control-sm" placeholder="ملاحظة مكتبية...">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">خلاصة الفحص المكتبي / النواقص المطلوبة قبل النزول الميداني <span class="text-danger">*</span></label>
+                    <textarea name="desk_review_notes" rows="2" class="form-control" required>{{ req.desk_review_notes }}</textarea>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="desk_action" value="PASS_TO_SITE_VISIT" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> استيفاء الفحص المكتبي والإحالة لمدير عام التقييم لتشكيل اللجنة الميدانية (المرحلة 4)
+                    </button>
+                    <button type="submit" name="desk_action" value="DEFICIENCY" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> وجود نقص — إرسال إشعار استكمال نواقص للجامعة
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 4: TECHNICAL COMMITTEE ASSIGNMENT (DG EVALUATION) + COI + FIELD CAPACITY + INDICATOR VERIFICATION -->
+    {% if req.stage == 'STAGE_4_SITE_VISIT' %}
+    <div class="card border-dark shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">
+            <i class="fa-solid fa-people-group me-2 text-warning"></i> المرحلة (4): تشكيل اللجنة الفنية (إدارة التقييم) وإقرار النزاهة وحساب السعة الميدانية
+        </div>
+        <div class="card-body">
+            {% if is_committee_assigner and not req.visit_date %}
+            <form method="post" action="{% url 'institutions:opening_assign_committee' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">موعد الزيارة الميدانية</label>
+                    <input type="date" name="visit_date" class="form-control" required>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">تشكيل اللجنة الفنية من الخبراء المستقلين (يُستبعد منتمو نفس الجامعة تلقائياً)</label>
+                    <select name="expert_ids" multiple class="form-select" size="4" required>
+                        {% for exp in available_experts %}
+                        <option value="{{ exp.pk }}">{{ exp.get_full_name|default:exp.username }} ({{ exp.specialization|default:exp.get_role_display }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">جدول الزيارة وتكليف اللجنة الفنية</label>
+                    <textarea name="visit_schedule_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary fw-bold">إصدار تكليف اللجنة الفنية وإشعار الخبراء والجامعة</button>
+                </div>
+            </form>
+            {% elif req.visit_date %}
+            <div class="alert alert-info small mb-3">
+                <strong>موعد الزيارة الميدانية:</strong> {{ req.visit_date }} | <strong>الجدول:</strong> {{ req.visit_schedule_notes }}
+            </div>
+            {% if is_committee_member %}
+            <form method="post" action="{% url 'institutions:opening_field_report' req.pk %}">
+                {% csrf_token %}
+                <!-- Mandatory COI Gate -->
+                <div class="alert alert-warning border-warning small mb-3">
+                    <div class="form-check fw-bold">
+                        <input type="checkbox" name="coi_declared" value="1" id="openingCoiChk" class="form-check-input" {% if user_signed_coi %}checked{% endif %} required>
+                        <label class="form-check-label" for="openingCoiChk">
+                            <i class="fa-solid fa-scale-balanced text-danger me-1"></i>
+                            إقرار الحياد وعدم تضارب المصالح (COI): أقرّ بعدم وجود أي علاقة وظيفية أو استشارية أو مصلحة شخصية تربطني بالمؤسسة محل التقييم، وألتزم بالموضوعية التامة.
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Field Seat Capacity & Core Findings -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-primary">الطاقة الاستيعابية المقترحة ميدانياً (عدد المقاعد) <span class="text-danger">*</span></label>
+                        <input type="number" name="field_recommended_capacity" value="{{ req.field_recommended_capacity|default:req.proposed_capacity }}" min="5" class="form-control" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-bold">مسوغات احتساب الطاقة الاستيعابية (سعة القاعات والمعامل ونسبة أعضاء هيئة التدريس)</label>
+                        <input type="text" name="field_capacity_justification" value="{{ req.field_capacity_justification }}" class="form-control" placeholder="مثال: عدد 3 معامل بسعة 25 طالباً + 5 دكاترة متفرغين...">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">نتائج فحص القاعات والمعامل والمكتبة والسلامة</label>
+                        <textarea name="field_halls_labs_findings" rows="2" class="form-control">{{ req.field_halls_labs_findings }}</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">نتائج مقابلات الكادر الأكاديمي المتفرغ</label>
+                        <textarea name="field_faculty_interviews_findings" rows="2" class="form-control">{{ req.field_faculty_interviews_findings }}</textarea>
+                    </div>
+                </div>
+
+                <!-- Per-Indicator On-Site Verification Matrix -->
+                <div class="mb-3">
+                    <h6 class="fw-bold text-primary small mb-2">التحقق الميداني لكل مؤشر على أرض الواقع:</h6>
+                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr><th style="width:75px;">الرمز</th><th style="width:34%;">المؤشر ونتيجة الفحص المكتبي</th><th style="width:24%;">نتيجة التحقق الميداني</th><th>ملاحظات اللجنة الميدانية</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for bucket in grouped_standards %}
+                                <tr class="table-secondary"><td colspan="4" class="fw-bold">{{ bucket.standard.title }}</td></tr>
+                                {% for resp in bucket.responses %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-center">{{ resp.indicator.code }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ resp.indicator.title }}</div>
+                                        <span class="badge bg-light text-dark border">{{ resp.get_desk_review_status_display }}</span>
+                                    </td>
+                                    <td>
+                                        <select name="comm_{{ resp.pk }}" class="form-select form-select-sm">
+                                            {% for code, label in committee_check_choices %}
+                                            <option value="{{ code }}" {% if resp.committee_verification_status == code %}selected{% endif %}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="text" name="cnote_{{ resp.pk }}" value="{{ resp.committee_notes }}" class="form-control form-control-sm" placeholder="ملاحظة ميدانية...">
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">تقرير جاهزية الافتتاح الميداني الشامل <span class="text-danger">*</span></label>
+                    <textarea name="field_readiness_report" rows="3" class="form-control" required>{{ req.field_readiness_report }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-success fw-bold">
+                    <i class="fa-solid fa-paper-plane me-1"></i> توقيع COI ورفع التقرير الميداني والسعة المقترحة إلى سكرتارية الأمانة العامة (المرحلة 5)
+                </button>
+            </form>
+            {% endif %}
+            {% else %}
+            <div class="small text-muted">بانتظار قيام مدير عام التقييم والمراجعة الخارجية بتشكيل اللجنة الفنية وجدولة الزيارة الميدانية.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 5 (A): CENTRAL SECRETARIAT HUB FINAL MEMO -> SECRETARY GENERAL -->
+    {% if is_central_secretariat and req.stage == 'STAGE_5_SECRETARIAT_MEMO' %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">
+            <i class="fa-solid fa-file-signature me-2"></i> المرحلة (5أ): تجميع ومذكرة سكرتارية الأمانة العامة (الوسيط المركزي) والرفع للأمين العام
+        </div>
+        <div class="card-body">
+            <div class="alert alert-light border small mb-3">
+                <div><strong>تقرير اللجنة الفنية الميداني:</strong> {{ req.field_readiness_report }}</div>
+                <div class="mt-1"><strong>الطاقة الاستيعابية المقترحة ميدانياً:</strong> <span class="badge bg-primary">{{ req.field_recommended_capacity|default:req.proposed_capacity }} مقعداً</span> {% if req.field_capacity_justification %}— {{ req.field_capacity_justification }}{% endif %}</div>
+            </div>
+            <form method="post" action="{% url 'institutions:opening_secretariat_memo' req.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">مذكرة التقييم الفني النهائي للجاهزية المرفوعة لأمين عام المجلس <span class="text-danger">*</span></label>
+                    <textarea name="secretariat_final_memo" rows="3" class="form-control" required>{{ req.secretariat_final_memo }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold">رفع الملف المتكامل والمذكرة الفنية إلى أمين عام المجلس (المرحلة 5ب)</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 5 (B): SECRETARY-GENERAL REVIEW & ELEVATION TO COUNCIL BOARD -->
+    {% if is_secgen and req.stage == 'STAGE_5_SECGEN_REVIEW' %}
+    <div class="card border-primary shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">
+            <i class="fa-solid fa-user-tie text-warning me-2"></i> المرحلة (5ب): مراجعة واعتماد أمين عام المجلس للرفع إلى مجلس الإدارة
+        </div>
+        <div class="card-body">
+            <div class="alert alert-light border small mb-3">
+                <div><strong>مذكرة سكرتارية الأمانة العامة:</strong> {{ req.secretariat_final_memo }}</div>
+                <div class="mt-1"><strong>السعة المقترحة ميدانياً:</strong> <span class="badge bg-primary">{{ req.field_recommended_capacity|default:req.proposed_capacity }} مقعداً</span></div>
+            </div>
+            <form method="post" action="{% url 'institutions:opening_secgen_elevate' req.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">توصية وملاحظات أمين عام المجلس</label>
+                    <textarea name="secgen_endorsement_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="secgen_action" value="ELEVATE_TO_BOARD" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-arrow-up-from-bracket me-1"></i> اعتماد ورفع الملف المتكامل إلى رئيس ومجلس الإدارة (المرحلة 5ج)
+                    </button>
+                    <button type="submit" name="secgen_action" value="RETURN_TO_SECRETARIAT" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة لسكرتارية الأمانة للاستكمال
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 5 (C): COUNCIL BOARD COLLECTIVE MEETING & SECRET VOTING + TECHNICAL RECOMMENDATION -->
+    {% if is_chairman and req.stage == 'STAGE_5_BOARD_RECOMMENDATION' %}
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-gavel me-2"></i> المرحلة (5ج): مداولة وتصويت مجلس الإدارة وإصدار التوصية الفنية
+        </div>
+        <div class="card-body">
+            <div class="alert alert-light border small mb-3">
+                <div><strong>مذكرة سكرتارية الأمانة:</strong> {{ req.secretariat_final_memo }}</div>
+                {% if req.secgen_endorsement_notes %}<div class="mt-1"><strong>توصية الأمين العام:</strong> {{ req.secgen_endorsement_notes }}</div>{% endif %}
+                <div class="mt-1"><strong>السعة المقترحة ميدانياً:</strong> <span class="badge bg-primary">{{ req.field_recommended_capacity|default:req.proposed_capacity }} مقعداً</span></div>
+            </div>
+
+            {% if not req.docketed_meeting %}
+            <div class="alert alert-warning small mb-3">
+                <i class="fa-solid fa-users-viewfinder me-1"></i>
+                <strong>بوابة الحوكمة الجماعية:</strong> يجب أولاً إدراج طلب الافتتاح في جلسة رسمية لمجلس الإدارة وفتح الاقتراع السري للأعضاء قبل إصدار قرار التوصية الفنية.
+            </div>
+            <form method="post" action="{% url 'institutions:opening_docket_board' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">تاريخ جلسة مجلس الإدارة</label>
+                    <input type="date" name="meeting_date" value="{{ today_date|date:'Y-m-d' }}" class="form-control" required>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">مكان الانعقاد</label>
+                    <input type="text" name="location" value="قاعة اجتماعات مجلس الاعتماد الأكاديمي" class="form-control">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">دعوة أعضاء مجلس الإدارة (اختياري — الكل افتراضياً)</label>
+                    <select name="member_ids" multiple class="form-select" size="2">
+                        {% for bm in eligible_board_members %}
+                        <option value="{{ bm.pk }}">{{ bm.get_full_name|default:bm.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-primary fw-bold px-4">
+                        <i class="fa-solid fa-box-ballot me-1"></i> إنشاء جلسة مجلس الإدارة وفتح الاقتراع السري للأعضاء
+                    </button>
+                </div>
+            </form>
+            {% elif not req.is_board_vote_completed %}
+            <div class="alert alert-info small d-flex flex-wrap justify-content-between align-items-center gap-2 mb-0">
+                <div>
+                    <strong>الجلسة المدرج فيها الطلب:</strong> {{ req.docketed_meeting.meeting_number }} ({{ req.docketed_meeting.get_status_display }}) —
+                    <strong>حالة التصويت السري:</strong> {{ req.docketed_ballot.get_status_display }}
+                    <div class="text-muted mt-1">أكمل التصويت وأنهِ الجلسة وافرز الأصوات لفتح زر إصدار التوصية الفنية.</div>
+                </div>
+                <a href="{% url 'decisions:phase3_meeting_room' req.docketed_meeting.pk %}" class="btn btn-primary fw-bold btn-sm">
+                    <i class="fa-solid fa-door-open me-1"></i> الدخول لقاعة الجلسة والتصويت
+                </a>
+            </div>
+            {% else %}
+            <div class="alert alert-success small mb-3">
+                <i class="fa-solid fa-circle-check me-1"></i>
+                تم إغلاق الاقتراع السري وفرز الأصوات في الجلسة الرسمية <strong>({{ req.docketed_meeting.meeting_number }})</strong>. يمكنك الآن اعتماد التوصية الفنية رسمياً.
+            </div>
+            <form method="post" action="{% url 'institutions:opening_board_decision' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold">التوصية الفنية لمجلس الإدارة</label>
+                    <select name="board_recommendation" class="form-select" required>
+                        {% for code, label in board_rec_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">رقم قرار التوصية الفنية</label>
+                    <input type="text" name="board_decree_ref" class="form-control" placeholder="توصية-افتتاح-2026-...">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">حيثيات وشروط التوصية الفنية</label>
+                    <textarea name="board_conditions_notes" rows="2" class="form-control" required></textarea>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-success fw-bold px-4">اعتماد التوصية الفنية لمجلس الإدارة</button>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 5 (D): UNIVERSITY FULFILLS CONDITIONAL READINESS CONDITIONS -->
+    {% if req.stage == 'STAGE_5_CONDITIONAL_FULFILLMENT' %}
+    <div class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning text-dark fw-bold">
+            <i class="fa-solid fa-list-check me-2"></i> المرحلة (5د): جاهزية مشروطة — مطلوب استيفاء شروط مجلس الاعتماد قبل الترخيص النهائي
+        </div>
+        <div class="card-body">
+            <div class="alert alert-warning small mb-3">
+                <strong>الشروط المحددة في توصية المجلس ({{ req.board_decree_ref }}):</strong> {{ req.board_conditions_notes }}
+                {% if req.conditions_verification_notes %}<div class="text-danger mt-1"><strong>ملاحظات إعادة التحقق:</strong> {{ req.conditions_verification_notes }}</div>{% endif %}
+            </div>
+            {% if is_university %}
+            <form method="post" action="{% url 'institutions:opening_submit_conditions' req.pk %}" enctype="multipart/form-data" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">ملف شواهد استيفاء الشروط (PDF / صورة)</label>
+                    <input type="file" name="conditional_fulfillment_file" class="form-control form-control-sm">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">بيان الجامعة باستيفاء كافة الشروط المحددة <span class="text-danger">*</span></label>
+                    <textarea name="conditional_fulfillment_notes" rows="2" class="form-control" required></textarea>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-success fw-bold">رفع شواهد استيفاء الشروط للتحقق الفني</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small text-muted">بانتظار قيام الجامعة برفع شواهد استيفاء الشروط المطلوبة.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 5 (E): TECHNICAL VERIFICATION OF CONDITIONAL FULFILLMENT -->
+    {% if req.stage == 'STAGE_5_CONDITIONAL_VERIFICATION' %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-clipboard-check me-2"></i> المرحلة (5هـ): التحقق الفني من استيفاء شروط «الجاهزية المشروطة» قبل الرفع للوزير
+        </div>
+        <div class="card-body">
+            <div class="alert alert-light border small mb-3">
+                <div><strong>إفادة الجامعة:</strong> {{ req.conditional_fulfillment_notes }}</div>
+                {% if req.conditional_fulfillment_file %}
+                <a href="{% url 'institutions:opening_core_doc' req.pk 'conditional_fulfillment_file' %}" target="_blank" class="btn btn-sm btn-outline-success mt-2 py-0">عرض ملف شواهد استيفاء الشروط</a>
+                {% endif %}
+            </div>
+            {% if is_condition_verifier %}
+            <form method="post" action="{% url 'institutions:opening_verify_conditions' req.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">ملاحظات التحقق الفني من استيفاء الشروط</label>
+                    <textarea name="conditions_verification_notes" rows="2" class="form-control" required></textarea>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="verify_action" value="CONDITIONS_MET" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> تأكيد استيفاء كافة الشروط والرفع لمعالي الوزير للترخيص النهائي (المرحلة 6)
+                    </button>
+                    <button type="submit" name="verify_action" value="CONDITIONS_NOT_MET" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> الشروط غير مكتملة — إعادة للجامعة
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small text-muted">بانتظار التحقق الفني من استيفاء الشروط من قِبل سكرتارية الأمانة / إدارة الاعتماد.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 6 (A): SUPREME COUNCIL OF HIGHER EDUCATION RATIFICATION -->
+    {% if req.stage == 'STAGE_6_SUPREME_COUNCIL_APPROVAL' %}
+    <div class="card border-dark shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold">
+            <i class="fa-solid fa-landmark text-warning me-2"></i> المرحلة (6أ): المصادقة السيادية للمجلس الأعلى للتعليم العالي والجامعات (المادة 10 — قانون 13/2005)
+        </div>
+        <div class="card-body">
+            <div class="alert alert-info small mb-3">
+                <strong>توصية مجلس الاعتماد الأكاديمي ({{ req.board_decree_ref }}):</strong>
+                <span class="badge bg-success">{{ req.get_board_recommendation_display }}</span> — {{ req.board_conditions_notes }}
+            </div>
+            {% if is_supreme_council %}
+            <form method="post" action="{% url 'institutions:opening_supreme_council_ratify' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold">رقم قرار مصادقة المجلس الأعلى</label>
+                    <input type="text" name="supreme_council_decree_ref" class="form-control" placeholder="مصادقة-أعلى-2026-...">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">حيثيات وتوجيهات المجلس الأعلى للتعليم العالي</label>
+                    <textarea name="supreme_council_notes" rows="2" class="form-control" required></textarea>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap mt-2">
+                    <button type="submit" name="supreme_action" value="APPROVE" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-check-double me-1"></i> مصادقة المجلس الأعلى والرفع لمعالي الوزير للترخيص النهائي
+                    </button>
+                    <button type="submit" name="supreme_action" value="RETURN_TO_CAQA" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة لمجلس الاعتماد لمزيد من الدراسة
+                    </button>
+                    <button type="submit" name="supreme_action" value="REJECT" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-ban me-1"></i> عدم المصادقة (رفض الافتتاح)
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <div class="small text-muted">بانتظار المصادقة السيادية من المجلس الأعلى للتعليم العالي والجامعات قبل صدور القرار الوزاري النهائي.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 6 (B): H.E. MINISTER FINAL DECISION (ISSUE LICENSE / RETURN / REJECT) -->
+    {% if is_minister and req.stage == 'STAGE_6_MINISTRY_FINAL_LICENSE' %}
+    <div class="card border-success shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-stamp me-2"></i> المرحلة (6ب): البت الوزاري النهائي — إصدار قرار الترخيص النهائي والطاقة الاستيعابية (معالي الوزير)
+        </div>
+        <div class="card-body">
+            <div class="alert alert-info small mb-3">
+                <div><strong>توصية مجلس الاعتماد الأكاديمي ({{ req.board_decree_ref }}):</strong> <span class="badge bg-success">{{ req.get_board_recommendation_display }}</span> — {{ req.board_conditions_notes }}</div>
+                {% if req.supreme_council_approved %}<div class="mt-1"><strong>مصادقة المجلس الأعلى للتعليم العالي:</strong> <span class="badge bg-dark">{{ req.supreme_council_decree_ref }}</span> — {{ req.supreme_council_notes }}</div>{% endif %}
+                <div class="mt-1"><strong>السعة المقترحة ميدانياً من اللجنة الفنية:</strong> <span class="badge bg-primary">{{ req.field_recommended_capacity|default:req.proposed_capacity }} مقعداً</span></div>
+            </div>
+            <form method="post" action="{% url 'institutions:opening_issue_license' req.pk %}" enctype="multipart/form-data" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">رقم القرار الوزاري بالترخيص النهائي</label>
+                    <input type="text" name="ministerial_license_number" class="form-control" placeholder="قرار وزاري رقم (...)">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">تاريخ القرار الوزاري</label>
+                    <input type="date" name="ministerial_license_date" value="{{ today_date|date:'Y-m-d' }}" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">الطاقة الاستيعابية المعتمدة (مقعد)</label>
+                    <input type="number" name="approved_seat_capacity" value="{{ req.field_recommended_capacity|default:req.proposed_capacity }}" min="5" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">مرفق القرار النهائي (اختياري PDF)</label>
+                    <input type="file" name="ministerial_license_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold">توجيهات القرار الوزاري / أسباب الإعادة أو الرفض</label>
+                    <textarea name="ministerial_license_notes" rows="2" class="form-control"></textarea>
+                </div>
+                <div class="col-12">
+                    <div class="form-check small">
+                        <input class="form-check-input" type="checkbox" name="auto_register_entity" value="1" id="autoRegChk" checked>
+                        <label class="form-check-label fw-bold" for="autoRegChk">
+                            إدراج الكيان المرخص تلقائياً في سجل البرامج/الأقسام/الكليات بالجامعة وربطه بهذا الترخيص الإلكتروني
+                        </label>
+                    </div>
+                </div>
+                <div class="col-12 d-flex gap-2 flex-wrap mt-2">
+                    <button type="submit" name="minister_final_action" value="ISSUE_LICENSE" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-certificate me-1"></i> إصدار القرار الوزاري بالترخيص النهائي وإخطار القبول والتنسيق
+                    </button>
+                    <button type="submit" name="minister_final_action" value="RETURN_FOR_COMPLETION" class="btn btn-outline-warning text-dark fw-bold">
+                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة الملف لمجلس الاعتماد للاستكمال
+                    </button>
+                    <button type="submit" name="minister_final_action" value="REJECT" class="btn btn-outline-danger fw-bold">
+                        <i class="fa-solid fa-ban me-1"></i> رفض الترخيص نهائياً
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- STAGE 6 (C): UNIFIED ADMISSIONS PORTAL ACTIVATION (MOHE_ADMISSIONS_DIRECTOR) -->
+    {% if is_admissions_director and req.stage == 'STAGE_6_LICENSED' and req.license_status == 'ACTIVE' and not req.admissions_activated %}
+    <div class="card border-info shadow-sm mb-4">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-id-card-clip me-2"></i> المرحلة (6ج): تفعيل الكيان المرخص والطاقة الاستيعابية في بوابة التنسيق والقبول الموحد
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'institutions:opening_admissions_activate' req.pk %}" class="row g-2">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">رمز البرنامج/الكلية في بوابة التنسيق الموحد</label>
+                    <input type="text" name="admissions_portal_code" class="form-control font-monospace" placeholder="UAP-2026-...">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-bold">ملاحظات التفعيل ببوابة القبول والتنسيق</label>
+                    <input type="text" name="admissions_notes" class="form-control" placeholder="تم الإدراج ضمن دليل التنسيق الموحد للعام الجامعي...">
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-primary fw-bold px-4">
+                        <i class="fa-solid fa-circle-check me-1"></i> تأكيد التفعيل والإدراج الفعلي في بوابة التنسيق الموحد ({{ req.approved_seat_capacity }} مقعداً)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- POST-LICENSE GOVERNANCE PANEL (STRICTLY H.E. MINISTER) -->
+    {% if is_minister and req.stage == 'STAGE_6_LICENSED' %}
+    <div class="card border-secondary shadow-sm mb-4">
+        <div class="card-header bg-light fw-bold text-dark">
+            <i class="fa-solid fa-sliders text-danger me-2"></i> إدارة حالة الترخيص النهائي والطاقة الاستيعابية بعد الصدور (معالي الوزير)
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'institutions:opening_manage_license' req.pk %}" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">الحالة التنظيمية للترخيص</label>
+                    <select name="license_status" class="form-select form-select-sm">
+                        {% for code, label in license_status_choices %}
+                        <option value="{{ code }}" {% if req.license_status == code %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">تعديل الطاقة الاستيعابية (مقعد)</label>
+                    <input type="number" name="approved_seat_capacity" value="{{ req.approved_seat_capacity }}" min="5" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold">المبرر والقرار الوزاري للتحديث <span class="text-danger">*</span></label>
+                    <input type="text" name="license_status_reason" class="form-control form-control-sm" required placeholder="مثال: تحديث الطاقة الاستيعابية أو إيقاف القبول لعدم الالتزام...">
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="submit" class="btn btn-outline-danger btn-sm fw-bold">
+                        <i class="fa-solid fa-gavel me-1"></i> اعتماد تحديث حالة/سعة الترخيص وإشعار الجامعة وبوابة التنسيق
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- THE 7 READINESS STANDARDS & TAILORED INDICATORS + EVIDENCES MATRIX     -->
+    <!-- ====================================================================== -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-list-check text-success me-2"></i>
+                معايير ومؤشرات جاهزية الافتتاح السبعة والمؤشرات التخصصية والشواهد ({{ total_indicators }} مؤشراً)
+            </h5>
+            <span class="badge bg-primary">شواهد مرفوعة: {{ evidences_uploaded_count }} / {{ total_indicators }}</span>
+        </div>
+        <div class="card-body">
+            {% if is_university and req.stage == 'STAGE_1_DRAFT' or is_university and req.stage == 'STAGE_2_INITIAL_LICENSED_PREPARATION' or is_university and req.stage == 'STAGE_3_DEFICIENCY' %}
+            {% if req.stage == 'STAGE_3_DEFICIENCY' %}
+            <div class="alert alert-warning small">
+                <strong>نواقص الفحص المكتبي المطلوب استكمالها:</strong> {{ req.desk_review_notes }}
+            </div>
+            {% endif %}
+            <form method="post" action="{% url 'institutions:opening_save_submit' req.pk %}" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                <!-- Core & Private Documents Update/Completion Box (so returned drafts/deficiencies can replace missing files!) -->
+                <div class="card border-primary border-opacity-25 bg-light mb-4">
+                    <div class="card-header bg-primary bg-opacity-10 py-2 fw-bold text-primary small">
+                        <i class="fa-solid fa-file-arrow-up me-1"></i>
+                        تحديث أو استكمال الوثائق الأساسية {% if req.is_private_institution %}ومتطلبات التعليم الأهلي (الضمان البنكي 10% والنظام الأساسي){% endif %}
+                    </div>
+                    <div class="card-body py-3 small">
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">1. قرار مجلس الجامعة {% if not req.university_council_decree_file %}<span class="text-danger">(ناقص)</span>{% endif %}</label>
+                                <input type="file" name="university_council_decree_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">2. دراسة الجدوى {% if not req.feasibility_study_file %}<span class="text-danger">(ناقص)</span>{% endif %}</label>
+                                <input type="file" name="feasibility_study_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">3. الخطة الدراسية (NARS)</label>
+                                <input type="file" name="curriculum_nars_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">4. الكادر والتجهيزات</label>
+                                <input type="file" name="faculty_equipment_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                        </div>
+                        {% if req.entity_type == 'COLLEGE' %}
+                        <div class="mb-2">
+                            <label class="form-label fw-bold text-primary mb-1">الأقسام/البرامج التأسيسية للكلية الجديدة (COL-4 — برنامجين على الأقل):</label>
+                            <textarea name="founding_programs_summary" rows="2" class="form-control form-control-sm">{{ req.founding_programs_summary }}</textarea>
+                        </div>
+                        {% endif %}
+                        {% if req.is_private_institution %}
+                        <div class="row g-2 pt-2 border-top">
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">رأس المال المصرح به</label>
+                                <input type="number" step="0.01" name="declared_capital_amount" value="{{ req.declared_capital_amount|default_if_none:'' }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">قيمة الضمان البنكي (≥10%)</label>
+                                <input type="number" step="0.01" name="bank_guarantee_amount" value="{{ req.bank_guarantee_amount|default_if_none:'' }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">رقم خطاب الضمان</label>
+                                <input type="text" name="bank_guarantee_number" value="{{ req.bank_guarantee_number }}" class="form-control form-control-sm font-monospace">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">البنك المصدر</label>
+                                <input type="text" name="bank_guarantee_bank_name" value="{{ req.bank_guarantee_bank_name }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">ملف الضمان البنكي (10%) {% if not req.bank_guarantee_file %}<span class="text-danger">(ناقص)</span>{% endif %}</label>
+                                <input type="file" name="bank_guarantee_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">النظام الأساسي واللوائح</label>
+                                <input type="file" name="bylaws_statute_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">وثائق ملكية/إيجار المباني</label>
+                                <input type="file" name="premises_ownership_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% for bucket in grouped_standards %}
+                <div class="mb-4">
+                    <h6 class="fw-bold text-primary border-bottom pb-1 mb-2">{{ bucket.standard.title }}</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr><th style="width:90px;">المؤشر</th><th style="width:32%;">نص المؤشر والنطاق</th><th>بيان التحقق (الجامعة)</th><th style="width:28%;">رفع / عرض الشاهد</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for resp in bucket.responses %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-center">{{ resp.indicator.code }}</td>
+                                    <td>
+                                        <div>{{ resp.indicator.title }}</div>
+                                        {% if resp.indicator.entity_scope != 'ALL_CORE' %}
+                                        <span class="badge bg-info text-dark mt-1">{{ resp.indicator.get_entity_scope_display }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <textarea name="resp_{{ resp.pk }}" rows="2" class="form-control form-control-sm" placeholder="وضح كيف تم استيفاء هذا المؤشر...">{{ resp.university_response }}</textarea>
+                                    </td>
+                                    <td>
+                                        <input type="text" name="ev_title_{{ resp.pk }}" value="{{ resp.evidence_title }}" class="form-control form-control-sm mb-1" placeholder="عنوان الشاهد">
+                                        <input type="file" name="ev_file_{{ resp.pk }}" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.zip">
+                                        {% if resp.evidence_file %}
+                                        <a href="{% url 'institutions:opening_evidence_view' resp.pk %}" target="_blank" class="badge bg-success text-decoration-none mt-1"><i class="fa-solid fa-eye me-1"></i> عرض الشاهد المرفوع</a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endfor %}
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="submit_action" value="save" class="btn btn-outline-primary fw-bold">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> حفظ المسودة والشواهد
+                    </button>
+                    <button type="submit" name="submit_action" value="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i>
+                        {% if req.stage == 'STAGE_3_DEFICIENCY' %}إرسال النواقص المستكملة لسكرتارية الأمانة العامة
+                        {% elif req.stage == 'STAGE_2_INITIAL_LICENSED_PREPARATION' %}إرسال التجهيزات المكتملة لمجلس الاعتماد (المرحلة 3)
+                        {% elif req.requires_dean_approval %}رفع ملف الطلب إلى عميد الكلية للتوقيع (المرحلة 1ب)
+                        {% else %}رفع ملف الطلب إلى رئيس الجامعة للتوقيع والاعتماد (المرحلة 1ج){% endif %}
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            {% for bucket in grouped_standards %}
+            <div class="mb-4">
+                <h6 class="fw-bold text-primary border-bottom pb-1 mb-2">{{ bucket.standard.title }}</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr><th style="width:90px;">المؤشر</th><th>نص المؤشر</th><th>بيان الجامعة والشاهد</th><th>الفحص المكتبي / الميداني</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for resp in bucket.responses %}
+                            <tr>
+                                <td class="font-monospace fw-bold text-center">{{ resp.indicator.code }}</td>
+                                <td>
+                                    {{ resp.indicator.title }}
+                                    {% if resp.indicator.entity_scope != 'ALL_CORE' %}<span class="badge bg-info text-dark ms-1">{{ resp.indicator.get_entity_scope_display }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    <div>{{ resp.university_response|default:"—" }}</div>
+                                    {% if resp.evidence_file %}
+                                    <a href="{% url 'institutions:opening_evidence_view' resp.pk %}" target="_blank" class="btn btn-sm btn-outline-success py-0 mt-1"><i class="fa-solid fa-eye me-1"></i> {{ resp.evidence_title|default:"عرض الشاهد" }}</a>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">{{ resp.get_desk_review_status_display }}</span>
+                                    <span class="badge bg-secondary ms-1">{{ resp.get_committee_verification_status_display }}</span>
+                                    {% if resp.desk_notes %}<div class="text-primary mt-1"><strong>مكتبي:</strong> {{ resp.desk_notes }}</div>{% endif %}
+                                    {% if resp.committee_notes %}<div class="text-muted mt-1"><strong>ميداني:</strong> {{ resp.committee_notes }}</div>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Official Role-Based Signatures & Stamps Block for ALL Opening Request Signers (Stages 1–6) -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-light fw-bold text-dark d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="fa-solid fa-file-signature text-success me-2"></i> جميع التواقيع والأختام الرسمية المعتمدة لمسار طلب الافتتاح والترخيص</span>
+            <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-dark d-print-none">
+                <i class="fa-solid fa-print me-1"></i> طباعة تقرير الطلب
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <!-- المرحلة 1: الجامعة والكلية -->
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.submitted_by role_label="1. مُعد ومقدم الطلب (الجامعة / الجودة)" signed_at=req.submitted_at|default:req.created_at compact=True %}
+                </div>
+                {% if req.requires_dean_approval or req.dean_endorsed_by %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.dean_endorsed_by role_label="2. عميد الكلية الحاضنة" signed_at=req.dean_endorsed_at compact=True %}
+                </div>
+                {% endif %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.president_endorsed_by role_label="3. رئيس الجامعة / المفوض القانوني" signed_at=req.president_endorsed_at compact=True %}
+                </div>
+
+                <!-- المرحلة 2: وزارة التعليم العالي والترخيص الأولي -->
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.ministry_screened_by role_label="4. وكيل قطاع الشؤون التعليمية / الأهلي (الوزارة)" signed_at=req.ministry_screened_at compact=True %}
+                </div>
+                {% if req.initial_licensed_by or req.initial_license_number %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.initial_licensed_by role_label="5. مُصدر الترخيص الأولي المبدئي (الوزارة)" signed_at=req.initial_licensed_at ref_code=req.initial_license_number compact=True %}
+                </div>
+                {% endif %}
+
+                <!-- المرحلة 3: الشؤون المالية والفحص المكتبي -->
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.fee_verified_by role_label="6. الشؤون المالية (اعتماد سداد الرسوم)" signed_at=req.fee_verified_at compact=True %}
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.desk_reviewed_by role_label="7. مدير عام الاعتماد والتراخيص (الفحص المكتبي)" signed_at=req.desk_reviewed_at compact=True %}
+                </div>
+
+                <!-- المرحلة 4: الزيارة الميدانية -->
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.field_report_submitted_by role_label="8. رئيس اللجنة الفنية للزيارة الميدانية" signed_at=req.field_report_submitted_at compact=True %}
+                </div>
+
+                <!-- المرحلة 5: سكرتارية الأمانة، الأمين العام، ومجلس الإدارة -->
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.secretariat_memo_by role_label="9. سكرتارية الأمانة العامة (المذكرة الفنية)" signed_at=req.secretariat_memo_at compact=True %}
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.secgen_endorsed_by role_label="10. الأمين العام لمجلس الاعتماد الأكاديمي" signed_at=req.secgen_endorsed_at compact=True %}
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.board_decided_by role_label="11. مجلس الإدارة (قرار التوصية)" signed_at=req.board_decided_at ref_code=req.board_decree_number compact=True %}
+                </div>
+                {% if req.conditions_verified_by %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.conditions_verified_by role_label="التحقق من استيفاء الشروط التصحيحية" signed_at=req.conditions_verified_at compact=True %}
+                </div>
+                {% endif %}
+
+                <!-- المرحلة 6: المجلس الأعلى، معالي الوزير (الترخيص النهائي)، وبوابة القبول الموحد -->
+                {% if req.requires_supreme_council_approval or req.supreme_council_decided_by %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.supreme_council_decided_by role_label="12. المجلس الأعلى للتعليم العالي (المادة 10)" signed_at=req.supreme_council_decided_at ref_code=req.supreme_council_decree_number compact=True %}
+                </div>
+                {% endif %}
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.licensed_by role_label="13. معالي وزير التعليم العالي (الترخيص النهائي)" signed_at=req.licensed_at ref_code=req.ministerial_license_number compact=True %}
+                </div>
+                <div class="col-md-4 col-sm-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=req.admissions_activated_by role_label="14. مدير عام القبول والتسجيل والتنسيق الموحد" signed_at=req.admissions_activated_at ref_code=req.admissions_portal_code compact=True %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

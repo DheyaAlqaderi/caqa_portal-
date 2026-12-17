@@ -115,23 +115,60 @@ def dg_finance_hub_dashboard(request):
         Q(actor__role=User.Roles.DG_FINANCE_ADMIN)
     ).select_related('actor', 'application__institution').order_by('-created_at')[:35]
 
-    sec1_badge = sec1_pending_cost.count()
-    sec2_badge = sec2_pending_verification.count()
+    # رسوم طلبات الافتتاح وسندات رسوم التظلمات والطعون
+    from apps.institutions.models import OpeningRequest
+    from apps.grievances.models import GrievanceAppeal as RegistryGrievanceAppeal
+
+    sec1_opening_fees_pending = OpeningRequest.objects.filter(
+        stage=OpeningRequest.Stage.STAGE_3_FEES_PENDING
+    ).select_related('institution', 'target_college').order_by('-updated_at')
+
+    sec2_opening_fee_verify = OpeningRequest.objects.filter(
+        stage=OpeningRequest.Stage.STAGE_3_FEE_VERIFICATION,
+        fee_verified=False,
+    ).select_related('institution', 'target_college').order_by('-fee_paid_at', '-updated_at')
+
+    sec2_grievance_fees = RegistryGrievanceAppeal.objects.exclude(
+        status=RegistryGrievanceAppeal.AppealStatus.DRAFT
+    ).filter(
+        finance_clearance_status=RegistryGrievanceAppeal.FinanceClearanceStatus.PENDING
+    ).select_related('institution', 'decision__application', 'fee_schedule').order_by('-submission_date')[:25]
+
+    sec2_grievance_cleared = RegistryGrievanceAppeal.objects.filter(
+        finance_clearance_status=RegistryGrievanceAppeal.FinanceClearanceStatus.CLEARED
+    ).select_related('institution', 'finance_cleared_by').order_by('-finance_cleared_at')[:20]
+
+    # توجيهات إرجاع رسوم التظلم لرؤساء الجامعات (عند صحة التظلم)
+    sec2_grievance_refunds_pending = RegistryGrievanceAppeal.objects.filter(
+        refund_status=RegistryGrievanceAppeal.RefundStatus.PENDING_REFUND
+    ).select_related('institution', 'submitted_by', 'decision__application').order_by('-refund_ordered_at', '-updated_at')
+
+    sec2_grievance_refunds_done = RegistryGrievanceAppeal.objects.filter(
+        refund_status=RegistryGrievanceAppeal.RefundStatus.REFUNDED
+    ).select_related('institution', 'refund_processed_by').order_by('-refund_processed_at')[:20]
+
+    sec1_badge = sec1_pending_cost.count() + sec1_opening_fees_pending.count()
+    sec2_badge = (
+        sec2_pending_verification.count()
+        + sec2_opening_fee_verify.count()
+        + sec2_grievance_fees.count()
+        + sec2_grievance_refunds_pending.count()
+    )
 
     sections_meta = [
         {
             'num': 1,
-            'title': '1. طلبات تحديد التكلفة المالية',
+            'title': '1. تحديد التكلفة المالية ورسوم الافتتاح',
             'icon': 'fa-calculator',
             'badge': sec1_badge,
             'total': sec1_badge + sec1_recent_costed.count(),
         },
         {
             'num': 2,
-            'title': '2. مراجعة السداد واعتماد الإخلاء المالي',
+            'title': '2. مراجعة السداد والإخلاءات ورسوم التظلمات',
             'icon': 'fa-money-check-dollar',
             'badge': sec2_badge,
-            'total': sec2_badge + sec2_awaiting_uni_payment.count(),
+            'total': sec2_badge + sec2_awaiting_uni_payment.count() + sec2_grievance_fees.count(),
         },
         {
             'num': 3,
@@ -155,7 +192,13 @@ def dg_finance_hub_dashboard(request):
         'total_pending_all': sec1_badge + sec2_badge,
         'sec1_pending_cost': sec1_pending_cost,
         'sec1_recent_costed': sec1_recent_costed,
+        'sec1_opening_fees_pending': sec1_opening_fees_pending,
         'sec2_pending_verification': sec2_pending_verification,
+        'sec2_opening_fee_verify': sec2_opening_fee_verify,
+        'sec2_grievance_fees': sec2_grievance_fees,
+        'sec2_grievance_cleared': sec2_grievance_cleared,
+        'sec2_grievance_refunds_pending': sec2_grievance_refunds_pending,
+        'sec2_grievance_refunds_done': sec2_grievance_refunds_done,
         'sec2_awaiting_uni_payment': sec2_awaiting_uni_payment,
         'fee_schedules': fee_schedules,
         'all_invoices': all_invoices[:60],
@@ -215,3 +258,47 @@ def dg_finance_create_fee_schedule(request):
         messages.success(request, f"تمت إضافة لائحة الرسوم ({fee.service_name}) بمبلغ ({fee.amount_yer:,.2f} ريال) بنجاح.")
 
     return redirect('/accreditation/dg-finance-hub/?section=3')
+
+
+@login_required
+def dg_finance_clear_grievance_fee(request, grievance_pk):
+    """القسم 2: فحص سند رسوم التظلم وإصدار سند الإخلاء المالي للتظلم (حصراً لمدير عام الشؤون المالية)."""
+    if not _is_dg_finance_operator(request.user):
+        return HttpResponseForbidden("غير مصرح لك: إصدار سند الإخلاء المالي للتظلمات مخصص حصراً لمدير عام الشؤون المالية.")
+
+    if request.method == 'POST':
+        from django.shortcuts import get_object_or_404
+        from apps.grievances.models import GrievanceAppeal as RegistryGrievanceAppeal
+        from apps.grievances.services import issue_grievance_financial_clearance
+
+        grievance = get_object_or_404(
+            RegistryGrievanceAppeal.objects.select_related('institution'),
+            pk=grievance_pk,
+        )
+        action = request.POST.get('clearance_action', 'APPROVE').strip()
+        clearance_number = request.POST.get('finance_clearance_number', '').strip()
+        notes = request.POST.get('finance_clearance_notes', '').strip()
+        approved = (action != 'REJECT')
+
+        try:
+            issue_grievance_financial_clearance(
+                grievance=grievance,
+                finance_user=request.user,
+                clearance_number=clearance_number,
+                notes=notes,
+                approved=approved,
+            )
+            if approved:
+                messages.success(
+                    request,
+                    f"تم اعتماد وإصدار سند الإخلاء المالي للتظلم ({grievance.grievance_number}) برقم ({grievance.finance_clearance_number}).",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"تم تسجيل ملاحظات مالية على سند رسوم التظلم ({grievance.grievance_number}) وإشعار الجامعة.",
+                )
+        except (PermissionError, ValueError) as exc:
+            messages.error(request, str(exc))
+
+    return redirect('/accreditation/dg-finance-hub/?section=2')

@@ -108,15 +108,16 @@
                   <i class="fa-solid fa-file-pen me-1"></i>
                   {% if is_president %}مراجعة المسودة وتقديمها{% else %}متابعة المسودة{% endif %}
                 </a>
-                {% elif is_president %}
-                <a href="{% url 'grievances:submit' item.decision.pk %}"
-                   class="btn btn-sm {% if item.deadline.within_deadline %}btn-danger{% else %}btn-outline-danger{% endif %}">
-                  <i class="fa-solid fa-gavel me-1"></i> تقديم تظلم
-                </a>
-                {% else %}
-                <a href="{% url 'grievances:draft_create' item.decision.pk %}" class="btn btn-sm btn-outline-danger">
-                  <i class="fa-solid fa-file-circle-plus me-1"></i> إعداد مسودة تظلم
-                </a>
+                {% elif is_institution %}
+                <div class="d-flex justify-content-center gap-1 flex-wrap">
+                  <a href="{% url 'grievances:submit' item.decision.pk %}"
+                     class="btn btn-sm {% if item.deadline.within_deadline %}btn-danger{% else %}btn-outline-danger{% endif %} fw-bold">
+                    <i class="fa-solid fa-gavel me-1"></i> تقديم تظلم رسمي
+                  </a>
+                  <a href="{% url 'grievances:draft_create' item.decision.pk %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-file-circle-plus me-1"></i> مسودة
+                  </a>
+                </div>
                 {% endif %}
               </td>
             </tr>

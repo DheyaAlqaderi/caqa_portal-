@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}المساعد الذكي — بوابة مجلس الاعتماد الأكاديمي (CAQA){% endblock %}
+
+{% block content %}
+<div class="container-fluid py-2" dir="rtl">
+  <div class="row g-3">
+    <!-- Sidebar: Conversations & Knowledge Scope -->
+    <div class="col-lg-3">
+      <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card-header py-3 text-white fw-bold d-flex justify-content-between align-items-center"
+             style="background:linear-gradient(135deg,#0b2447,#148a60);">
+          <span><i class="fa-solid fa-robot me-2 text-warning"></i>المساعد الذكي (CAQA)</span>
+          <button type="button" id="fullAiNewChatBtn" class="btn btn-sm btn-warning fw-bold py-0 px-2">
+            <i class="fa-solid fa-plus me-1"></i>جديدة
+          </button>
+        </div>
+        <div class="card-body p-3 small">
+          <div class="mb-2">
+            <span class="badge bg-success">{{ total_kb_articles }} موضوعاً معرفياً موثّقاً</span>
+            <span class="badge bg-primary mt-1">{{ user_role_label }}</span>
+          </div>
+          <p class="text-muted mb-2">
+            محرك معرفي ذكي متخصص في التعليم العالي في اليمن ومجلس الاعتماد الأكاديمي وكافة دورات وصلاحيات هذا النظام.
+          </p>
+          <a href="{{ home_hub_url }}" class="btn btn-sm btn-outline-primary w-100 fw-bold">
+            <i class="fa-solid fa-house me-1"></i>{{ home_hub_label }}
+          </a>
+          {% if user.role == 'ADMIN' or user.role == 'IT_DIRECTOR' or user.is_superuser %}
+          <a href="{% url 'assistant:kb_manage' %}" class="btn btn-sm btn-outline-success w-100 fw-bold mt-2">
+            <i class="fa-solid fa-sliders me-1"></i>إدارة وتوسيع قاعدة المعرفة
+          </a>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-light fw-bold small py-2">
+          <i class="fa-solid fa-clock-rotate-left me-1 text-primary"></i>سجل محادثاتي ({{ conversations|length }})
+        </div>
+        <div class="list-group list-group-flush small" style="max-height:360px;overflow-y:auto;">
+          {% for c in conversations %}
+          <a href="{% url 'assistant:chat_page' %}?conv={{ c.pk }}"
+             class="list-group-item list-group-item-action {% if active_conv and active_conv.pk == c.pk %}active{% endif %}">
+            <div class="fw-semibold text-truncate">{{ c.title }}</div>
+            <div style="font-size:0.72rem;opacity:0.78;">{{ c.updated_at|date:"Y/m/d H:i" }}</div>
+          </a>
+          {% empty %}
+          <div class="p-3 text-muted text-center">لا توجد محادثات سابقة بعد.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Full-Screen Interactive Chat Area -->
+    <div class="col-lg-9">
+      <div class="card border-0 shadow-sm rounded-3 d-flex flex-column" style="height: calc(100vh - 210px); min-height: 540px;">
+        <div class="card-header caqa-ai-header py-3 px-4 d-flex justify-content-between align-items-center">
+          <div class="d-flex align-items-center gap-2">
+            <div class="caqa-ai-avatar bot" style="width:42px;height:42px;">
+              <svg viewBox="0 0 36 36" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <line x1="18" y1="3" x2="18" y2="8" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="18" cy="3" r="2.2" fill="#facc15"/>
+                <rect x="6" y="8" width="24" height="20" rx="6" fill="#ffffff" stroke="#c49a45" stroke-width="1.8"/>
+                <circle cx="13.5" cy="16.5" r="2.5" fill="#0b2447"/>
+                <circle cx="22.5" cy="16.5" r="2.5" fill="#0b2447"/>
+                <path d="M13 22.5C14.6 24.4 21.4 24.4 23 22.5" stroke="#148a60" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <h5 class="mb-0 fw-bold text-white">المساعد الذكي لبوابة مجلس الاعتماد الأكاديمي (CAQA AI)</h5>
+              <small class="text-white-50">أدخل سؤالك حول التعليم العالي في اليمن، دورات النظام، الصلاحيات، أو مكان أي إجراء</small>
+            </div>
+          </div>
+          <span class="badge bg-warning text-dark fw-bold">متصل ومرتبط ببيانات النظام</span>
+        </div>
+
+        <div class="caqa-ai-feed" id="fullAiFeed">
+          <div class="p-3 bg-white rounded-3 border shadow-sm mb-3">
+            <p class="fw-bold text-dark mb-1" id="fullAiGreeting">
+              مرحباً {{ user.get_full_name|default:user.username }}، كيف يمكنني مساعدتك اليوم؟
+            </p>
+            <p class="small text-muted mb-2">
+              اختر أحد الأسئلة السريعة أدناه أو اكتب سؤالك مباشرة في الحقل النصي:
+            </p>
+            <div class="d-flex flex-wrap gap-2" id="fullAiQuickChips"></div>
+          </div>
+          <div id="fullAiMessages"></div>
+        </div>
+
+        <div class="caqa-ai-footer">
+          <form id="fullAiForm" class="d-flex gap-2 align-items-end" autocomplete="off">
+            <textarea id="fullAiInput" rows="2" class="form-control"
+                      placeholder="اكتب سؤالك هنا بالتفصيل (مثلاً: كيف أنشئ طلب افتتاح كلية؟ أو من له صلاحية توقيع التظلم؟ أو ما هي المرحلة التالية؟)..."
+                      style="resize:none;border-radius:12px;"></textarea>
+            <button type="submit" id="fullAiSendBtn" class="btn btn-success fw-bold px-4" style="border-radius:12px;height:52px;">
+              <i class="fa-solid fa-paper-plane me-1"></i>إرسال
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof window.caqaMountAssistantChat !== 'function') return;
+  const ctrl = window.caqaMountAssistantChat({
+    feedId: 'fullAiFeed',
+    messagesId: 'fullAiMessages',
+    chipsId: 'fullAiQuickChips',
+    greetingId: 'fullAiGreeting',
+    formId: 'fullAiForm',
+    inputId: 'fullAiInput',
+    sendBtnId: 'fullAiSendBtn',
+    newChatBtnId: 'fullAiNewChatBtn',
+    initialConvId: {% if active_conv %}{{ active_conv.pk }}{% else %}null{% endif %}
+  });
+  if (ctrl) {
+    ctrl.ensureLoaded();
+  }
+});
+</script>
+{% endblock %}

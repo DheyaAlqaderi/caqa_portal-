@@ -1,58 +1,116 @@
 {% extends 'base.html' %}
 
-{% block title %}إضافة إصدار معايير جديد | مجلس الاعتماد الأكاديمي{% endblock %}
+{% block title %}{% if version %}تعديل إصدار المعايير{% else %}إنشاء مسودة إصدار معايير جديد{% endif %} | مجلس الاعتماد الأكاديمي{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center my-4">
-    <div class="col-lg-7">
-        <div class="card card-custom p-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card card-custom border-0 shadow-sm rounded-4 p-4 mb-4">
             <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
-                <h4 class="fw-bold text-dark mb-0">
-                    <i class="fa-solid fa-code-branch text-success me-2"></i>
-                    إضافة إصدار جديد لمنظومة المعايير الوطنية
-                </h4>
-                <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-outline-secondary">
+                <div>
+                    <h4 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-code-branch text-success me-2"></i>
+                        {% if version %}تعديل إصدار المعايير: v{{ version.version_number }}{% else %}إنشاء مسودة إصدار جديد لمنظومة المعايير الوطنية{% endif %}
+                    </h4>
+                    <small class="text-muted">يُنشأ كل إصدار جديد بحالة «مسودة قيد الإعداد» ويخضع لمسار المراجعة وإقرار المجلس والمصادقة الوزارية قبل تفعيله.</small>
+                </div>
+                <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-outline-secondary btn-sm">
                     <i class="fa-solid fa-arrow-right me-1"></i> عودة
                 </a>
             </div>
 
-            <form method="POST">
+            <form method="POST" enctype="multipart/form-data">
                 {% csrf_token %}
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold">مسار الاعتماد الأكاديمي: <span class="text-danger">*</span></label>
-                    <select name="track" class="form-select" required>
-                        {% for t_code, t_lbl in track_choices %}
-                        <option value="{{ t_code }}">{{ t_lbl }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-bold">عنوان الإصدار: <span class="text-danger">*</span></label>
-                    <input type="text" name="title" class="form-control" placeholder="مثال: المعايير الوطنية للتعليم الطبي المبنية على الاتحاد العالمي WFME" required>
-                </div>
-
-                <div class="row mb-3">
+                <div class="row g-3 mb-3">
                     <div class="col-md-6">
+                        <label class="form-label fw-bold">مسار الاعتماد الأكاديمي: <span class="text-danger">*</span></label>
+                        {% if version %}
+                        <input type="text" class="form-control bg-light" value="{{ version.get_track_display }}" disabled>
+                        {% else %}
+                        <select name="track" class="form-select" required>
+                            {% for t_code, t_lbl in track_choices %}
+                            <option value="{{ t_code }}">{{ t_lbl }}</option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">القطاع الأكاديمي التخصصي: <span class="text-danger">*</span></label>
+                        <select name="academic_sector" class="form-select" required>
+                            {% for s_code, s_lbl in sector_choices %}
+                            <option value="{{ s_code }}" {% if version and version.academic_sector == s_code %}selected{% endif %}>{{ s_lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">عنوان دليل المعايير الوطني: <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control" value="{% if version %}{{ version.title }}{% endif %}" placeholder="مثال: الدليل الوطني لمعايير الاعتماد البرامجي — القطاع الهندسي (NARS)" required>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
                         <label class="form-label fw-bold">رقم الإصدار: <span class="text-danger">*</span></label>
-                        <input type="text" name="version_number" class="form-control" value="1.0" placeholder="مثال: 1.0 أو 2.0" required>
+                        <input type="text" name="version_number" class="form-control" value="{% if version %}{{ version.version_number }}{% else %}1.0{% endif %}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label fw-bold">التخصص أو المجال الدقيق:</label>
+                        <input type="text" name="specialization_or_field" class="form-control" value="{% if version %}{{ version.specialization_or_field }}{% endif %}" placeholder="مثال: الهندسة والحاسوب / الطب البشري / الآداب والتربية">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">المرجعية القانونية واللائحة الوزارية الحاكمة:</label>
+                        <input type="text" name="governing_regulation_ref" class="form-control" value="{% if version %}{{ version.governing_regulation_ref }}{% endif %}" placeholder="مثال: NARS الهندسي / WFME-Y 2020 / قانون 13 لسنة 2005">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-bold">المجال / التخصص الدقيق:</label>
-                        <input type="text" name="specialization_or_field" class="form-control" placeholder="مثال: الطب البشري والجراحة / الصيدلة / الهندسة">
+                        <label class="form-label fw-bold">قرار الاعتماد الرسمي (المجلس / الوزير):</label>
+                        <input type="text" name="adoption_decree" class="form-control" value="{% if version %}{{ version.adoption_decree }}{% endif %}" placeholder="مثال: قرار مجلس الإدارة رقم (18) لسنة 2025م">
                     </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">عتبة الاعتماد الكامل (%):</label>
+                        <input type="number" step="0.5" min="50" max="100" name="passing_score_threshold" class="form-control" value="{% if version %}{{ version.passing_score_threshold }}{% else %}70.00{% endif %}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">عتبة الاعتماد المشروط (%):</label>
+                        <input type="number" step="0.5" min="30" max="95" name="conditional_score_threshold" class="form-control" value="{% if version %}{{ version.conditional_score_threshold }}{% else %}55.00{% endif %}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">تاريخ بدء السريان (اختياري):</label>
+                        <input type="date" name="effective_date" class="form-control" value="{% if version and version.effective_date %}{{ version.effective_date|date:'Y-m-d' }}{% endif %}">
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-3 p-3 bg-light rounded-3 border">
+                    <input class="form-check-input ms-2" type="checkbox" name="require_all_core_standards" id="reqCore" {% if not version or version.require_all_core_standards %}checked{% endif %}>
+                    <label class="form-check-label fw-bold" for="reqCore">
+                        إلزامية استيفاء 100% من المؤشرات الجوهرية الحاسمة (Core Essential) لمنح الاعتماد الكامل
+                    </label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">الوثيقة المرجعية الرسمية للدليل (PDF فقط — حد أقصى 20 ميجابايت):</label>
+                    <input type="file" name="reference_document" accept=".pdf,application/pdf" class="form-control">
+                    {% if version and version.reference_document %}
+                    <div class="small mt-1"><a href="{{ version.reference_document.url }}" target="_blank" class="text-danger"><i class="fa-solid fa-file-pdf me-1"></i> عرض الوثيقة المرفوعة حالياً</a></div>
+                    {% endif %}
                 </div>
 
                 <div class="mb-4">
-                    <label class="form-label fw-bold">قرار اعتماد المجلس / السند القانوني:</label>
-                    <input type="text" name="adoption_decree" class="form-control" placeholder="مثال: قرار مجلس الإدارة رقم (4) لسنة 2024م">
+                    <label class="form-label fw-bold">سجل التعديلات ومبررات التحديث:</label>
+                    <textarea name="changelog" class="form-control" rows="3" placeholder="ملخص التعديلات والمبررات الفنية والقانونية لهذا الإصدار...">{% if version %}{{ version.changelog }}{% endif %}</textarea>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
                     <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-outline-secondary">إلغاء</a>
-                    <button type="submit" class="btn btn-success px-4">
-                        <i class="fa-solid fa-check me-1"></i> حفظ وتسجيل الإصدار
+                    <button type="submit" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-save me-1"></i> {% if version %}حفظ التعديلات{% else %}حفظ كمسودة إصدار{% endif %}
                     </button>
                 </div>
             </form>

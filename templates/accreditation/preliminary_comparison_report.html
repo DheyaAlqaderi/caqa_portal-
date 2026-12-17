@@ -4,6 +4,8 @@
 
 {% block content %}
 <div class="container py-4">
+    <!-- Official Multi-Entity Logos Header -->
+    {% include 'includes/report_header_logos.html' with institution=app.institution college=app.effective_college show_council=True show_mohe=False report_title="التقرير التحليلي المقارن (التقييم الخارجي الأولي)" report_subtitle=app.application_number %}
     <!-- Top Header -->
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
@@ -205,5 +207,13 @@
             </div>
         </div>
     </div>
+
+    {% if desk_report and desk_report.author %}
+    <div class="row g-3 mt-3 pt-3 border-top">
+        <div class="col-md-4">
+            {% include 'includes/user_signature_stamp.html' with signer=desk_report.author role_label="معد التقرير التحليلي المقارن (رئيس فريق التقييم)" signed_at=desk_report.submitted_at compact=True %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

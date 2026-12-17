@@ -6,7 +6,13 @@
 {% block content %}
 <!-- Top Header for University President -->
 <div class="row mb-4 align-items-center">
-    <div class="col-lg-8">
+    <div class="col-lg-8 d-flex align-items-center gap-3">
+        {% if institution.logo_url %}
+        <div class="bg-white border rounded-3 p-2 shadow-sm flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 74px; height: 74px;">
+            <img src="{{ institution.logo_url }}" alt="شعار {{ institution.name }}" style="max-width: 62px; max-height: 62px; object-fit: contain;">
+        </div>
+        {% endif %}
+        <div>
         <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
             <span class="badge bg-primary text-white px-3 py-1 fw-bold fs-6 shadow-sm">
                 <i class="fa-solid fa-building-columns me-1"></i> {{ institution.name|default:"رئاسة الجامعة" }}
@@ -26,11 +32,19 @@
         <p class="text-muted mb-0">
             المصادقة والتفويض السيادي لطلبات الاعتماد، استعراض الشهادات والقرارات الرسمية وسريانها، ومتابعة محفظة الجودة الأكاديمية لكليات الجامعة وبرامجها.
         </p>
+        </div>
     </div>
     <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
-        <div class="btn-group shadow-sm">
-            <a href="{% url 'portal:institution_dashboard' %}" class="btn btn-outline-primary fw-bold py-2 px-3">
-                <i class="fa-solid fa-chart-line me-1"></i> استعراض لوحة عمادة ضمان الجودة
+        <div class="d-flex gap-2 justify-content-lg-end flex-wrap">
+            <a href="{% url 'institutions:university_management' %}" class="btn btn-primary fw-bold py-2 px-3 shadow-sm">
+                <i class="fa-solid fa-building-user me-1"></i> إدارة الجامعة والموظفين والكليات
+            </a>
+            <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-success fw-bold py-2 px-3 shadow-sm">
+                <i class="fa-solid fa-file-shield me-1"></i> شهادات التراخيص الأولية والنهائية
+                <span class="badge bg-light text-success ms-1">{{ vault_licenses_count|default:0 }}</span>
+            </a>
+            <a href="{% url 'portal:institution_dashboard' %}" class="btn btn-outline-primary fw-bold py-2 px-3 shadow-sm">
+                <i class="fa-solid fa-chart-line me-1"></i> لوحة عمادة ضمان الجودة
             </a>
         </div>
     </div>

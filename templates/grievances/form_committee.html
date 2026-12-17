@@ -23,24 +23,24 @@
     <div class="col-lg-8">
       <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-header border-0 py-3 px-4" style="background:linear-gradient(135deg,#0d6efd,#4dabf7);">
-          <h5 class="mb-0 fw-bold text-white"><i class="fa-solid fa-users me-2"></i>أمر تشكيل لجنة التظلمات المستقلة</h5>
+          <h5 class="mb-0 fw-bold text-white"><i class="fa-solid fa-users me-2"></i>أمر تشكيل لجنة التظلم (من بين أعضاء مجلس الإدارة)</h5>
         </div>
         <div class="card-body p-4">
 
           <div class="alert alert-info small">
             <i class="fa-solid fa-shield-halved me-1"></i>
-            <strong>ضمانة الاستقلال:</strong> تعرض القائمة فقط الأعضاء المؤهلين. يُستبعد تلقائياً كل من شارك في فريق التقييم الأصلي،
-            أو في زيارات الرقابة الميدانية على هذا القرار، أو من ينتمي إلى المؤسسة المتظلمة.
+            <strong>ضمانة الاستقلال وتكوين اللجنة من أعضاء المجلس:</strong> تعرض القائمة فقط أعضاء مجلس الإدارة المؤهلين (يُستبعد تلقائياً من شارك في التقييم الأصلي أو ينتمي للجامعة المتظلمة).
+            <br><strong>آلية التشكيل:</strong> يتم أولاً تعيين <strong>رئيس اللجنة</strong> ثم اختيار وتكليف <strong>أعضاء اللجنة</strong>.
           </div>
 
-          {% if grievance.status != 'FORMALLY_ACCEPTED' %}
+          {% if grievance.status != 'SENT_TO_CHAIRMAN' and grievance.status != 'FORMALLY_ACCEPTED' %}
           <div class="alert alert-secondary mb-0">
-            لا يمكن تشكيل اللجنة في المرحلة الحالية ({{ grievance.get_status_display }}). يُشترط القبول الشكلي من الشؤون القانونية أولاً.
+            لا يمكن تشكيل اللجنة في المرحلة الحالية ({{ grievance.get_status_display }}). يُشترط توقيع الشؤون القانونية ورفع الملف عبر الأمين العام إلى رئيس المجلس أولاً.
           </div>
           {% elif not eligible_members %}
           <div class="alert alert-danger mb-0">
             <i class="fa-solid fa-user-slash me-1"></i>
-            لا يوجد أعضاء مؤهلون حالياً (بدور «عضو لجنة تظلمات» أو «مراجع خارجي»). يرجى إضافة أعضاء من إدارة المستخدمين.
+            لا يوجد أعضاء مجلس إدارة مؤهلون حالياً (بدور «عضو مجلس إدارة» أو «نائب رئيس المجلس»). يرجى مراجعة إدارة المستخدمين.
           </div>
           {% else %}
           <form method="post" novalidate>
@@ -49,10 +49,10 @@
               <table class="table align-middle mb-0">
                 <thead class="table-light small">
                   <tr>
-                    <th class="text-center" style="width:90px;">رئيس اللجنة</th>
-                    <th class="text-center" style="width:90px;">عضو</th>
+                    <th class="text-center" style="width:120px;">1. رئيس اللجنة</th>
+                    <th class="text-center" style="width:120px;">2. عضو اللجنة</th>
                     <th>الاسم</th>
-                    <th>الدور في النظام</th>
+                    <th>الصفة في مجلس الإدارة</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     'apps.surveillance',
     'apps.operations',
     'apps.grievances',
+    'apps.assistant',
 ]
 
 MIDDLEWARE = [
@@ -57,6 +58,8 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'apps.accounts.context_processors.user_role_context',
+                'apps.accounts.context_processors.branding_context',
+                'apps.decisions.context_processors.news_ticker_context',
             ],
         },
     },

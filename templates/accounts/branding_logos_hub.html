@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+
+{% block title %}إدارة الشعارات الرسمية | بوابة الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<style>
+    .logo-preset-card {
+        cursor: pointer;
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        transition: all 0.2s ease;
+        background: #ffffff;
+    }
+    .logo-preset-card:hover {
+        border-color: #0b6848;
+        box-shadow: 0 6px 14px rgba(11, 104, 72, 0.12);
+    }
+    .logo-preset-radio:checked + .logo-preset-card {
+        border-color: #0b6848;
+        background: #f0fdf4;
+        box-shadow: 0 0 0 3px rgba(11, 104, 72, 0.18);
+    }
+    .logo-target-item.active {
+        background: #0b6848 !important;
+        border-color: #0b6848 !important;
+        color: #ffffff !important;
+    }
+    .logo-target-item.active .text-muted {
+        color: rgba(255,255,255,0.8) !important;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-shield-halved text-success me-2"></i>
+            إدارة الشعارات الرسمية للكيانات والتقارير
+        </h3>
+        <p class="text-muted small mb-0">
+            اختر أو أنشئ شعاراً رسمياً من المعرض، أو ارفع ملف شعار من جهازك، أو نزّله مباشرة من الإنترنت — ليظهر تلقائياً في ترويسة جميع تقاريرك وشهاداتك.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'accounts:profile' %}" class="btn btn-outline-primary btn-sm fw-bold">
+            <i class="fa-solid fa-signature me-1"></i> توقيعي وختمي الشخصي
+        </a>
+        <a href="{% url 'core_dashboard' %}" class="btn btn-outline-secondary btn-sm fw-bold">
+            <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة التحكم
+        </a>
+    </div>
+</div>
+
+{% if not manageable_targets %}
+<div class="alert alert-warning">
+    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+    لا توجد جهة مرتبطة بحسابك حالياً لإدارة شعارها الرسمي.
+</div>
+{% else %}
+<div class="row g-4">
+    <!-- القائمة الجانبية للجهات المصرح للمستخدم بإدارة شعاراتها -->
+    <div class="col-lg-4">
+        <div class="card card-custom shadow-sm overflow-hidden">
+            <div class="card-header bg-light py-3 border-bottom">
+                <h6 class="fw-bold text-dark mb-0">
+                    <i class="fa-solid fa-sitemap text-primary me-1"></i>
+                    الجهات ضمن نطاق صلاحيتك ({{ manageable_targets|length }})
+                </h6>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for item in manageable_targets %}
+                <a href="?scope={{ item.scope }}&id={{ item.entity_id }}"
+                   class="list-group-item list-group-item-action logo-target-item d-flex align-items-center gap-3 py-3 {% if active_target and active_target.key == item.key %}active{% endif %}">
+                    <div class="bg-white border rounded p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 52px; height: 52px;">
+                        {% if item.current_logo_url %}
+                        <img src="{{ item.current_logo_url }}" alt="{{ item.title }}" style="max-width: 44px; max-height: 44px; object-fit: contain;">
+                        {% else %}
+                        <i class="fa-solid fa-image text-muted fs-4"></i>
+                        {% endif %}
+                    </div>
+                    <div class="flex-grow-1 min-w-0">
+                        <span class="badge {{ item.badge_cls }} mb-1" style="font-size: 10px;">{{ item.badge }}</span>
+                        <div class="fw-bold text-truncate">{{ item.title }}</div>
+                        <small class="text-muted">
+                            {% if item.current_logo_url %}
+                            <i class="fa-solid fa-circle-check text-success me-1"></i> شعار معتمد ومفعّل
+                            {% else %}
+                            <i class="fa-regular fa-circle me-1"></i> لم يُحدد شعار بعد
+                            {% endif %}
+                        </small>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- استوديو تحرير الشعار للجهة المختارة -->
+    <div class="col-lg-8">
+        {% if active_target %}
+        <!-- بطاقة الشعار الحالي ومعاينة الترويسة -->
+        <div class="card card-custom p-4 shadow-sm mb-4 border-top border-4 border-success">
+            <div class="row align-items-center g-3">
+                <div class="col-md-3 text-center">
+                    <div class="border rounded-3 p-3 bg-light d-flex align-items-center justify-content-center mx-auto" style="width: 130px; height: 130px;">
+                        {% if active_target.current_logo_url %}
+                        <img src="{{ active_target.current_logo_url }}" alt="{{ active_target.title }}" style="max-width: 112px; max-height: 112px; object-fit: contain;">
+                        {% else %}
+                        <div class="text-muted text-center small">
+                            <i class="fa-solid fa-shield fa-2x d-block mb-1 opacity-50"></i>
+                            بدون شعار حالياً
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-9">
+                    <span class="badge {{ active_target.badge_cls }} mb-1">{{ active_target.badge }}</span>
+                    <h4 class="fw-bold text-dark mb-1">{{ active_target.title }}</h4>
+                    <p class="text-muted small mb-2">{{ active_target.subtitle }}</p>
+                    {% if active_target.updated_at %}
+                    <div class="small text-success mb-2">
+                        <i class="fa-solid fa-clock me-1"></i> آخر تحديث للشعار: {{ active_target.updated_at|date:"Y-m-d H:i" }}
+                    </div>
+                    {% endif %}
+                    <div class="d-flex gap-2 flex-wrap">
+                        <span class="badge bg-light text-dark border small">
+                            <i class="fa-solid fa-print text-primary me-1"></i> يظهر تلقائياً في التقارير والشهادات المطبوعة
+                        </span>
+                        {% if active_target.current_logo_url %}
+                        <form method="POST" action="{% url 'accounts:delete_entity_logo' %}" onsubmit="return confirm('هل تريد إزالة الشعار الحالي لهذه الجهة؟');">
+                            {% csrf_token %}
+                            <input type="hidden" name="entity_scope" value="{{ active_target.scope }}">
+                            <input type="hidden" name="entity_id" value="{{ active_target.entity_id }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">
+                                <i class="fa-solid fa-trash-can me-1"></i> إزالة الشعار الحالي
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3 طرق لتعيين / إنشاء / تنزيل الشعار -->
+        <div class="card card-custom shadow-sm">
+            <div class="card-header bg-white py-3 border-bottom">
+                <h5 class="fw-bold text-dark mb-0">
+                    <i class="fa-solid fa-palette text-primary me-2"></i>
+                    تحديد أو إنشاء أو تنزيل الشعار الرسمي
+                </h5>
+            </div>
+            <div class="card-body p-4">
+                <ul class="nav nav-pills mb-4 gap-2" id="logoModeTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" data-bs-toggle="pill" data-bs-target="#pane-logo-preset" type="button">
+                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i> إنشاء واختيار من المعرض (6 قوالب)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" data-bs-toggle="pill" data-bs-target="#pane-logo-upload" type="button">
+                            <i class="fa-solid fa-upload me-1"></i> رفع صورة شعار من الجهاز
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" data-bs-toggle="pill" data-bs-target="#pane-logo-url" type="button">
+                            <i class="fa-solid fa-cloud-arrow-down me-1"></i> تنزيل شعار من الإنترنت (رابط URL)
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- 1. معرض ومولّد الشعارات (6 قوالب) -->
+                    <div class="tab-pane fade show active" id="pane-logo-preset">
+                        <form method="POST" action="{% url 'accounts:save_entity_logo' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="entity_scope" value="{{ active_target.scope }}">
+                            <input type="hidden" name="entity_id" value="{{ active_target.entity_id }}">
+                            <input type="hidden" name="logo_mode" value="PRESET">
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-5">
+                                    <label class="form-label fw-bold small">النص الرئيسي داخل الشعار:</label>
+                                    <input type="text" name="logo_title" class="form-control form-control-sm" value="{{ active_target.title }}" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold small">النص الفرعي:</label>
+                                    <input type="text" name="logo_subtitle" class="form-control form-control-sm" value="{{ active_target.subtitle }}">
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="row g-1">
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold small">اللون الأساسي</label>
+                                            <input type="color" name="logo_primary_color" class="form-control form-control-color form-control-sm w-100" value="{{ active_target.default_primary }}">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold small">اللون الذهبي</label>
+                                            <input type="color" name="logo_accent_color" class="form-control form-control-color form-control-sm w-100" value="{{ active_target.default_accent }}">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                {% for lp in active_target.presets %}
+                                <div class="col-md-4 col-sm-6">
+                                    <label class="w-100 h-100">
+                                        <input type="radio" name="logo_preset_code" value="{{ lp.code }}" class="d-none logo-preset-radio" {% if forloop.first %}checked{% endif %}>
+                                        <div class="logo-preset-card p-3 text-center h-100 d-flex flex-column justify-content-between">
+                                            <div class="mb-2">
+                                                <img src="{{ lp.preview_uri }}" alt="{{ lp.label }}" class="img-fluid" style="max-height: 110px;">
+                                            </div>
+                                            <div>
+                                                <div class="fw-bold small text-dark">{{ lp.label }}</div>
+                                                <div class="text-muted" style="font-size: 11px;">{{ lp.description }}</div>
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-check-double me-1"></i> توليد واعتماد هذا الشعار الرسمي
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- 2. رفع شعار من الجهاز -->
+                    <div class="tab-pane fade" id="pane-logo-upload">
+                        <form method="POST" action="{% url 'accounts:save_entity_logo' %}" enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <input type="hidden" name="entity_scope" value="{{ active_target.scope }}">
+                            <input type="hidden" name="entity_id" value="{{ active_target.entity_id }}">
+                            <input type="hidden" name="logo_mode" value="UPLOAD">
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small">اختر ملف الشعار الرسمي من جهازك:</label>
+                                <input type="file" name="logo_file" class="form-control" accept=".png,.jpg,.jpeg,.webp,.svg" required>
+                                <div class="form-text">
+                                    يُفضل صورة مربعة بخلفية شفافة (PNG أو SVG) بدقة عالية للطباعة — الحد الأقصى 3 ميجابايت.
+                                </div>
+                            </div>
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-primary fw-bold px-4">
+                                    <i class="fa-solid fa-cloud-arrow-up me-1"></i> رفع واعتماد الشعار
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- 3. تنزيل مباشر من رابط على الإنترنت -->
+                    <div class="tab-pane fade" id="pane-logo-url">
+                        <form method="POST" action="{% url 'accounts:save_entity_logo' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="entity_scope" value="{{ active_target.scope }}">
+                            <input type="hidden" name="entity_id" value="{{ active_target.entity_id }}">
+                            <input type="hidden" name="logo_mode" value="URL">
+
+                            <div class="alert alert-info small mb-3">
+                                <i class="fa-solid fa-shield-halved me-1"></i>
+                                سيقوم النظام بفحص الرابط أمنياً وتنزيل صورة الشعار وحفظ نسخة محلية دائمة داخل خادم البوابة؛ لضمان ظهور الشعار في جميع التقارير المطبوعة حتى دون اتصال بالإنترنت.
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small">الرابط المباشر لصورة الشعار على الإنترنت (HTTPS / HTTP):</label>
+                                <input type="url" name="logo_url" class="form-control font-monospace text-start" dir="ltr" placeholder="https://example.edu.ye/images/university-logo.png" required>
+                                <div class="form-text">يجب أن يشير الرابط مباشرة إلى ملف صورة (PNG, JPG, WEBP, SVG) بحجم لا يتجاوز 3 ميجابايت.</div>
+                            </div>
+                            <div class="text-end">
+                                <button type="submit" class="btn btn-success fw-bold px-4">
+                                    <i class="fa-solid fa-download me-1"></i> تنزيل وحفظ واعتماد الشعار
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

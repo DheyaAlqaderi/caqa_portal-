@@ -5,13 +5,13 @@
 {% block content %}
 <div class="row justify-content-center my-4">
     <div class="col-lg-7">
-        <div class="card card-custom p-4 mb-4">
+        <div class="card card-custom border-0 shadow-sm rounded-4 p-4 mb-4">
             <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
                 <h4 class="fw-bold text-dark mb-0">
                     <i class="fa-solid fa-layer-group text-success me-2"></i>
                     {% if category %}تعديل المعيار: {{ category.code }}{% else %}إضافة معيار رئيسي جديد{% endif %}
                 </h4>
-                <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-outline-secondary">عودة</a>
+                <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-outline-secondary btn-sm">عودة</a>
             </div>
 
             <form method="POST">
@@ -19,55 +19,49 @@
 
                 {% if not category %}
                 <div class="mb-3">
-                    <label class="form-label fw-bold">مسار الاعتماد الأكاديمي:</label>
-                    <select name="track" class="form-select" required>
-                        {% for t_code, t_lbl in track_choices %}
-                        <option value="{{ t_code }}">{{ t_lbl }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label fw-bold">إصدار المعايير المرتبط:</label>
-                    <select name="version_id" class="form-select">
-                        <option value="">-- بدون إصدار محدد --</option>
+                    <label class="form-label fw-bold">إصدار المعايير التابع له: <span class="text-danger">*</span></label>
+                    <select name="version_id" class="form-select" required>
+                        <option value="">-- اختر إصدار المعايير --</option>
                         {% for v in versions %}
-                        <option value="{{ v.id }}">{{ v.title }} ({{ v.version_number }})</option>
+                        <option value="{{ v.id }}" {% if preselected_version_id == v.id|stringformat:"s" %}selected{% endif %}>
+                            {{ v.title }} (v{{ v.version_number }}) — الوزن الحالي: {{ v.total_weight }}%
+                        </option>
                         {% endfor %}
                     </select>
+                    <div class="form-text">يتحقق النظام تلقائياً من عدم تجاوز مجموع أوزان الإصدار 100.00%.</div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-bold">رمز المعيار (مثال: INST-STD-09 أو PROG-STD-09):</label>
-                    <input type="text" name="code" class="form-control" placeholder="رمز المعيار" required>
+                    <label class="form-label fw-bold">رمز المعيار (مثال: ENG-STD-01 أو INST-STD-09): <span class="text-danger">*</span></label>
+                    <input type="text" name="code" class="form-control font-monospace" placeholder="رمز المعيار" required>
                 </div>
                 {% endif %}
 
                 <div class="mb-3">
-                    <label class="form-label fw-bold">عنوان المعيار الرئيسي:</label>
-                    <input type="text" name="title" class="form-control" value="{{ category.title|default:'' }}" placeholder="مثال: الحوكمة والقيادة الرشيدة" required>
+                    <label class="form-label fw-bold">عنوان المعيار الرئيسي: <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control" value="{% if category %}{{ category.title }}{% endif %}" placeholder="مثال: الحوكمة والقيادة الرشيدة" required>
                 </div>
 
                 <div class="row">
                     <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold">الوزن النسبي في التقييم (%):</label>
-                        <input type="number" step="0.5" name="weight_percentage" class="form-control" value="{{ category.weight_percentage|default:10.0 }}" required>
+                        <label class="form-label fw-bold">الوزن النسبي في التقييم (%): <span class="text-danger">*</span></label>
+                        <input type="number" step="0.5" min="0.5" max="100" name="weight_percentage" class="form-control" value="{% if category %}{{ category.weight_percentage }}{% else %}10.0{% endif %}" required>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold">ترتيب العرض:</label>
-                        <input type="number" name="order" class="form-control" value="{{ category.order|default:1 }}" required>
+                        <input type="number" min="1" name="order" class="form-control" value="{% if category %}{{ category.order }}{% else %}1{% endif %}" required>
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label fw-bold">وصف المعيار وأهدافه:</label>
-                    <textarea name="description" class="form-control" rows="3" placeholder="شرح موجز لأهداف المعيار...">{{ category.description|default:'' }}</textarea>
+                    <textarea name="description" class="form-control" rows="3" placeholder="شرح موجز لأهداف المعيار...">{% if category %}{{ category.description }}{% endif %}</textarea>
                 </div>
 
                 {% if category %}
                 <div class="form-check form-switch mb-4">
                     <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if category.is_active %}checked{% endif %}>
-                    <label class="form-check-label fw-bold" for="is_active">المعيار مفعل وسارٍ في الدليل الوطني</label>
+                    <label class="form-check-label fw-bold" for="is_active">المعيار مفعّل وسارٍ ضمن الإصدار</label>
                 </div>
                 {% endif %}
 

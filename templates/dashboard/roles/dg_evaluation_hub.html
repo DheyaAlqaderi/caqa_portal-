@@ -88,9 +88,10 @@
                                 {% if app.effective_college %}<span class="text-muted small"> — {{ app.effective_college.name }}</span>{% endif %}
                                 {% if app.program %}<span class="badge bg-info text-dark ms-1">{{ app.program.name }}</span>{% endif %}
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex gap-2 flex-wrap">
                                 <a href="{% url 'accreditation:application_report' app.pk %}" class="btn btn-sm btn-outline-secondary">تقرير الطلب</a>
-                                <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-sm btn-outline-primary">التقييم الذاتي ({{ app.evidences.count }} شاهد)</a>
+                                <a href="{% url 'accreditation:self_study_report_view' app.pk %}" class="btn btn-sm btn-outline-primary">التقييم الذاتي (SSR)</a>
+                                <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-folder-open me-1"></i> الشواهد ({{ app.evidences.count }})</a>
                             </div>
                         </div>
                         <div class="card-body small">
@@ -108,13 +109,13 @@
                                         </select>
                                     </div>
                                     <div class="col-md-7">
-                                        <label class="form-label fw-bold mb-1">أعضاء الفريق (المحكمون الخارجيون):</label>
-                                        <select name="members" class="form-select form-select-sm" multiple size="3">
+                                        <label class="form-label fw-bold mb-1">أعضاء الفريق (المحكمون الخارجيون — عضو واحد على الأقل): <span class="text-danger">*</span></label>
+                                        <select name="members" class="form-select form-select-sm" multiple size="3" required>
                                             {% for ev in all_evaluators %}
                                             <option value="{{ ev.pk }}">{{ ev.get_full_name|default:ev.username }}{% if ev.specialization %} — {{ ev.specialization }}{% endif %}</option>
                                             {% endfor %}
                                         </select>
-                                        <div class="form-text small">اضغط Ctrl لاختيار أكثر من عضو.</div>
+                                        <div class="form-text small">إلزامي: اختر رئيس الفريق وعضواً واحداً على الأقل (اضغط Ctrl لاختيار عدة أعضاء) قبل انتقال التقرير إلى السكرتارية.</div>
                                     </div>
                                 </div>
                                 <div class="d-flex gap-2 flex-wrap">
@@ -155,6 +156,39 @@
                         </table>
                     </div>
                     {% endif %}
+
+                    <!-- لجان تقييم جاهزية الافتتاح الميدانية (OpeningRequest Stage 4 / Stage 5 Conditional) -->
+                    <div class="border-top pt-3 mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-primary mb-0">
+                                <i class="fa-solid fa-door-open me-1"></i>
+                                طلبات افتتاح بانتظار تشكيل اللجنة الفنية الميدانية / التحقق من الجاهزية ({{ sec1_opening_visits|length }})
+                            </h6>
+                            <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-outline-primary py-0">طلبات الافتتاح</a>
+                        </div>
+                        {% if sec1_opening_visits %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الطلب</th><th>الجامعة / الكيان</th><th>أعضاء اللجنة</th><th>المرحلة</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for op in sec1_opening_visits %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold text-primary">{{ op.request_number }}</td>
+                                        <td><strong>{{ op.institution.name }}</strong> — {{ op.proposed_name }}</td>
+                                        <td><span class="badge bg-secondary">{{ op.technical_committee.count }} عضو</span></td>
+                                        <td><span class="badge bg-warning text-dark">{{ op.get_stage_display }}</span></td>
+                                        <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-primary fw-bold py-0">تشكيل / متابعة الزيارة</a></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-0">لا توجد طلبات افتتاح بانتظار تشكيل لجنة ميدانية حالياً.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
@@ -191,6 +225,10 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="from_hub" value="1">
                                 <div class="row g-2 mb-2">
+                                    <div class="col-12">
+                                        <label class="form-label fw-bold mb-1">مسمى خطة الزيارة: <span class="text-danger">*</span></label>
+                                        <input type="text" name="plan_title" class="form-control form-control-sm fw-bold" value="الزيارة الأولية ومطابقة التقييم الذاتي والشواهد" required>
+                                    </div>
                                     <div class="col-md-3">
                                         <label class="form-label fw-bold mb-1">تاريخ البدء:</label>
                                         <input type="date" name="start_date" class="form-control form-control-sm" required>
@@ -241,6 +279,38 @@
                         </table>
                     </div>
                     {% endif %}
+
+                    <!-- زيارات التحقق الميداني لدورات التحسين المستمر (Surveillance Site Visits) -->
+                    <div class="border-top pt-3 mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-success mb-0">
+                                <i class="fa-solid fa-arrows-spin me-1"></i>
+                                زيارات التحقق الميداني لدورات التحسين المستمر (المرحلة 3 و4) ({{ sec2_surveillance_visits|length }})
+                            </h6>
+                            <a href="{% url 'surveillance:dashboard' %}" class="btn btn-sm btn-outline-success py-0">دورات التحسين</a>
+                        </div>
+                        {% if sec2_surveillance_visits %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الدورة</th><th>المؤسسة</th><th>المرحلة الحالية</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for cyc in sec2_surveillance_visits %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold text-success">{{ cyc.cycle_number }}</td>
+                                        <td>{{ cyc.decision.application.institution.name }}</td>
+                                        <td><span class="badge bg-info text-dark">{{ cyc.get_current_stage_display }}</span></td>
+                                        <td><a href="{% url 'surveillance:cycle_detail' cyc.decision_id %}" class="btn btn-sm btn-success fw-bold py-0">تكليف / متابعة الزيارة</a></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-0">لا توجد دورات تحسين مستمر بانتظار زيارة تحقق ميدانية حالياً.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 

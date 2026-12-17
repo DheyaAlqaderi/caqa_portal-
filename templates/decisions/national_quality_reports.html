@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}التقارير الوطنية الدورية لحالة جودة التعليم العالي (المادة 41) | CAQA{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3" dir="rtl">
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #065f46 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    <i class="fa-solid fa-scale-balanced me-1"></i> المادة (41) من قانون التعليم العالي رقم (13) لسنة 2010م
+                </span>
+                <h4 class="fw-bold mb-1">التقارير الوطنية الدورية لحالة جودة التعليم العالي في الجمهورية اليمنية</h4>
+                <div class="small text-white-50">تُعدها قيادة مجلس الاعتماد الأكاديمي وتُرفع رسمياً لمعالي وزير التعليم العالي والمجلس الأعلى للتعليم العالي</div>
+            </div>
+            <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="btn btn-sm btn-warning fw-bold">
+                <i class="fa-solid fa-certificate me-1"></i> أداة التحقق التاريخي للمعادلة والمصادقة
+            </a>
+        </div>
+    </div>
+
+    <!-- Live National KPIs Snapshot -->
+    <div class="row g-3 mb-4 text-center">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                <div class="card-body py-3">
+                    <div class="small text-muted fw-bold">المؤسسات والبرامج</div>
+                    <div class="fs-3 fw-bold text-primary">{{ live_snapshot.total_institutions }}</div>
+                    <div class="small text-muted">{{ live_snapshot.total_programs }} برنامج أكاديمي</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                <div class="card-body py-3">
+                    <div class="small text-muted fw-bold">الشهادات السارية</div>
+                    <div class="fs-3 fw-bold text-success">{{ live_snapshot.active_certificates }}</div>
+                    <div class="small text-muted">ذهبي: {{ live_snapshot.tier_counts.GOLD|default:0 }} | فضي: {{ live_snapshot.tier_counts.SILVER|default:0 }} | برونزي: {{ live_snapshot.tier_counts.BRONZE|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                <div class="card-body py-3">
+                    <div class="small text-muted fw-bold">متوسط إغلاق فجوات التحسين</div>
+                    <div class="fs-3 fw-bold text-info">{{ live_snapshot.improvement_avg_closure_pct }}%</div>
+                    <div class="small text-muted">إجمالي ملفات التحسين: {{ live_snapshot.improvement_cycles_total }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                <div class="card-body py-3">
+                    <div class="small text-muted fw-bold">الإجراءات والجزاءات المشتركة</div>
+                    <div class="fs-3 fw-bold text-danger">{{ live_snapshot.suspended_certificates|add:live_snapshot.revoked_certificates }}</div>
+                    <div class="small text-muted">برامج موقوفة/مسحوبة: {{ live_snapshot.programs_admissions_suspended|add:live_snapshot.programs_admissions_revoked }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if can_author %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-file-circle-plus me-2"></i> توليد وإعداد تقرير وطني دوري جديد لحالة الجودة (التقاط تلقائي للمؤشرات الحية)
+        </div>
+        <div class="card-body small">
+            <form method="post" class="row g-3">
+                {% csrf_token %}
+                <div class="col-md-5">
+                    <label class="form-label fw-bold">عنوان التقرير الوطني <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control form-control-sm" required placeholder="التقرير الوطني السنوي لحالة جودة التعليم العالي والاعتماد">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">العام الأكاديمي</label>
+                    <input type="text" name="academic_year" value="2025/2026" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold">دورية التقرير</label>
+                    <select name="period_type" class="form-select form-select-sm">
+                        {% for val, lbl in period_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-bold">الملخص التنفيذي لحالة جودة التعليم العالي <span class="text-danger">*</span></label>
+                    <textarea name="executive_summary" rows="3" class="form-control form-control-sm" required placeholder="خلاصة مؤشرات الاعتماد والتراخيص ومستوى التزام الجامعات الحكومية والأهلية..."></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold">أبرز التحديات والفجوات المرصودة وطنياً</label>
+                    <textarea name="key_challenges" rows="2" class="form-control form-control-sm"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold">التوصيات الاستراتيجية المرفوعة للوزير والمجلس الأعلى</label>
+                    <textarea name="strategic_recommendations" rows="2" class="form-control form-control-sm"></textarea>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-sm btn-success fw-bold px-4">
+                        <i class="fa-solid fa-wand-magic-sparkles me-1"></i> توليد وحفظ التقرير الوطني (مسودة)
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-bold">
+            <i class="fa-solid fa-folder-tree text-primary me-2"></i> سجل التقارير الوطنية الدورية لحالة الجودة ({{ reports|length }})
+        </div>
+        <div class="card-body p-0 small">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>الرقم</th><th>العنوان</th><th>العام الأكاديمي</th><th>الدورية</th><th>الحالة</th><th>إجراء</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for rpt in reports %}
+                        <tr>
+                            <td class="font-monospace fw-bold">{{ rpt.report_number }}</td>
+                            <td class="fw-bold">{{ rpt.title }}</td>
+                            <td>{{ rpt.academic_year }}</td>
+                            <td>{{ rpt.get_period_type_display }}</td>
+                            <td>
+                                <span class="badge {% if rpt.status == 'ADOPTED_PUBLISHED' %}bg-success{% elif rpt.status == 'DRAFT' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+                                    {{ rpt.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{% url 'decisions:national_quality_report_detail' rpt.pk %}" class="btn btn-sm btn-outline-primary fw-bold py-0">عرض وطباعة / توجيه</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">لا توجد تقارير وطنية مسجلة حتى الآن.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

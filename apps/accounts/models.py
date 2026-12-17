@@ -10,9 +10,12 @@ class User(AbstractUser):
     class Roles(models.TextChoices):
         ADMIN = 'ADMIN', 'مدير النظام'
 
-        # 1. الإدارة المركزية (مجلس الإدارة والقيادة السيادية)
+        # 1. الإدارة المركزية (مجلس الإدارة والقيادة السيادية ووزارة التعليم العالي)
         PRIME_MINISTER = 'PRIME_MINISTER', 'دولة رئيس مجلس الوزراء'
         MINISTER = 'MINISTER', 'وزير التعليم العالي والبحث العلمي'
+        MOHE_EDUCATIONAL_SECTOR = 'MOHE_EDUCATIONAL_SECTOR', 'وكيل قطاع الشؤون التعليمية / التعليم الأهلي (الوزارة)'
+        SUPREME_COUNCIL_HE = 'SUPREME_COUNCIL_HE', 'المجلس الأعلى للتعليم العالي / الجامعات'
+        MOHE_ADMISSIONS_DIRECTOR = 'MOHE_ADMISSIONS_DIRECTOR', 'مدير عام القبول والتسجيل والتنسيق الموحد (الوزارة)'
         COUNCIL_CHAIRMAN = 'COUNCIL_CHAIRMAN', 'رئيس مجلس الاعتماد الأكاديمي'
         COUNCIL_VICE_CHAIRMAN = 'COUNCIL_VICE_CHAIRMAN', 'نائب رئيس المجلس'
         BOARD_MEMBER = 'BOARD_MEMBER', 'عضو مجلس إدارة المجلس'
@@ -26,6 +29,7 @@ class User(AbstractUser):
         DG_FINANCE_ADMIN = 'DG_FINANCE_ADMIN', 'مدير عام الشؤون المالية والإدارية'
         LEGAL_DIRECTOR = 'LEGAL_DIRECTOR', 'مدير الشؤون القانونية والطعون'
         IT_DIRECTOR = 'IT_DIRECTOR', 'مدير نظم المعلومات والتحول الرقمي'
+        MEDIA_DIRECTOR = 'MEDIA_DIRECTOR', 'مدير الإعلام والعلاقات العامة بالأمانة العامة'
 
         # 3. الأطراف الشريكة والهيئات المستقلة والرقابة
         UNIVERSITY_PRESIDENT = 'UNIVERSITY_PRESIDENT', 'رئيس الجامعة / المفوض القانوني'
@@ -36,6 +40,7 @@ class User(AbstractUser):
         GRIEVANCE_COMMITTEE_MEMBER = 'GRIEVANCE_COMMITTEE_MEMBER', 'عضو لجنة التظلمات والطعون المستقلة'
         SURVEILLANCE_AUDITOR = 'SURVEILLANCE_AUDITOR', 'مفتش ومراجع الرقابة الميدانية الدورية'
         PUBLIC_VERIFIER = 'PUBLIC_VERIFIER', 'طالب / جهة توظيف / مستفيد خارجي'
+        UNASSIGNED = 'UNASSIGNED', 'مستخدم قيد التوصيف والتعيين'
 
     class ApprovalStatus(models.TextChoices):
         APPROVED = 'APPROVED', 'معتمد ومفعّل'
@@ -128,9 +133,65 @@ class User(AbstractUser):
         verbose_name='محاولات الدخول الفاشلة المتتالية'
     )
 
+    # Personal Electronic Signature & Official Stamp (Phase 1 Branding & Signing)
+    signature_image = models.FileField(
+        upload_to='accounts/signatures/%Y/',
+        null=True,
+        blank=True,
+        verbose_name='التوقيع الإلكتروني المعتمد'
+    )
+    signature_style = models.CharField(
+        max_length=50,
+        blank=True,
+        verbose_name='نمط التوقيع المختار'
+    )
+    stamp_image = models.FileField(
+        upload_to='accounts/stamps/%Y/',
+        null=True,
+        blank=True,
+        verbose_name='الختم الرسمي المعتمد'
+    )
+    stamp_style = models.CharField(
+        max_length=50,
+        blank=True,
+        verbose_name='نمط الختم المختار'
+    )
+    signature_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        verbose_name='بصمة التحقق الرقمية للتوقيع والختم (SHA-256)'
+    )
+    signature_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ اعتماد/تحديث التوقيع والختم'
+    )
+
     class Meta:
         verbose_name = 'المستخدم'
         verbose_name_plural = 'المستخدمين'
+
+    @property
+    def has_signature(self):
+        return bool(self.signature_image and getattr(self.signature_image, 'name', ''))
+
+    @property
+    def has_stamp(self):
+        return bool(self.stamp_image and getattr(self.stamp_image, 'name', ''))
+
+    @property
+    def signature_url(self):
+        try:
+            return self.signature_image.url if self.has_signature else ''
+        except Exception:
+            return ''
+
+    @property
+    def stamp_url(self):
+        try:
+            return self.stamp_image.url if self.has_stamp else ''
+        except Exception:
+            return ''
 
     def __str__(self):
         full_name = self.get_full_name() or self.username
@@ -155,8 +216,13 @@ class User(AbstractUser):
             self.Roles.DG_FINANCE_ADMIN,
             self.Roles.LEGAL_DIRECTOR,
             self.Roles.IT_DIRECTOR,
+            self.Roles.MEDIA_DIRECTOR,
             self.Roles.ADMIN
         ]
+
+    @property
+    def is_media_director(self):
+        return self.role in [self.Roles.MEDIA_DIRECTOR, self.Roles.ADMIN]
 
     @property
     def is_board(self):
@@ -173,6 +239,36 @@ class User(AbstractUser):
         return self.role in [self.Roles.COUNCIL_CHAIRMAN, self.Roles.ADMIN]
 
     @property
+    def is_vice_chairman(self):
+        return self.role == self.Roles.COUNCIL_VICE_CHAIRMAN
+
+    @property
+    def is_council_leadership(self):
+        """Strict Council Presidency (Chairman or Vice Chairman)."""
+        return self.role in [self.Roles.COUNCIL_CHAIRMAN, self.Roles.COUNCIL_VICE_CHAIRMAN]
+
+    @property
+    def is_general_secretariat(self):
+        """Core 7 General Secretariat operational roles."""
+        return self.role in [
+            self.Roles.COUNCIL_SECRETARY_GENERAL,
+            self.Roles.COUNCIL_SECRETARY,
+            self.Roles.DG_ACCREDITATION,
+            self.Roles.DG_EVALUATION,
+            self.Roles.DG_QUALITY,
+            self.Roles.DG_FINANCE_ADMIN,
+            self.Roles.LEGAL_DIRECTOR,
+        ]
+
+    @property
+    def is_strict_minister(self):
+        return self.role == self.Roles.MINISTER
+
+    @property
+    def is_strict_prime_minister(self):
+        return self.role == self.Roles.PRIME_MINISTER
+
+    @property
     def is_sec_general(self):
         return self.role in [
             self.Roles.COUNCIL_SECRETARY_GENERAL,
@@ -187,6 +283,28 @@ class User(AbstractUser):
     @property
     def is_minister(self):
         return self.role in [self.Roles.MINISTER, self.Roles.ADMIN] or (self.is_superuser and self.role == self.Roles.MINISTER)
+
+    @property
+    def is_mohe_educational_sector(self):
+        return self.role == self.Roles.MOHE_EDUCATIONAL_SECTOR
+
+    @property
+    def is_supreme_council_he(self):
+        return self.role == self.Roles.SUPREME_COUNCIL_HE
+
+    @property
+    def is_mohe_admissions(self):
+        return self.role == self.Roles.MOHE_ADMISSIONS_DIRECTOR
+
+    @property
+    def is_ministry_stakeholder(self):
+        """Any official Ministry of Higher Education or Supreme Council of Higher Education role."""
+        return self.role in [
+            self.Roles.MINISTER,
+            self.Roles.MOHE_EDUCATIONAL_SECTOR,
+            self.Roles.SUPREME_COUNCIL_HE,
+            self.Roles.MOHE_ADMISSIONS_DIRECTOR,
+        ]
 
     @property
     def is_university_president(self):
@@ -1129,6 +1247,46 @@ class SystemConfiguration(models.Model):
         verbose_name='إلزام سياسة كلمة المرور القوية (8+ خانات متنوعة)'
     )
 
+    # Sovereign Official Logos / Emblems (CAQA Council & Ministry of Higher Education)
+    council_logo = models.FileField(
+        upload_to='branding/council/',
+        null=True,
+        blank=True,
+        verbose_name='الشعار الرسمي لمجلس الاعتماد الأكاديمي'
+    )
+    council_logo_updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_council_logos',
+        verbose_name='محدّث شعار المجلس'
+    )
+    council_logo_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ تحديث شعار المجلس'
+    )
+    mohe_logo = models.FileField(
+        upload_to='branding/mohe/',
+        null=True,
+        blank=True,
+        verbose_name='الشعار الرسمي لوزارة التعليم العالي والبحث العلمي'
+    )
+    mohe_logo_updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_mohe_logos',
+        verbose_name='محدّث شعار الوزارة'
+    )
+    mohe_logo_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ تحديث شعار الوزارة'
+    )
+
     updated_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -1148,6 +1306,20 @@ class SystemConfiguration(models.Model):
 
     def __str__(self):
         return f"إعدادات بوابة الاعتماد ({self.portal_name_ar})"
+
+    @property
+    def council_logo_url(self):
+        try:
+            return self.council_logo.url if (self.council_logo and self.council_logo.name) else ''
+        except Exception:
+            return ''
+
+    @property
+    def mohe_logo_url(self):
+        try:
+            return self.mohe_logo.url if (self.mohe_logo and self.mohe_logo.name) else ''
+        except Exception:
+            return ''
 
     @classmethod
     def get_solo(cls):

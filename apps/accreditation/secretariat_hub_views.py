@@ -200,6 +200,40 @@ def _sync_legacy_applications_into_hub():
         if changed:
             hub.save()
 
+    # Reconcile any existing SecretariatHubState rows whose application already submitted SSR
+    # via the indicators form or legacy endpoints while uni_report_status remained NONE
+    stale_ssr_hubs = SecretariatHubState.objects.filter(
+        uni_report_status=SecretariatHubState.UniReportStatus.NONE,
+        application__status__in=[
+            ApplicationStatus.SELF_EVALUATION_SUBMITTED,
+            ApplicationStatus.DESK_UNDER_REVIEW,
+            ApplicationStatus.DESK_DEFICIENCY,
+            ApplicationStatus.DESK_ACCEPTED,
+            ApplicationStatus.REFERRED_TO_EVALUATION,
+            ApplicationStatus.PANEL_ASSIGNED,
+            ApplicationStatus.SITE_VISIT_SCHEDULED,
+        ],
+    ).select_related('application')[:50]
+    for hub in stale_ssr_hubs:
+        app_status = hub.application.status
+        if app_status == ApplicationStatus.SELF_EVALUATION_SUBMITTED:
+            hub.uni_report_status = SecretariatHubState.UniReportStatus.SSR_RECEIVED_FROM_UNI
+            hub.ssr_received_at = hub.ssr_received_at or hub.application.updated_at
+            hub.save(update_fields=['uni_report_status', 'ssr_received_at', 'updated_at'])
+        else:
+            hub.uni_report_status = SecretariatHubState.UniReportStatus.REFERRED_TO_DESK_REVIEW
+            hub.ssr_received_at = hub.ssr_received_at or hub.application.updated_at
+            if hub.desk_status == SecretariatHubState.DeskReviewFlowStatus.NONE:
+                if app_status in [ApplicationStatus.DESK_UNDER_REVIEW, ApplicationStatus.DESK_DEFICIENCY]:
+                    hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.PENDING_DESK_REVIEW
+                elif app_status == ApplicationStatus.DESK_ACCEPTED:
+                    hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.DESK_COMPLETED
+                elif app_status == ApplicationStatus.REFERRED_TO_EVALUATION:
+                    hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.SENT_TO_DG_EVAL
+                else:
+                    hub.desk_status = SecretariatHubState.DeskReviewFlowStatus.TEAM_ASSIGNED_AT_SEC
+            hub.save(update_fields=['uni_report_status', 'ssr_received_at', 'desk_status', 'updated_at'])
+
 
 # ==============================================================================
 # MAIN 9-SECTION SECRETARIAT CENTRAL HUB DASHBOARD
@@ -220,7 +254,7 @@ def secretariat_hub_dashboard(request):
 
     try:
         active_section = int(request.GET.get('section', 1))
-        if active_section < 1 or active_section > 9:
+        if active_section < 1 or active_section > 10:
             active_section = 1
     except (ValueError, TypeError):
         active_section = 1
@@ -324,19 +358,26 @@ def secretariat_hub_dashboard(request):
     ).order_by('-updated_at')
     sec5_count = sec5_items.count()
 
-    # 6. القسم السادس: طلبات التظلم
+    # 6. القسم السادس: طلبات التظلم (الوسيط المركزي: استقبال -> القانونية -> عودة للسكرتارية -> الأمين العام)
     sec6_grievances = RegistryGrievanceAppeal.objects.select_related(
-        'institution', 'decision__application', 'submitted_by', 'resolved_by'
+        'institution', 'decision__application', 'submitted_by', 'resolved_by', 'finance_cleared_by'
     ).prefetch_related('secretariat_dispatches').order_by('-submission_date')
     sec6_incoming_grievances = sec6_grievances.filter(
         status__in=[
             RegistryGrievanceAppeal.AppealStatus.SUBMITTED,
+            RegistryGrievanceAppeal.AppealStatus.SENT_TO_LEGAL,
             RegistryGrievanceAppeal.AppealStatus.UNDER_LEGAL_REVIEW,
+            RegistryGrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC,
+            RegistryGrievanceAppeal.AppealStatus.SENT_TO_SECGEN,
+            RegistryGrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN,
             RegistryGrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
             RegistryGrievanceAppeal.AppealStatus.COMMITTEE_ASSIGNED,
+            RegistryGrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER,
             RegistryGrievanceAppeal.AppealStatus.UNDER_COMMITTEE_INVESTIGATION,
+            RegistryGrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL,
             RegistryGrievanceAppeal.AppealStatus.COMMITTEE_REPORT_SUBMITTED,
             RegistryGrievanceAppeal.AppealStatus.REFERRED_TO_COUNCIL,
+            RegistryGrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN,
         ]
     )
     sec6_final_decisions = sec6_grievances.filter(
@@ -348,7 +389,11 @@ def secretariat_hub_dashboard(request):
         ]
     )
     sec6_pending_count = sec6_incoming_grievances.filter(
-        status=RegistryGrievanceAppeal.AppealStatus.SUBMITTED
+        status__in=[
+            RegistryGrievanceAppeal.AppealStatus.SUBMITTED,
+            RegistryGrievanceAppeal.AppealStatus.LEGAL_SIGNED_RETURNED_SEC,
+            RegistryGrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
+        ]
     ).count() + sec6_final_decisions.exclude(
         secretariat_dispatches__item_kind=SecretariatItemDispatch.ItemKind.GRIEVANCE_RULING_TO_UNI
     ).count()
@@ -386,6 +431,34 @@ def secretariat_hub_dashboard(request):
         section_number=active_section
     ).select_related('actor', 'application__institution')[:20]
 
+    # 10. القسم العاشر: طلبات افتتاح الكليات والأقسام والبرامج ودورات التحسين المستمر
+    from apps.institutions.models import OpeningRequest, HigherEducationLicense
+    from apps.surveillance.models import ImprovementSurveillanceCycle
+
+    sec10_opening_action_required = OpeningRequest.objects.filter(
+        stage__in=[
+            OpeningRequest.Stage.STAGE_3_DESK_REVIEW,
+            OpeningRequest.Stage.STAGE_5_SECRETARIAT_MEMO,
+            OpeningRequest.Stage.STAGE_5_CONDITIONAL_VERIFICATION,
+        ]
+    ).select_related('institution', 'target_college').order_by('-updated_at')
+    sec10_opening_all = OpeningRequest.objects.exclude(
+        stage=OpeningRequest.Stage.STAGE_1_DRAFT
+    ).select_related('institution', 'target_college').order_by('-updated_at')[:30]
+    sec10_cycles_action_required = ImprovementSurveillanceCycle.objects.filter(
+        current_stage__in=[
+            ImprovementSurveillanceCycle.Stage.STAGE_1_OPENED,
+            ImprovementSurveillanceCycle.Stage.STAGE_2_PLAN_REVIEW,
+            ImprovementSurveillanceCycle.Stage.STAGE_3_DESK_REVIEW,
+            ImprovementSurveillanceCycle.Stage.STAGE_5_COMPARATIVE_ANALYSIS,
+        ]
+    ).select_related('decision__application__institution', 'decision__application__program').order_by('-updated_at')
+    sec10_cycles_all = ImprovementSurveillanceCycle.objects.select_related(
+        'decision__application__institution', 'decision__application__program'
+    ).order_by('-updated_at')[:25]
+    sec10_licenses_count = HigherEducationLicense.objects.count()
+    sec10_pending_count = sec10_opening_action_required.count() + sec10_cycles_action_required.count()
+
     sections_meta = [
         {'num': 1, 'title': '1. إدارة طلبات الاعتماد من الجامعات', 'icon': 'fa-inbox', 'badge': sec1_pending_count, 'total': sec1_items.count()},
         {'num': 2, 'title': '2. إدارة تقارير الجامعات', 'icon': 'fa-file-lines', 'badge': sec2_pending_count, 'total': sec2_items.count()},
@@ -396,6 +469,7 @@ def secretariat_hub_dashboard(request):
         {'num': 7, 'title': '7. لوائح وترشيحات وسياسات الإدارات العليا', 'icon': 'fa-landmark-flag', 'badge': 0, 'total': sec7_count},
         {'num': 8, 'title': '8. إدارة التكليفات المالية والإخلاءات', 'icon': 'fa-file-invoice-dollar', 'badge': sec8_pending_count, 'total': sec8_items.count()},
         {'num': 9, 'title': '9. الملفات الجاهزة لأمين عام الأمانة', 'icon': 'fa-paper-plane', 'badge': sec9_pending_count, 'total': sec9_items.count()},
+        {'num': 10, 'title': '10. طلبات الافتتاح ودورات التحسين', 'icon': 'fa-door-open', 'badge': sec10_pending_count, 'total': sec10_opening_all.count() + sec10_cycles_all.count()},
     ]
 
     context = {
@@ -414,10 +488,16 @@ def secretariat_hub_dashboard(request):
         'sec8_items': sec8_items,
         'sec8_invoices': sec8_invoices,
         'sec9_items': sec9_items,
+        'sec10_opening_action_required': sec10_opening_action_required,
+        'sec10_opening_all': sec10_opening_all,
+        'sec10_cycles_action_required': sec10_cycles_action_required,
+        'sec10_cycles_all': sec10_cycles_all,
+        'sec10_licenses_count': sec10_licenses_count,
         'recent_logs': recent_logs,
         'total_pending_all': (
             sec1_pending_count + sec2_pending_count + sec3_pending_count +
-            sec4_pending_count + sec6_pending_count + sec8_pending_count + sec9_pending_count
+            sec4_pending_count + sec6_pending_count + sec8_pending_count +
+            sec9_pending_count + sec10_pending_count
         ),
         'higher_authority_targets': [
             (User.Roles.LEGAL_DIRECTOR, 'مدير الشؤون القانونية والطعون (للمراجعة القانونية)'),
@@ -435,6 +515,27 @@ def secretariat_hub_dashboard(request):
 # SECTION 1 ACTIONS: إدارة طلبات الاعتماد من الجامعات
 # ==============================================================================
 
+TERMINAL_APP_STATUSES = {
+    ApplicationStatus.FULL_ACCREDITATION,
+    ApplicationStatus.CONDITIONAL_ACCREDITATION,
+    ApplicationStatus.DENIED,
+    ApplicationStatus.REJECTED,
+}
+
+ALLOWED_SEC7_TARGETS = {
+    User.Roles.LEGAL_DIRECTOR,
+    User.Roles.COUNCIL_SECRETARY_GENERAL,
+    User.Roles.COUNCIL_CHAIRMAN,
+    User.Roles.COUNCIL_VICE_CHAIRMAN,
+    User.Roles.MINISTER,
+    User.Roles.PRIME_MINISTER,
+    User.Roles.DG_ACCREDITATION,
+    User.Roles.DG_EVALUATION,
+    User.Roles.DG_FINANCE_ADMIN,
+    User.Roles.DG_QUALITY,
+}
+
+
 @login_required
 def sec1_reject_application(request, pk):
     """القسم 1: رفض طلب الاعتماد من سكرتارية الأمانة وإشعار الجامعة بالسبب."""
@@ -442,6 +543,8 @@ def sec1_reject_application(request, pk):
         return HttpResponseForbidden("غير مصرح لك: هذا الإجراء مخصص حصراً لسكرتارية الأمانة العامة.")
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution', 'college', 'program__college'), pk=pk)
+    if application.status in TERMINAL_APP_STATUSES or application.status == ApplicationStatus.IN_COUNCIL_REVIEW:
+        return HttpResponseForbidden("لا يمكن رفض طلب صدر فيه قرار نهائي أو محال لمجلس الإدارة.")
     hub = SecretariatHubState.for_app(application)
 
     if request.method == 'POST':
@@ -701,7 +804,11 @@ def sec8_send_to_dg_finance(request, pk):
         return HttpResponseForbidden("غير مصرح لك: الإحالة للشؤون المالية مخصصة حصراً لسكرتارية الأمانة العامة.")
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution'), pk=pk)
+    if application.status in TERMINAL_APP_STATUSES or application.status == ApplicationStatus.IN_COUNCIL_REVIEW:
+        return HttpResponseForbidden("الطلب في مرحلة نهائية أو محال للمجلس ولا يمكن إعادته لتحديد التكلفة.")
     hub = SecretariatHubState.for_app(application)
+    if hub.finance_status == SecretariatHubState.FinanceStatus.FINANCIALLY_CLEARED:
+        return HttpResponseForbidden("تم تسديد الرسوم واعتماد الإخلاء المالي لهذا الطلب مسبقاً.")
 
     if hub.app_intake_status != SecretariatHubState.AppIntakeStatus.DG_ACC_SIGNED:
         messages.error(request, "لا يمكن إرسال الطلب للشؤون المالية قبل توقيع مدير عام الاعتماد والتراخيص.")
@@ -754,7 +861,11 @@ def sec8_send_cost_to_institution(request, pk):
         return HttpResponseForbidden("غير مصرح لك: إرسال التكلفة للمؤسسة مخصص حصراً لسكرتارية الأمانة العامة.")
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution'), pk=pk)
+    if application.status in TERMINAL_APP_STATUSES or application.status == ApplicationStatus.IN_COUNCIL_REVIEW:
+        return HttpResponseForbidden("الطلب في مرحلة نهائية أو محال للمجلس ولا يمكن إعادته لإرسال التكلفة.")
     hub = SecretariatHubState.for_app(application)
+    if hub.finance_status == SecretariatHubState.FinanceStatus.FINANCIALLY_CLEARED:
+        return HttpResponseForbidden("تم تسديد الرسوم واعتماد الإخلاء المالي لهذا الطلب مسبقاً.")
 
     if not application.finance_cost_determined:
         messages.error(request, "لم يتم تحديد التكلفة من مدير عام الشؤون المالية والإدارية بعد.")
@@ -1131,11 +1242,21 @@ def sec4_dispatch_ssr_to_team(request, pk):
         return HttpResponseForbidden("غير مصرح لك: إرسال التقييم الذاتي والشواهد للفريق مخصص حصراً لسكرتارية الأمانة العامة.")
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution', 'review_team__chairperson'), pk=pk)
+    if application.status in TERMINAL_APP_STATUSES:
+        return HttpResponseForbidden("صدر قرار نهائي في هذا الطلب ولا يمكن إرسال ملفات التقييم الذاتي مجدداً.")
+
     hub = SecretariatHubState.for_app(application)
     team = getattr(application, 'review_team', None)
     if not team:
         messages.error(request, "لا يوجد فريق تقييم معين لهذا الطلب.")
         return _hub_redirect(4)
+
+    # GS-2: Strict COI Gate — at least one panel member (chair/member) MUST have signed a CLEAN COI before dispatching SSR
+    clean_reviewers = get_clean_team_users(application)
+    if not clean_reviewers:
+        return HttpResponseForbidden(
+            "لا يمكن إرسال التقييم الذاتي والشواهد الجامعية قبل قبول التكليف وتوقيع إقرار النزاهة وخلو المصلحة (COI) من فريق التقييم."
+        )
 
     if request.method == 'POST':
         with transaction.atomic():
@@ -1157,7 +1278,7 @@ def sec4_dispatch_ssr_to_team(request, pk):
                 target_role=User.Roles.EXTERNAL_REVIEWER,
             )
 
-            for reviewer in get_clean_team_users(application):
+            for reviewer in clean_reviewers:
                 send_notification(
                     user=reviewer,
                     title=f"وصول التقييم الذاتي والشواهد الجامعية من سكرتارية الأمانة ({application.application_number})",
@@ -1351,7 +1472,18 @@ def sec9_dispatch_to_secgen(request, pk):
         return HttpResponseForbidden("غير مصرح لك: رفع الملفات الجاهزة لأمين عام المجلس مخصص حصراً لسكرتارية الأمانة العامة.")
 
     application = get_object_or_404(AccreditationApplication.objects.select_related('institution', 'program'), pk=pk)
+    if application.status in TERMINAL_APP_STATUSES:
+        return HttpResponseForbidden("صدر قرار نهائي في هذا الطلب ولا يمكن إعادة رفعه إلى أمين عام المجلس.")
+
     hub = SecretariatHubState.for_app(application)
+    if hub.sent_to_secgen:
+        messages.info(request, f"تم رفع ملف ({application.application_number}) إلى أمين عام المجلس مسبقاً.")
+        return _hub_redirect(9)
+    if hub.finance_status not in [
+        SecretariatHubState.FinanceStatus.FINANCIALLY_CLEARED,
+        SecretariatHubState.FinanceStatus.NONE,
+    ]:
+        return HttpResponseForbidden("لا يمكن رفع الملف إلى أمين عام المجلس قبل اعتماد الإخلاء المالي من مدير عام الشؤون المالية.")
 
     if request.method == 'POST':
         notes = request.POST.get('notes', '').strip()
@@ -1421,9 +1553,9 @@ def sec9_dispatch_to_secgen(request, pk):
 
 @login_required
 def sec6_forward_grievance_to_chair(request, grievance_pk):
-    """القسم 6: إرسال تقرير التظلم الوارد من الجامعة إلى رئيس لجنة التظلمات والطعون."""
+    """القسم 6: إرسال طلب وتقرير التظلم الوارد من الجامعة إلى مدير عام الشؤون القانونية للفحص والتوقيع."""
     if not _is_secretariat_operator(request.user):
-        return HttpResponseForbidden("غير مصرح لك: إحالة التظلمات لرئيس اللجنة مخصصة حصراً لسكرتارية الأمانة العامة.")
+        return HttpResponseForbidden("غير مصرح لك: إحالة التظلمات لمدير عام الشؤون القانونية مخصصة حصراً لسكرتارية الأمانة العامة.")
 
     grievance = get_object_or_404(
         RegistryGrievanceAppeal.objects.select_related('institution', 'decision__application'),
@@ -1432,36 +1564,72 @@ def sec6_forward_grievance_to_chair(request, grievance_pk):
 
     if request.method == 'POST':
         notes = request.POST.get('notes', '').strip()
-        with transaction.atomic():
-            SecretariatItemDispatch.objects.create(
-                section_number=6,
-                item_kind=SecretariatItemDispatch.ItemKind.GRIEVANCE_TO_CHAIR,
-                grievance=grievance,
-                target_role=User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
-                target_label='رئيس لجنة التظلمات والطعون المستقلة',
-                dispatched_by=request.user,
-                notes=notes,
-            )
-            _log_sec_action(
-                section_number=6,
-                action_code='SEC6_FORWARD_GRIEVANCE_TO_CHAIR',
-                title=f"إرسال التظلم رقم ({grievance.grievance_number}) إلى رئيس لجنة التظلمات والطعون",
-                actor=request.user,
-                application=grievance.decision.application if grievance.decision_id else None,
-                target_role=User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
-                notes=notes,
-            )
-            for recipient in _get_grievance_chair_users():
-                send_notification(
-                    user=recipient,
-                    title=f"إحالة طلب تظلم من سكرتارية الأمانة: {grievance.grievance_number}",
-                    message=(
-                        f"أرسلت سكرتارية الأمانة العامة عريضة وتقرير التظلم رقم ({grievance.grievance_number}) "
-                        f"الوارد من مؤسسة ({grievance.institution.name}) للنظر والفحص."
-                    ),
-                    url=f"/grievances/{grievance.pk}/",
+        from apps.grievances.services import secretariat_forward_grievance_to_legal
+        try:
+            with transaction.atomic():
+                if grievance.status == RegistryGrievanceAppeal.AppealStatus.SUBMITTED:
+                    secretariat_forward_grievance_to_legal(
+                        grievance=grievance,
+                        secretariat_user=request.user,
+                        notes=notes,
+                    )
+                SecretariatItemDispatch.objects.create(
+                    section_number=6,
+                    item_kind=SecretariatItemDispatch.ItemKind.GRIEVANCE_TO_CHAIR,
+                    grievance=grievance,
+                    target_role=User.Roles.LEGAL_DIRECTOR,
+                    target_label='مدير عام الشؤون القانونية والطعون',
+                    dispatched_by=request.user,
+                    notes=notes,
                 )
-        messages.success(request, f"تم إرسال طلب التظلم ({grievance.grievance_number}) إلى رئيس لجنة التظلمات والطعون بنجاح.")
+                _log_sec_action(
+                    section_number=6,
+                    action_code='SEC6_FORWARD_GRIEVANCE_TO_LEGAL',
+                    title=f"إرسال التظلم رقم ({grievance.grievance_number}) إلى مدير عام الشؤون القانونية للفحص والتوقيع",
+                    actor=request.user,
+                    application=grievance.decision.application if grievance.decision_id else None,
+                    target_role=User.Roles.LEGAL_DIRECTOR,
+                    notes=notes,
+                )
+            messages.success(request, f"تم إرسال طلب التظلم ({grievance.grievance_number}) إلى مدير عام الشؤون القانونية للفحص والتوقيع بنجاح.")
+        except (PermissionError, ValueError) as exc:
+            messages.error(request, str(exc))
+    return _hub_redirect(6)
+
+
+@login_required
+def sec6_forward_grievance_to_secgen(request, grievance_pk):
+    """القسم 6: ترحيل طلب التظلم الموقّع من الشؤون القانونية إلى أمين عام الأمانة العامة."""
+    if not _is_secretariat_operator(request.user):
+        return HttpResponseForbidden("غير مصرح لك: ترحيل التظلمات للأمين العام مخصص حصراً لسكرتارية الأمانة العامة.")
+
+    grievance = get_object_or_404(
+        RegistryGrievanceAppeal.objects.select_related('institution', 'decision__application'),
+        pk=grievance_pk,
+    )
+
+    if request.method == 'POST':
+        notes = request.POST.get('notes', '').strip()
+        from apps.grievances.services import secretariat_forward_grievance_to_secgen
+        try:
+            with transaction.atomic():
+                secretariat_forward_grievance_to_secgen(
+                    grievance=grievance,
+                    secretariat_user=request.user,
+                    notes=notes,
+                )
+                _log_sec_action(
+                    section_number=6,
+                    action_code='SEC6_FORWARD_GRIEVANCE_TO_SECGEN',
+                    title=f"ترحيل التظلم الموقّع قانونياً ({grievance.grievance_number}) إلى أمين عام الأمانة العامة",
+                    actor=request.user,
+                    application=grievance.decision.application if grievance.decision_id else None,
+                    target_role=User.Roles.COUNCIL_SECRETARY_GENERAL,
+                    notes=notes,
+                )
+            messages.success(request, f"تم إرسال التظلم الموقّع ({grievance.grievance_number}) إلى أمين عام الأمانة العامة بنجاح.")
+        except (PermissionError, ValueError) as exc:
+            messages.error(request, str(exc))
     return _hub_redirect(6)
 
 
@@ -1531,6 +1699,8 @@ def sec7_dispatch_policy(request, policy_pk):
     policy = get_object_or_404(CouncilPolicy, pk=policy_pk)
     if request.method == 'POST':
         target_role = request.POST.get('target_role', User.Roles.COUNCIL_CHAIRMAN).strip()
+        if target_role not in ALLOWED_SEC7_TARGETS:
+            return HttpResponseForbidden("الجهة المستهدفة غير مصرح بها لإحالة اللوائح والسياسات في القسم السابع.")
         notes = request.POST.get('notes', '').strip()
         role_labels = dict(User.Roles.choices)
         target_label = role_labels.get(target_role, target_role)
@@ -1587,6 +1757,8 @@ def sec7_dispatch_nomination(request, nomination_pk):
     nomination = get_object_or_404(BoardNomination, pk=nomination_pk)
     if request.method == 'POST':
         target_role = request.POST.get('target_role', User.Roles.MINISTER).strip()
+        if target_role not in ALLOWED_SEC7_TARGETS:
+            return HttpResponseForbidden("الجهة المستهدفة غير مصرح بها لإحالة ملفات الترشيح في القسم السابع.")
         notes = request.POST.get('notes', '').strip()
         role_labels = dict(User.Roles.choices)
         target_label = role_labels.get(target_role, target_role)

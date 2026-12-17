@@ -158,6 +158,7 @@
                     <td>
                         {% if u.institution %}
                         <span class="fw-bold text-primary"><i class="fa-solid fa-building-columns me-1"></i> {{ u.institution.name }}</span>
+                        {% if u.college %}<div class="small text-success"><i class="fa-solid fa-landmark me-1"></i> {{ u.college.name }}</div>{% endif %}
                         {% else %}
                         <span class="text-muted">المجلس / عام</span>
                         {% endif %}
@@ -286,6 +287,15 @@
                                                     {% endfor %}
                                                 </select>
                                             </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-bold">الكلية المرتبطة (لعميد/مسؤول جودة الكلية):</label>
+                                                <select name="college_id" class="form-select form-select-sm">
+                                                    <option value="">-- بدون كلية محددة --</option>
+                                                    {% for col in colleges %}
+                                                    <option value="{{ col.id }}" {% if u.college_id == col.id %}selected{% endif %}>{{ col.name }} ({{ col.institution.name }})</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
                                         </div>
                                         <div class="modal-footer">
                                             <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
@@ -396,6 +406,15 @@
                                                 </select>
                                             </div>
                                             <div class="mb-3">
+                                                <label class="form-label fw-bold">الكلية المرتبطة (لعميد الكلية / مسؤول جودة الكلية):</label>
+                                                <select name="college_id" class="form-select">
+                                                    <option value="">-- بدون كلية محددة --</option>
+                                                    {% for col in colleges %}
+                                                    <option value="{{ col.id }}" {% if u.college_id == col.id %}selected{% endif %}>{{ col.name }} — {{ col.institution.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
                                                 <label class="form-label fw-bold">سبب ومبررات تعديل الدور:</label>
                                                 <textarea name="change_reason" class="form-control" rows="2" placeholder="قرار مجلس، تكليف رسمي..."></textarea>
                                             </div>
@@ -436,6 +455,15 @@
                                                     <option value="">-- بدون مؤسسة / موظف مجلس --</option>
                                                     {% for inst in institutions %}
                                                     <option value="{{ inst.id }}" {% if u.institution_id == inst.id %}selected{% endif %}>{{ inst.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label fw-bold">ربط بالكلية (اختياري لعميد/مسؤول جودة الكلية):</label>
+                                                <select name="college_id" class="form-select">
+                                                    <option value="">-- بدون كلية محددة --</option>
+                                                    {% for col in colleges %}
+                                                    <option value="{{ col.id }}" {% if u.college_id == col.id %}selected{% endif %}>{{ col.name }} — {{ col.institution.name }}</option>
                                                     {% endfor %}
                                                 </select>
                                             </div>
@@ -529,6 +557,15 @@
                                 <option value="">-- بدون مؤسسة / موظف مجلس / محكم --</option>
                                 {% for inst in institutions %}
                                 <option value="{{ inst.id }}">{{ inst.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">الكلية التابع لها (لعميد/مسؤول جودة الكلية):</label>
+                            <select name="college_id" class="form-select form-select-sm">
+                                <option value="">-- بدون كلية محددة --</option>
+                                {% for col in colleges %}
+                                <option value="{{ col.id }}">{{ col.name }} — {{ col.institution.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>

@@ -1,0 +1,354 @@
+{% extends 'base.html' %}
+{% block title %}بوابة طلبات افتتاح الكليات والأقسام والبرامج وتقييم الجاهزية{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header Banner -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0b3b2c 0%, #0f5132 55%, #1d4ed8 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    <i class="fa-solid fa-door-open me-1"></i> قسم مستقل — دورة طلبات الافتتاح وتقييم الجاهزية (6 مراحل)
+                </span>
+                <h3 class="fw-bold mb-1">بوابة افتتاح البرامج والأقسام والكليات والترخيص الوزاري</h3>
+                <p class="mb-0 text-white-50 small">
+                    دورة متكاملة: التدرج الجامعي (الجودة ← العميد ← الرئيس) ← الفحص المبدئي والترخيص الأولي (الوزارة) ← استكمال التجهيزات ← تقييم مجلس الاعتماد ← المجلس الأعلى والترخيص النهائي والطاقة الاستيعابية.
+                </p>
+            </div>
+            {% if can_create %}
+            <button type="button" class="btn btn-warning text-dark fw-bold px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#newOpeningModal">
+                <i class="fa-solid fa-plus-circle me-1"></i> تقديم طلب افتتاح جديد
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="row g-3 mb-4 text-center">
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100"><div class="fs-3 fw-bold text-dark">{{ stats.total }}</div><div class="small text-muted">إجمالي الطلبات</div></div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100 border-top border-3 border-primary"><div class="fs-3 fw-bold text-primary">{{ stats.ministry_screening }}</div><div class="small text-muted">فحص مبدئي (الوزارة)</div></div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100 border-top border-3 border-info"><div class="fs-3 fw-bold text-info">{{ stats.caqa_review }}</div><div class="small text-muted">الأمانة واللجنة الفنية</div></div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100 border-top border-3 border-warning"><div class="fs-3 fw-bold text-warning">{{ stats.board_pending }}</div><div class="small text-muted">توصية مجلس الإدارة</div></div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100 border-top border-3 border-danger"><div class="fs-3 fw-bold text-danger">{{ stats.ministry_final }}</div><div class="small text-muted">بانتظار الترخيص الوزاري</div></div>
+        </div>
+        <div class="col-6 col-md-2">
+            <div class="card border-0 shadow-sm p-3 h-100 border-top border-3 border-success"><div class="fs-3 fw-bold text-success">{{ stats.licensed }}</div><div class="small text-muted">كيانات مرخّصة رسمياً</div></div>
+        </div>
+    </div>
+
+    <!-- Requests Table -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="fw-bold mb-0 text-primary"><i class="fa-solid fa-folder-open me-2"></i> قائمة طلبات الافتتاح وتقييم الجاهزية</h5>
+            <form method="get" class="d-flex gap-2 flex-wrap">
+                <select name="entity_type" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                    <option value="">جميع المستويات</option>
+                    {% for code, label in entity_types %}
+                    <option value="{{ code }}" {% if entity_filter == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <select name="stage" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                    <option value="">جميع المراحل</option>
+                    {% for code, label in stage_choices %}
+                    <option value="{{ code }}" {% if stage_filter == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الطلب</th>
+                            <th>المؤسسة التعليمية</th>
+                            <th>نوع ومسمى الكيان المقترح</th>
+                            <th>السعة المقترحة/المعتمدة</th>
+                            <th>المرحلة الحالية</th>
+                            <th>الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in requests_list %}
+                        <tr>
+                            <td class="font-monospace fw-bold text-primary">{{ r.request_number }}</td>
+                            <td class="fw-bold">{{ r.institution.name }}</td>
+                            <td>
+                                <span class="badge bg-light text-dark border mb-1">{{ r.get_entity_type_display }}</span>
+                                <span class="badge bg-info bg-opacity-25 text-dark mb-1">{{ r.get_accreditation_scope_display }}</span>
+                                <div class="fw-bold">{{ r.proposed_name }}</div>
+                                {% if r.target_college %}<div class="text-muted">الكلية الحاضنة: {{ r.target_college.name }}</div>{% endif %}
+                                {% if r.initial_license_number %}<div class="text-success small"><i class="fa-solid fa-file-shield me-1"></i> ترخيص أولي: {{ r.initial_license_number }}</div>{% endif %}
+                            </td>
+                            <td>
+                                {% if r.approved_seat_capacity %}
+                                <span class="badge bg-success">{{ r.approved_seat_capacity }} مقعداً (معتمد)</span>
+                                {% else %}
+                                <span class="text-muted">{{ r.proposed_capacity }} مقترح</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge {% if r.stage == 'STAGE_6_LICENSED' %}bg-success{% elif r.stage == 'STAGE_2_MINISTRY_REJECTED' or r.stage == 'STAGE_6_DENIED' %}bg-danger{% elif r.stage == 'STAGE_3_DEFICIENCY' %}bg-warning text-dark{% else %}bg-primary{% endif %}">
+                                    {{ r.get_stage_display }}
+                                </span>
+                                {% if r.stage == 'STAGE_6_LICENSED' %}
+                                    {% if r.admissions_activated %}
+                                    <div class="small text-success fw-bold mt-1"><i class="fa-solid fa-check-double me-1"></i> مفعّل بالتنسيق ({{ r.admissions_portal_code }})</div>
+                                    {% elif r.license_status == 'ACTIVE' %}
+                                    <div class="small text-warning text-dark fw-bold mt-1"><i class="fa-solid fa-hourglass-half me-1"></i> بانتظار الخطوة الأخيرة (6ج): تفعيل القبول والتنسيق</div>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                            <td>
+                                <a href="{% url 'institutions:opening_detail' r.pk %}" class="btn btn-sm btn-primary fw-bold">
+                                    <i class="fa-solid fa-eye me-1"></i> فتح الملف (6 مراحل)
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center py-4 text-muted">لا توجد طلبات افتتاح مسجلة حالياً ضمن نطاق صلاحيتك.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Licensed Entities Registry -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-success text-white fw-bold">
+            <i class="fa-solid fa-certificate me-2"></i> سجل البرامج والأقسام والكليات المرخصة رسمياً بالقرارات الوزارية ({{ licensed_list|length }})
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr><th>رقم القرار الوزاري</th><th>الجامعة</th><th>الكيان المرخّص</th><th>النوع</th><th>الطاقة الاستيعابية</th><th>إخطار القبول والتنسيق</th><th>ملف الجاهزية</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for lr in licensed_list %}
+                        <tr>
+                            <td class="font-monospace fw-bold text-success">{{ lr.ministerial_license_number }}</td>
+                            <td>{{ lr.institution.name }}</td>
+                            <td class="fw-bold">{{ lr.proposed_name }}</td>
+                            <td>{{ lr.get_entity_type_display }}</td>
+                            <td><span class="badge bg-primary">{{ lr.approved_seat_capacity }} مقعداً</span></td>
+                            <td>
+                                {% if lr.admissions_activated %}
+                                <span class="badge bg-success"><i class="fa-solid fa-check-double me-1"></i> مفعّل بالتنسيق الموحد</span>
+                                {% if lr.admissions_portal_code %}<div class="font-monospace small text-primary mt-1">{{ lr.admissions_portal_code }}</div>{% endif %}
+                                {% elif lr.license_status != 'ACTIVE' %}
+                                <span class="badge bg-danger">{{ lr.get_license_status_display }}</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark"><i class="fa-solid fa-hourglass-half me-1"></i> بانتظار التفعيل (المرحلة 6ج — القبول والتنسيق)</span>
+                                {% endif %}
+                            </td>
+                            <td><a href="{% url 'institutions:opening_detail' lr.pk %}" class="btn btn-sm btn-outline-success py-0">عرض</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center py-3 text-muted">لا توجد تراخيص افتتاح صادرة بعد.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Modal: Create New Opening Request -->
+{% if can_create %}
+<div class="modal fade" id="newOpeningModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post" action="{% url 'institutions:opening_create' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-circle-plus me-2"></i> تقديم طلب افتتاح كيان أكاديمي جديد</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start small">
+                    <div class="row g-2 mb-3">
+                        {% if all_institutions %}
+                        <div class="col-md-12">
+                            <label class="form-label fw-bold text-primary">المؤسسة التعليمية (الجامعة) <span class="text-danger">*</span></label>
+                            <select name="institution_id" class="form-select form-select-sm" required>
+                                <option value="">-- اختر المؤسسة التعليمية --</option>
+                                {% for inst in all_institutions %}
+                                <option value="{{ inst.pk }}">{{ inst.name }} ({{ inst.get_institution_type_display }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% endif %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">نوع الكيان المطلوب افتتاحه <span class="text-danger">*</span></label>
+                            <select name="entity_type" id="openingEntityType" class="form-select form-select-sm" onchange="toggleTargetCollege()" required>
+                                {% for code, label in allowed_entity_types %}
+                                <option value="{{ code }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if not can_open_new_college %}
+                            <small class="text-muted">صلاحيتك تشمل افتتاح الأقسام والبرامج التابعة لكليتك فقط.</small>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6" id="targetCollegeDiv">
+                            <label class="form-label fw-bold">الكلية الحاضنة <span class="text-danger">*</span></label>
+                            <select name="target_college_id" id="targetCollegeSelect" class="form-select form-select-sm">
+                                {% if user_colleges|length != 1 %}
+                                <option value="">-- اختر الكلية الحاضنة (إلزامي للأقسام والبرامج) --</option>
+                                {% endif %}
+                                {% for col in user_colleges %}
+                                <option value="{{ col.pk }}" {% if user_colleges|length == 1 %}selected{% endif %}>
+                                    {{ col.name }}{% if col.ministry_license_number %} [ترخيص الكلية: {{ col.ministry_license_number }}]{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">اسم الكلية / القسم / البرنامج المقترح <span class="text-danger">*</span></label>
+                            <input type="text" name="proposed_name" class="form-control form-control-sm" placeholder="مثال: بكالوريوس الذكاء الاصطناعي / كلية الصيدلة" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">الرمز المقترح</label>
+                            <input type="text" name="proposed_code" class="form-control form-control-sm font-monospace" placeholder="AI-2026">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">المجال التخصصي</label>
+                            <input type="text" name="specialization_field" class="form-control form-control-sm" placeholder="طبي / هندسي / حاسوب">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">الدرجة العلمية (للبرامج)</label>
+                            <select name="degree_level" class="form-select form-select-sm">
+                                <option value="">—</option>
+                                {% for code, label in degree_levels %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">الطاقة الاستيعابية المقترحة (مقاعد)</label>
+                            <input type="number" name="proposed_capacity" value="60" min="5" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">العام الجامعي المستهدف</label>
+                            <input type="text" name="academic_year" value="2026/2027" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">نطاق الاعتماد المطلوب (قانون 13/2005)</label>
+                            <select name="accreditation_scope" id="accreditationScopeSelect" class="form-select form-select-sm">
+                                {% for code, label in accreditation_scopes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-success">القطاع الأكاديمي التخصصي (لتوليد مؤشرات الجاهزية التخصصية)</label>
+                            <select name="academic_sector" class="form-select form-select-sm">
+                                {% for code, label in sector_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-12" id="foundingProgramsDiv" style="display:none;">
+                            <label class="form-label fw-bold text-primary">الأقسام / البرامج التأسيسية المقترحة مع الكلية الجديدة (برنامجين أو قسمين على الأقل وفق المعيار COL-4)</label>
+                            <textarea name="founding_programs_summary" rows="2" class="form-control form-control-sm" placeholder="مثال: 1- بكالوريوس الصيدلة السريرية، 2- بكالوريوس العلوم الصيدلانية..."></textarea>
+                        </div>
+                    </div>
+
+                    {% if user_is_private_inst or user.is_superuser %}
+                    <div class="card border-warning bg-warning bg-opacity-10 p-3 mb-3">
+                        <h6 class="fw-bold text-dark small mb-2">
+                            <i class="fa-solid fa-building-shield text-warning me-1"></i>
+                            متطلبات التعليم العالي الأهلي (المادة 6 من قانون 13 لسنة 2005م — الضمان البنكي 10% والنظام الأساسي):
+                        </h6>
+                        <div class="row g-2">
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">رأس المال المصرح به</label>
+                                <input type="number" step="0.01" name="declared_capital_amount" class="form-control form-control-sm" placeholder="مثال: 100000000">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">قيمة الضمان البنكي (≥10%)</label>
+                                <input type="number" step="0.01" name="bank_guarantee_amount" class="form-control form-control-sm" placeholder="10% من رأس المال">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">رقم خطاب الضمان البنكي</label>
+                                <input type="text" name="bank_guarantee_number" class="form-control form-control-sm font-monospace" placeholder="BG-2026-...">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">البنك المصدر للضمان</label>
+                                <input type="text" name="bank_guarantee_bank_name" class="form-control form-control-sm" placeholder="مثال: بنك التضامن / الكريمي">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">ملف خطاب الضمان البنكي (10%)</label>
+                                <input type="file" name="bank_guarantee_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">النظام الأساسي واللوائح الداخلية</label>
+                                <input type="file" name="bylaws_statute_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">وثائق ملكية / إيجار المباني</label>
+                                <input type="file" name="premises_ownership_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="card bg-light border p-3 mb-3">
+                        <h6 class="fw-bold text-primary small mb-2"><i class="fa-solid fa-paperclip me-1"></i> الوثائق الأساسية الأربعة المرفقة مع طلب الافتتاح (PDF / صور / Word):</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">1. قرار مجلس الجامعة بالموافقة على الافتتاح</label>
+                                <input type="file" name="university_council_decree_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">2. دراسة الجدوى الاقتصادية والمجتمعية وسوق العمل</label>
+                                <input type="file" name="feasibility_study_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">3. الخطة الدراسية وتوصيف المقررات (NARS)</label>
+                                <input type="file" name="curriculum_nars_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">4. كشوفات الكادر الأكاديمي المتفرغ والتجهيزات</label>
+                                <input type="file" name="faculty_equipment_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-0">
+                        <label class="form-label fw-bold">ملاحظات ومبررات طلب الافتتاح</label>
+                        <textarea name="submission_notes" rows="2" class="form-control form-control-sm"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-bold px-4">إنشاء الطلب وتوليد مؤشرات الجاهزية</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+function toggleTargetCollege() {
+    const et = document.getElementById('openingEntityType');
+    const div = document.getElementById('targetCollegeDiv');
+    const colSel = document.getElementById('targetCollegeSelect');
+    const fpDiv = document.getElementById('foundingProgramsDiv');
+    const scopeSel = document.getElementById('accreditationScopeSelect');
+    const isCollege = et && et.value === 'COLLEGE';
+    if (div) div.style.display = isCollege ? 'none' : 'block';
+    if (colSel) colSel.required = !isCollege;
+    if (fpDiv) fpDiv.style.display = isCollege ? 'block' : 'none';
+    if (et && scopeSel) {
+        scopeSel.value = isCollege ? 'GENERAL_AND_SPECIAL' : 'SPECIAL_ACCREDITATION';
+    }
+}
+document.addEventListener('DOMContentLoaded', toggleTargetCollege);
+</script>
+{% endif %}
+{% endblock %}

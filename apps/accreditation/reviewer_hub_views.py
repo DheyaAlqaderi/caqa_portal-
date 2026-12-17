@@ -118,10 +118,12 @@ def reviewer_hub_dashboard(request):
         )
 
     user = request.user
+    prog_ind_cnt = StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count()
+    med_ind_cnt = StandardIndicator.objects.filter(category__track=AccreditationTrackType.MEDICAL_PROGRAMMATIC).count()
     track_indicator_counts = {
         AccreditationTrackType.INSTITUTIONAL: StandardIndicator.objects.filter(category__track=AccreditationTrackType.INSTITUTIONAL).count(),
-        AccreditationTrackType.PROGRAMMATIC: StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count(),
-        AccreditationTrackType.MEDICAL_PROGRAMMATIC: StandardIndicator.objects.filter(category__track=AccreditationTrackType.MEDICAL_PROGRAMMATIC).count(),
+        AccreditationTrackType.PROGRAMMATIC: prog_ind_cnt,
+        AccreditationTrackType.MEDICAL_PROGRAMMATIC: med_ind_cnt or prog_ind_cnt,
     }
 
     raw_chair_apps = AccreditationApplication.objects.filter(
@@ -186,8 +188,12 @@ def reviewer_hub_dashboard(request):
         all_my_member_tasks = list(
             ReviewerTaskAssignment.objects.filter(assigned_to=user)
             .select_related('application__institution', 'assigned_by', 'standard_category')
+            .prefetch_related('standard_categories', 'assigned_indicators')
             .order_by('-created_at')
         )
+        for mt in all_my_member_tasks:
+            mt.target_indicators_list = list(mt.get_target_indicators())
+            mt.works_list = mt.get_works_list()
         pending_tasks_badge = sum(1 for t in all_my_member_tasks if t.status == ReviewerTaskAssignment.TaskStatus.ASSIGNED)
         sections_meta = [
             {'num': 1, 'title': '1. التكليفات الواردة وإقرار النزاهة (COI)', 'icon': 'fa-file-signature', 'badge': pending_coi_badge, 'total': len(entries)},
@@ -195,6 +201,7 @@ def reviewer_hub_dashboard(request):
             {'num': 3, 'title': '3. مهامي المسندة من رئيس الفريق ورفع تقاريرها', 'icon': 'fa-clipboard-list', 'badge': pending_tasks_badge, 'total': len(all_my_member_tasks)},
         ]
 
+    from apps.standards.models import RubricEvaluationLevel
     context = {
         'active_mode': active_mode,
         'active_section': active_section,
@@ -205,5 +212,6 @@ def reviewer_hub_dashboard(request):
         'sections_meta': sections_meta,
         'entries': entries,
         'all_my_member_tasks': all_my_member_tasks,
+        'score_levels': RubricEvaluationLevel.choices,
     }
     return render(request, 'dashboard/roles/reviewer_hub.html', context)

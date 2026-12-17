@@ -1,11 +1,24 @@
 from django.urls import path
-from . import views
+from . import views, cycle_views
 
 app_name = 'surveillance'
 
 urlpatterns = [
     path('', views.surveillance_dashboard, name='dashboard'),
     path('manage/<int:decision_pk>/', views.manage_decision_surveillance, name='manage'),
+
+    # Phase 10: Unified 6-Stage Continuous Improvement & Surveillance Cycle
+    path('cycle/<int:decision_pk>/', cycle_views.cycle_detail, name='cycle_detail'),
+    path('cycle/<int:cycle_pk>/stage1/add-gap/', cycle_views.cycle_add_gap, name='cycle_add_gap'),
+    path('cycle/<int:cycle_pk>/stage2/submit-plan/', cycle_views.cycle_submit_action_plan, name='cycle_submit_action_plan'),
+    path('cycle/<int:cycle_pk>/stage2/approve-plan/', cycle_views.cycle_approve_action_plan, name='cycle_approve_action_plan'),
+    path('cycle/<int:cycle_pk>/stage2/submit-progress/', cycle_views.cycle_submit_progress_report, name='cycle_submit_progress_report'),
+    path('cycle/<int:cycle_pk>/stage3/desk-review/', cycle_views.cycle_desk_review, name='cycle_desk_review'),
+    path('cycle/<int:cycle_pk>/stage4/assign-visit/', cycle_views.cycle_assign_site_visit, name='cycle_assign_site_visit'),
+    path('cycle/<int:cycle_pk>/stage4/submit-visit-report/', cycle_views.cycle_submit_site_visit_report, name='cycle_submit_site_visit_report'),
+    path('cycle/<int:cycle_pk>/stage5/closure-report/', cycle_views.cycle_submit_closure_report, name='cycle_submit_closure_report'),
+    path('cycle/<int:cycle_pk>/stage6/docket-board/', cycle_views.cycle_docket_in_board_meeting, name='cycle_docket_board'),
+    path('cycle/<int:cycle_pk>/stage6/final-decision/', cycle_views.cycle_issue_final_board_decision, name='cycle_final_decision'),
     
     # Continuous Improvement Plan Workflow
     path('plan/<int:plan_pk>/submit/', views.plan_submit, name='plan_submit'),

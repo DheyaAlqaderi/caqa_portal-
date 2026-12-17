@@ -3,9 +3,9 @@ from .models import StandardVersion, StandardCategory, StandardIndicator
 
 @admin.register(StandardVersion)
 class StandardVersionAdmin(admin.ModelAdmin):
-    list_display = ('title', 'track', 'version_number', 'status', 'effective_date', 'adoption_decree')
-    list_filter = ('track', 'status')
-    search_fields = ('title', 'version_number', 'adoption_decree', 'changelog')
+    list_display = ('title', 'track', 'academic_sector', 'version_number', 'status', 'passing_score_threshold', 'is_locked', 'effective_date')
+    list_filter = ('track', 'academic_sector', 'status', 'is_locked')
+    search_fields = ('title', 'version_number', 'adoption_decree', 'governing_regulation_ref', 'changelog')
 
 class StandardIndicatorInline(admin.StackedInline):
     model = StandardIndicator

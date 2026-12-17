@@ -179,15 +179,22 @@
                                 <a href="{% url 'accreditation:evidence_manage' e.app.pk %}" class="btn btn-sm btn-outline-secondary fw-bold">
                                     <i class="fa-solid fa-folder-open me-1"></i> بنك الشواهد ({{ e.evidences_count }})
                                 </a>
-                                <a href="{% url 'accreditation:external_rubrics_evaluation' e.app.pk %}" class="btn btn-sm btn-success fw-bold">
-                                    <i class="fa-solid fa-star-half-stroke me-1"></i> تعبئة استمارة التقييم الخارجي (Rubrics)
-                                </a>
                                 {% if e.visit and e.visit_sent_to_team %}
-                                <a href="{% url 'site_visits:console' e.app.pk %}" class="btn btn-sm btn-outline-dark fw-bold">
-                                    <i class="fa-solid fa-calendar-check me-1"></i> خطة الزيارة الميدانية ({{ e.visit.start_date }})
+                                <a href="{% url 'accreditation:external_rubrics_evaluation' e.app.pk %}" class="btn btn-sm btn-success fw-bold">
+                                    <i class="fa-solid fa-star-half-stroke me-1"></i> تعبئة استمارة التقييم المعياري ومطابقة الشواهد
                                 </a>
+                                <a href="{% url 'site_visits:console' e.app.pk %}" class="btn btn-sm btn-outline-dark fw-bold">
+                                    <i class="fa-solid fa-calendar-check me-1"></i> {{ e.visit.plan_title }} ({{ e.visit.start_date }})
+                                </a>
+                                {% if active_mode == 'chair' %}
+                                <a href="{% url 'accreditation:team_tasks_manage' e.app.pk %}" class="btn btn-sm btn-primary fw-bold">
+                                    <i class="fa-solid fa-people-arrows me-1"></i> إرسال وتكليف عضو من الفريق
+                                </a>
+                                {% endif %}
                                 {% else %}
-                                <span class="badge bg-light text-muted border p-2">خطة الزيارة: بانتظار إرسال السكرتارية</span>
+                                <span class="badge bg-warning text-dark border p-2">
+                                    <i class="fa-solid fa-lock me-1"></i> استمارة التقييم المعياري مقفلة حتى إرسال خطة (الزيارة الأولية ومطابقة التقييم الذاتي والشواهد) من السكرتارية
+                                </span>
                                 {% endif %}
                             </div>
                             {% else %}
@@ -227,9 +234,15 @@
                                 <strong class="ms-2">{{ e.app.institution.name }}</strong>
                                 <span class="badge bg-success ms-1">تقارير مستلمة: {{ e.submitted_tasks_count }} / {{ e.all_team_tasks|length }}</span>
                             </div>
+                            {% if e.can_access_files and e.visit_sent_to_team %}
                             <a href="{% url 'accreditation:team_tasks_manage' e.app.pk %}" class="btn btn-sm btn-primary fw-bold">
                                 <i class="fa-solid fa-plus me-1"></i> توزيع مهام واستعراض تقارير الأعضاء
                             </a>
+                            {% else %}
+                            <span class="badge bg-warning text-dark border">
+                                <i class="fa-solid fa-lock me-1"></i> يُفتح بعد إرسال خطة الزيارة الأولية من السكرتارية
+                            </span>
+                            {% endif %}
                         </div>
                         <div class="card-body">
                             {% if e.all_team_tasks %}
@@ -280,7 +293,7 @@
                             <span class="badge bg-info text-dark">تقارير المهام المستلمة: {{ e.submitted_tasks_count }}</span>
                         </div>
                         <div class="card-body">
-                            {% if e.can_access_files %}
+                            {% if e.can_access_files and e.visit_sent_to_team %}
                             <div class="row g-2">
                                 <div class="col-md-6">
                                     <div class="p-2 border rounded bg-white h-100">
@@ -298,20 +311,29 @@
                                 </div>
                                 <div class="col-md-6">
                                     <div class="p-2 border rounded bg-white h-100">
-                                        <div class="fw-bold text-secondary mb-1">3. طلبات الاستيضاح والأدلة الإضافية</div>
-                                        <a href="{% url 'accreditation:reviewer_clarifications_manage' e.app.pk %}" class="btn btn-sm btn-outline-secondary fw-bold mt-2">إدارة الاستيضاحات</a>
+                                        <div class="fw-bold text-secondary mb-1">3. طلبات الاستيضاح وسجل وثائق المقيم</div>
+                                        <div class="d-flex gap-1 flex-wrap mt-2">
+                                            <a href="{% url 'accreditation:reviewer_clarifications_manage' e.app.pk %}" class="btn btn-sm btn-outline-secondary fw-bold">إدارة الاستيضاحات</a>
+                                            <a href="{% url 'accreditation:reviewer_dossier_registry' e.app.pk %}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-folder-tree me-1"></i> سجل الوثائق</a>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="col-md-6">
                                     <div class="p-2 border rounded bg-white h-100">
                                         <div class="fw-bold text-danger mb-1">4. التقرير النهائي للتقييم الخارجي (التجميع الشامل)</div>
                                         {% if e.hub %}<div class="mb-2"><span class="badge bg-warning text-dark">{{ e.hub.get_final_report_status_display }}</span></div>{% endif %}
-                                        <a href="{% url 'accreditation:final_external_report_edit' e.app.pk %}" class="btn btn-sm btn-danger fw-bold">تجميع ورفع التقرير النهائي للسكرتارية</a>
+                                        <div class="d-flex gap-1 flex-wrap">
+                                            <a href="{% url 'accreditation:final_external_report_edit' e.app.pk %}" class="btn btn-sm btn-danger fw-bold">تجميع ورفع التقرير النهائي</a>
+                                            <a href="{% url 'accreditation:final_external_report_detail' e.app.pk %}" class="btn btn-sm btn-outline-danger fw-bold">عرض الوثيقة</a>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                             {% else %}
-                            <div class="alert alert-warning py-2 mb-0">بانتظار استكمال إقرار النزاهة واستلام الملفات من السكرتارية.</div>
+                            <div class="alert alert-warning py-2 mb-0">
+                                <i class="fa-solid fa-lock me-1"></i>
+                                بانتظار استكمال إقرار النزاهة واستلام الملفات وخطة الزيارة الأولية من سكرتارية الأمانة العامة.
+                            </div>
                             {% endif %}
                         </div>
                     </div>
@@ -335,13 +357,18 @@
                     {% if all_my_member_tasks %}
                     {% for t in all_my_member_tasks %}
                     <div class="card border mb-3 shadow-sm">
-                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 flex-wrap gap-2">
                             <div>
                                 <span class="badge bg-primary font-monospace">{{ t.application.application_number }}</span>
                                 <strong class="ms-2">{{ t.title }}</strong>
                                 <span class="text-muted">({{ t.application.institution.name }})</span>
                             </div>
-                            <span class="badge {% if t.status == 'SUBMITTED' or t.status == 'ACCEPTED' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ t.get_status_display }}</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{% url 'accreditation:team_tasks_manage' t.application.pk %}" class="btn btn-xs btn-outline-primary py-0 px-2 small">
+                                    <i class="fa-solid fa-up-right-from-square me-1"></i> فتح صفحة التكليف الكاملة
+                                </a>
+                                <span class="badge {% if t.status == 'SUBMITTED' or t.status == 'ACCEPTED' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ t.get_status_display }}</span>
+                            </div>
                         </div>
                         <div class="card-body">
                             <div class="mb-2"><strong>التعليمات من رئيس الفريق ({{ t.assigned_by.get_full_name|default:t.assigned_by.username }}):</strong> {{ t.instructions }}</div>
@@ -349,6 +376,27 @@
                             <form method="POST" action="{% url 'accreditation:team_task_submit' t.pk %}" enctype="multipart/form-data">
                                 {% csrf_token %}
                                 <input type="hidden" name="from_hub" value="1">
+                                {% if t.target_indicators_list %}
+                                <div class="p-2 bg-light border rounded mb-2">
+                                    <div class="fw-bold text-primary mb-2"><i class="fa-solid fa-list-check me-1"></i> تقييم المؤشرات المحددة لك (Rubrics):</div>
+                                    {% for ind in t.target_indicators_list %}
+                                    <div class="row g-2 align-items-center mb-1">
+                                        <div class="col-md-5"><span class="badge bg-secondary me-1">{{ ind.code }}</span> {{ ind.title|truncatewords:10 }}</div>
+                                        <div class="col-md-3">
+                                            <select name="score_ind_{{ ind.id }}" class="form-select form-select-sm">
+                                                <option value="">-- التقييم --</option>
+                                                {% for code, label in score_levels %}
+                                                <option value="{{ code }}">{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="text" name="notes_ind_{{ ind.id }}" class="form-control form-control-sm" placeholder="ملاحظات التحقق من الشاهد...">
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
                                 <div class="mb-2">
                                     <label class="form-label fw-bold mb-1">تقرير إنجاز المهمة: <span class="text-danger">*</span></label>
                                     <textarea name="member_report_content" rows="2" class="form-control form-control-sm" required placeholder="اكتب تقريرك التفصيلي ونتائج فحصك للمعيار..."></textarea>
@@ -357,8 +405,18 @@
                                     <label class="form-label fw-bold mb-1">الملاحظات ونقاط القوة والقصور والأدلة المرصودة:</label>
                                     <input type="text" name="member_findings" class="form-control form-control-sm" placeholder="ملاحظاتك وأبرز الشواهد...">
                                 </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">عنوان الدليل / الوثيقة المرفقة (اختياري):</label>
+                                        <input type="text" name="evidence_title" class="form-control form-control-sm" placeholder="مثال: محضر مطابقة الشواهد">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold mb-1">إرفاق ملف دليل داعم (PDF / صور / Word):</label>
+                                        <input type="file" name="member_attachment" class="form-control form-control-sm">
+                                    </div>
+                                </div>
                                 <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
-                                    <i class="fa-solid fa-paper-plane me-1"></i> تسليم تقرير المهمة إلى رئيس الفريق
+                                    <i class="fa-solid fa-paper-plane me-1"></i> تسليم التقييم وتقرير المهمة إلى رئيس الفريق
                                 </button>
                             </form>
                             {% else %}

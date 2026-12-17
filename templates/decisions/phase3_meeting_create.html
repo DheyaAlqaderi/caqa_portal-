@@ -77,11 +77,65 @@
                         </div>
                     </div>
 
-                    <!-- 2. Optional Grievances requiring Board Vote -->
+                    <!-- 1b. Select Opening Requests elevated from Secretary General -->
+                    <div class="card border-success mb-4">
+                        <div class="card-header bg-success text-white fw-bold">
+                            <i class="fa-solid fa-door-open me-2"></i> 1ب. إدراج ملفات طلبات افتتاح الكليات والأقسام والبرامج الواردة من أمين عام المجلس
+                        </div>
+                        <div class="card-body">
+                            {% for op in available_openings %}
+                            <div class="form-check p-3 border rounded mb-2 bg-light">
+                                <input class="form-check-input" type="checkbox" name="opening_ids" value="{{ op.pk }}" id="open_{{ op.pk }}" {% if preselected_opening_id == op.pk|stringformat:"s" %}checked{% endif %}>
+                                <label class="form-check-label d-block" for="open_{{ op.pk }}">
+                                    <span class="font-monospace fw-bold text-success">{{ op.request_number }}</span> —
+                                    <strong>{{ op.institution.name }}</strong>
+                                    ({{ op.get_entity_type_display }}: <strong>{{ op.proposed_name }}</strong>)
+                                    <span class="badge bg-primary ms-1">السعة المقترحة ميدانياً: {{ op.field_recommended_capacity|default:op.proposed_capacity }} مقعداً</span>
+                                    {% if op.secgen_endorsement_notes %}<div class="small text-muted mt-1">{{ op.secgen_endorsement_notes|truncatechars:140 }}</div>{% endif %}
+                                </label>
+                            </div>
+                            {% empty %}
+                            <div class="text-muted small">لا توجد ملفات طلبات افتتاح جديدة واردة من أمين عام المجلس بانتظار الإدراج حالياً.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2a. Rebuilt Registry Grievances Ready for Formal Voting Session (5-File Complete Docket) -->
+                    <div class="card border-danger mb-4">
+                        <div class="card-header bg-danger text-white fw-bold">
+                            <i class="fa-solid fa-scale-balanced me-2"></i> 2. إدراج ملفات التظلمات الموقّعة قانونياً للتصويت (تُدرج كافة التقارير الـ 5 مع سند الإخلاء المالي)
+                        </div>
+                        <div class="card-body">
+                            {% for grv in available_registry_grievances %}
+                            <div class="form-check p-3 border rounded mb-2 {% if grv.finance_clearance_status == 'CLEARED' %}bg-light{% else %}bg-warning bg-opacity-10 border-warning{% endif %}">
+                                <input class="form-check-input" type="checkbox" name="registry_grievance_ids" value="{{ grv.pk }}" id="rgrv_{{ grv.pk }}"
+                                       {% if grv.finance_clearance_status != 'CLEARED' %}disabled{% elif preselected_registry_grievance_id == grv.pk|stringformat:"s" %}checked{% endif %}>
+                                <label class="form-check-label d-block" for="rgrv_{{ grv.pk }}">
+                                    <span class="font-monospace fw-bold text-danger">{{ grv.grievance_number }}</span> —
+                                    <strong>{{ grv.institution.name }}</strong>
+                                    <span class="badge bg-info text-dark ms-1">توصية اللجنة: {{ grv.committee.get_committee_recommendation_display }}</span>
+                                    <span class="badge bg-success ms-1"><i class="fa-solid fa-signature me-1"></i>موقّع من الشؤون القانونية</span>
+                                    {% if grv.finance_clearance_status == 'CLEARED' %}
+                                    <span class="badge bg-primary ms-1"><i class="fa-solid fa-file-invoice-dollar me-1"></i>سند إخلاء مالي: {{ grv.finance_clearance_number }}</span>
+                                    {% else %}
+                                    <span class="badge bg-danger ms-1"><i class="fa-solid fa-ban me-1"></i>بانتظار سند الإخلاء المالي من مدير عام الشؤون المالية (لا يمكن إدراجه بعد)</span>
+                                    {% endif %}
+                                    <div class="small text-muted mt-1">
+                                        يُدرج تلقائياً: (1) ملف التظلم + (2) التقييم الذاتي والشواهد + (3) التقرير النهائي للمقيم الخارجي + (4) تقرير لجنة التظلم الموقع قانونياً + (5) سند الإخلاء المالي.
+                                    </div>
+                                </label>
+                            </div>
+                            {% empty %}
+                            <div class="text-muted small">لا توجد ملفات تظلمات مكتملة وموقّعة قانونياً بانتظار الإدراج في جلسة تصويت حالياً.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2b. Optional Legacy Grievances requiring Board Vote -->
                     {% if available_grievances %}
                     <div class="card border-warning mb-4">
                         <div class="card-header bg-warning text-dark fw-bold">
-                            <i class="fa-solid fa-scale-balanced me-2"></i> 2. إدراج تظلمات تتطلب تصويت الأعضاء (اختياري)
+                            <i class="fa-solid fa-scale-balanced me-2"></i> 2ب. تظلمات إضافية (اختياري)
                         </div>
                         <div class="card-body">
                             {% for gr in available_grievances %}

@@ -104,6 +104,7 @@ def get_authorized_recipients(sender):
         User.Roles.DG_QUALITY,
         User.Roles.DG_FINANCE_ADMIN,
         User.Roles.IT_DIRECTOR,
+        User.Roles.MEDIA_DIRECTOR,
     ]
     if sender.role in directorates:
         allowed_roles = list(directorates) + [

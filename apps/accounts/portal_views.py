@@ -63,23 +63,23 @@ def secretariat_dashboard(request):
     if not (user.is_superuser or user.role in SECRETARIAT_ROLES):
         raise PermissionDenied("غير مصرح لك بدخول بوابة الأمانة العامة والإدارات الفنية.")
 
-    # Unified Secretariat (COUNCIL_SECRETARY) goes directly into the 9-Section Central Hub
-    if user.role == User.Roles.COUNCIL_SECRETARY and not request.GET.get('legacy'):
+    # Unified Secretariat (COUNCIL_SECRETARY) goes unconditionally into the 9-Section Central Hub
+    if user.role == User.Roles.COUNCIL_SECRETARY:
         from apps.accreditation.secretariat_hub_views import secretariat_hub_dashboard
         return secretariat_hub_dashboard(request)
 
-    # DG Accreditation & Licensing goes directly into its dedicated 4-Section Hub
-    if user.role == User.Roles.DG_ACCREDITATION and not request.GET.get('legacy'):
+    # DG Accreditation & Licensing goes unconditionally into its dedicated 4-Section Hub
+    if user.role == User.Roles.DG_ACCREDITATION:
         from apps.accreditation.dg_accreditation_hub_views import dg_accreditation_hub_dashboard
         return dg_accreditation_hub_dashboard(request)
 
-    # DG Evaluation & External Review goes directly into its dedicated 5-Section Hub
-    if user.role == User.Roles.DG_EVALUATION and not request.GET.get('legacy'):
+    # DG Evaluation & External Review goes unconditionally into its dedicated 5-Section Hub
+    if user.role == User.Roles.DG_EVALUATION:
         from apps.accreditation.dg_evaluation_hub_views import dg_evaluation_hub_dashboard
         return dg_evaluation_hub_dashboard(request)
 
-    # Secretary General goes directly into his dedicated 4-Section Executive Hub
-    if user.role == User.Roles.COUNCIL_SECRETARY_GENERAL and not request.GET.get('legacy'):
+    # Secretary General goes unconditionally into his dedicated 4-Section Executive Hub
+    if user.role == User.Roles.COUNCIL_SECRETARY_GENERAL:
         from apps.accreditation.secgen_hub_views import secgen_hub_dashboard
         return secgen_hub_dashboard(request)
 
@@ -342,7 +342,10 @@ def institution_dashboard(request):
     ممارسة حق الرد المؤسسي، فواتير ورسوم الاعتماد، الرقابة والتحسين السنوي، والطعون.
     """
     user = request.user
-    if not (user.is_superuser or user.role == User.Roles.INSTITUTION_OFFICER or user.is_institution_rep):
+    # Strict college isolation: College Dean / College Quality Officer belong exclusively to College Portal
+    if not user.is_superuser and user.role in [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.COLLEGE_DEAN]:
+        return redirect('portal:college_dashboard')
+    if not (user.is_superuser or user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]):
         raise PermissionDenied("غير مصرح لك بدخول بوابة ممثل المؤسسة التعليمية.")
 
     inst = user.institution
@@ -365,10 +368,13 @@ def institution_dashboard(request):
         application__institution=inst
     ).select_related('application', 'fee_schedule').order_by('-issued_at') if inst else Invoice.objects.none()
 
-    # مؤشرات المسار الوطني
+    # مؤشرات المسار الوطني (مع احتساب المسار الطبي fallback إلى البرامجي عند عدم وجود مؤشرات طبية منفصلة)
+    prog_ind_count = StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count()
+    med_ind_count = StandardIndicator.objects.filter(category__track=AccreditationTrackType.MEDICAL_PROGRAMMATIC).count()
     track_indicator_counts = {
         AccreditationTrackType.INSTITUTIONAL: StandardIndicator.objects.filter(category__track=AccreditationTrackType.INSTITUTIONAL).count(),
-        AccreditationTrackType.PROGRAMMATIC: StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count(),
+        AccreditationTrackType.PROGRAMMATIC: prog_ind_count,
+        AccreditationTrackType.MEDICAL_PROGRAMMATIC: med_ind_count or prog_ind_count,
     }
 
     # تفصيل ملفات الطلبات النشطة مع نسب الإنجاز الذاتي
@@ -422,6 +428,18 @@ def institution_dashboard(request):
     accredited_count = decisions_qs.filter(decision_type=AccreditationDecision.DecisionType.FULL_ACCREDITATION).count()
     conditional_count = decisions_qs.filter(decision_type=AccreditationDecision.DecisionType.CONDITIONAL_ACCREDITATION).count()
 
+    from apps.institutions.license_vault_views import get_scoped_licenses_queryset
+    from apps.institutions.models import HigherEducationLicense
+    scoped_licenses = get_scoped_licenses_queryset(user)
+    vault_final_count = scoped_licenses.filter(
+        license_type=HigherEducationLicense.LicenseType.FINAL,
+        status=HigherEducationLicense.LicenseStatus.ACTIVE,
+    ).count()
+    vault_initial_count = scoped_licenses.filter(
+        license_type=HigherEducationLicense.LicenseType.INITIAL,
+        status=HigherEducationLicense.LicenseStatus.ACTIVE,
+    ).count()
+
     context = {
         'institution': inst,
         'active_tab': active_tab,
@@ -442,6 +460,9 @@ def institution_dashboard(request):
         'unpaid_invoices_count': unpaid_invoices.count(),
         'accredited_count': accredited_count,
         'conditional_count': conditional_count,
+        'vault_licenses_count': scoped_licenses.count(),
+        'vault_final_count': vault_final_count,
+        'vault_initial_count': vault_initial_count,
         'user_role': user.role,
     }
     return render(request, 'dashboard/roles/institution_dashboard.html', context)
@@ -498,6 +519,10 @@ def president_dashboard(request):
     invoices = Invoice.objects.filter(application__institution=inst).select_related('application', 'fee_schedule').order_by('-issued_at') if inst else Invoice.objects.none()
     unpaid_total = sum(inv.total_amount for inv in invoices.filter(status=Invoice.PaymentStatus.UNPAID))
 
+    from apps.institutions.license_vault_views import get_scoped_licenses_queryset
+    from apps.institutions.models import HigherEducationLicense
+    scoped_licenses = get_scoped_licenses_queryset(user)
+
     context = {
         'institution': inst,
         'active_tab': active_tab,
@@ -517,6 +542,15 @@ def president_dashboard(request):
         'active_certs_count': active_certs.count(),
         'conditional_certs_count': conditional_certs.count(),
         'colleges_count': colleges.count(),
+        'vault_licenses_count': scoped_licenses.count(),
+        'vault_final_count': scoped_licenses.filter(
+            license_type=HigherEducationLicense.LicenseType.FINAL,
+            status=HigherEducationLicense.LicenseStatus.ACTIVE,
+        ).count(),
+        'vault_initial_count': scoped_licenses.filter(
+            license_type=HigherEducationLicense.LicenseType.INITIAL,
+            status=HigherEducationLicense.LicenseStatus.ACTIVE,
+        ).count(),
         'user_role': user.role,
     }
     return render(request, 'dashboard/roles/president_dashboard.html', context)
@@ -557,11 +591,25 @@ def college_dashboard(request):
         elif user.institution:
             college = College.objects.filter(institution=user.institution).first()
     else:
-        # College Dean or College Quality Officer
-        if user.college:
-            college = user.college
-        elif user.institution:
-            college = College.objects.filter(institution=user.institution).first()
+        # College Dean or College Quality Officer — strict college isolation (never fall back to an unrelated college)
+        col_qs = College.objects.select_related(
+            'institution', 'dean_user', 'quality_officer_user'
+        ).prefetch_related('departments', 'programs')
+        if user.college_id:
+            college = col_qs.filter(pk=user.college_id).first()
+        elif user.role == User.Roles.COLLEGE_DEAN:
+            qs = col_qs.filter(dean_user=user)
+            if user.institution_id:
+                qs = qs.filter(institution_id=user.institution_id)
+            college = qs.first()
+        elif user.role == User.Roles.COLLEGE_QUALITY_OFFICER:
+            qs = col_qs.filter(quality_officer_user=user)
+            if user.institution_id:
+                qs = qs.filter(institution_id=user.institution_id)
+            college = qs.first()
+
+        if college and target_college_id and target_college_id.isdigit() and int(target_college_id) != college.id:
+            raise PermissionDenied("محظور: لا تملك صلاحية الاطلاع على بيانات كلية أخرى غير كليتك.")
 
     if not college:
         messages.warning(request, "لم يتم تحديد أو ربط حسابك بكلية معينة حتى الآن. يرجى مراجعة رئاسة الجامعة أو مدير النظام.")
@@ -624,6 +672,32 @@ def college_dashboard(request):
 
     active_tab = request.GET.get('tab', 'programs')  # 'programs', 'departments', 'applications', 'self_study'
 
+    from apps.institutions.license_vault_views import get_scoped_licenses_queryset
+    from apps.institutions.models import HigherEducationLicense, AcademicProgram
+    from apps.institutions.views import _get_assignable_users_for_institution
+
+    scoped_licenses = get_scoped_licenses_queryset(user, institution=college.institution, college=college)
+    usable_final_licenses = scoped_licenses.filter(
+        license_type=HigherEducationLicense.LicenseType.FINAL,
+        status=HigherEducationLicense.LicenseStatus.ACTIVE,
+    )
+
+    can_manage_college_dean_ops = (
+        user.is_superuser
+        or user.role == User.Roles.ADMIN
+        or (user.role == User.Roles.UNIVERSITY_PRESIDENT and user.institution_id == college.institution_id)
+        or (user.role == User.Roles.COLLEGE_DEAN and (college.dean_user_id == user.id or user.college_id == college.id))
+    )
+    assignable_qo_users = (
+        _get_assignable_users_for_institution(
+            college.institution,
+            target_role=User.Roles.COLLEGE_QUALITY_OFFICER,
+            exclude_user_id=user.pk,
+        )
+        if can_manage_college_dean_ops
+        else User.objects.none()
+    )
+
     context = {
         'college': college,
         'institution': college.institution,
@@ -639,9 +713,20 @@ def college_dashboard(request):
         'total_departments_count': departments.count(),
         'active_apps_count': apps_qs.exclude(status__in=[ApplicationStatus.FULL_ACCREDITATION, ApplicationStatus.DENIED]).count(),
         'accredited_programs_count': apps_qs.filter(status=ApplicationStatus.FULL_ACCREDITATION).count(),
+        'vault_licenses_count': scoped_licenses.count(),
+        'vault_final_count': usable_final_licenses.count(),
+        'vault_initial_count': scoped_licenses.filter(
+            license_type=HigherEducationLicense.LicenseType.INITIAL,
+            status=HigherEducationLicense.LicenseStatus.ACTIVE,
+        ).count(),
+        'usable_final_licenses': usable_final_licenses,
         'is_dean': user.role == User.Roles.COLLEGE_DEAN or (user.role == User.Roles.UNIVERSITY_PRESIDENT and college.institution.is_single_college),
         'is_quality_officer': user.role == User.Roles.COLLEGE_QUALITY_OFFICER or (user.role == User.Roles.INSTITUTION_OFFICER and college.institution.is_single_college),
-        'can_edit': user.is_superuser or user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER],
+        'can_edit': user.is_superuser or user.role in [User.Roles.ADMIN, User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.UNIVERSITY_PRESIDENT, User.Roles.INSTITUTION_OFFICER],
+        'can_manage_college_dean_ops': can_manage_college_dean_ops,
+        'assignable_qo_users': assignable_qo_users,
+        'degree_levels': AcademicProgram.DegreeLevel.choices,
+        'study_systems': AcademicProgram.StudySystem.choices,
     }
     return render(request, 'dashboard/roles/college_dashboard.html', context)
 
@@ -658,7 +743,7 @@ def reviewer_dashboard(request):
     if not (user.is_superuser or user.role == User.Roles.EXTERNAL_REVIEWER or user.is_reviewer):
         raise PermissionDenied("غير مصرح لك بدخول بوابة المحكمين والخبراء.")
 
-    if user.role == User.Roles.EXTERNAL_REVIEWER and not request.GET.get('legacy'):
+    if user.role == User.Roles.EXTERNAL_REVIEWER:
         from apps.accreditation.reviewer_hub_views import reviewer_hub_dashboard
         return reviewer_hub_dashboard(request)
 
@@ -677,10 +762,13 @@ def reviewer_dashboard(request):
         'coi_declarations'
     ).order_by('-updated_at')
 
-    # حساب إجمالي مؤشرات المعايير الوطنية لكل مسار (مؤسسي / برامجي) مسبقاً
+    # حساب إجمالي مؤشرات المعايير الوطنية لكل مسار (مؤسسي / برامجي / طبي) مسبقاً
+    rev_prog_cnt = StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count()
+    rev_med_cnt = StandardIndicator.objects.filter(category__track=AccreditationTrackType.MEDICAL_PROGRAMMATIC).count()
     track_indicator_counts = {
         AccreditationTrackType.INSTITUTIONAL: StandardIndicator.objects.filter(category__track=AccreditationTrackType.INSTITUTIONAL).count(),
-        AccreditationTrackType.PROGRAMMATIC: StandardIndicator.objects.filter(category__track=AccreditationTrackType.PROGRAMMATIC).count(),
+        AccreditationTrackType.PROGRAMMATIC: rev_prog_cnt,
+        AccreditationTrackType.MEDICAL_PROGRAMMATIC: rev_med_cnt or rev_prog_cnt,
     }
 
     # تفصيل ومعالجة بيانات كل طلب مسند للمحكم
@@ -840,11 +928,11 @@ def council_dashboard(request):
         raise PermissionDenied("غير مصرح لك بدخول منصة مجلس الإدارة وغرفة المداولات.")
 
     # Phase 8 Dedicated Hubs: Strict separation between Council Chairman (6 sections) and Board Members (4 sections)
-    if user.role == User.Roles.COUNCIL_CHAIRMAN and not request.GET.get('legacy'):
+    if user.role == User.Roles.COUNCIL_CHAIRMAN:
         from apps.decisions.council_hubs_views import chairman_hub_dashboard
         return chairman_hub_dashboard(request)
 
-    if user.role in [User.Roles.BOARD_MEMBER, User.Roles.COUNCIL_VICE_CHAIRMAN] and not request.GET.get('legacy'):
+    if user.role in [User.Roles.BOARD_MEMBER, User.Roles.COUNCIL_VICE_CHAIRMAN]:
         from apps.decisions.council_hubs_views import board_member_hub_dashboard
         return board_member_hub_dashboard(request)
 

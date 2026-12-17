@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from django.db.models import Q, Count
-from django.http import Http404
+from django.http import Http404, HttpResponseForbidden
 
 from apps.grievances.models import (
     GrievanceAppeal,
@@ -18,10 +18,16 @@ from apps.grievances.models import (
 )
 from apps.grievances.services import (
     submit_grievance_petition,
+    get_applicable_grievance_fee_schedule,
     conduct_legal_admissibility_review,
     form_grievance_committee,
     declare_committee_member_coi,
+    dispatch_evaluation_dossier_to_committee,
     submit_committee_report,
+    legal_sign_committee_report,
+    issue_grievance_ruling_from_meeting,
+    legal_sign_and_dispatch_final_ruling,
+    process_grievance_fee_refund,
     cast_board_vote,
     finalize_council_ruling,
     get_eligible_committee_members,
@@ -50,8 +56,8 @@ from apps.accounts.models import User
 _CHAIRMAN_ROLES = ('COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN')
 _BOARD_ROLES = ('BOARD_MEMBER', 'COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN')
 _LEGAL_ROLES = ('LEGAL_DIRECTOR',)
-_SECRETARIAT_ROLES = ('SECRETARY_GENERAL', 'DG_ACCREDITATION', 'TECHNICAL_SECRETARIAT')
-_INSTITUTION_ROLES = ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER')
+_SECRETARIAT_ROLES = ('COUNCIL_SECRETARY_GENERAL', 'COUNCIL_SECRETARY', 'DG_ACCREDITATION', 'DG_FINANCE_ADMIN')
+_INSTITUTION_ROLES = ('UNIVERSITY_PRESIDENT', 'INSTITUTION_OFFICER', 'COLLEGE_QUALITY_OFFICER')
 
 
 def _user_role(request):
@@ -167,11 +173,13 @@ def petition_submit(request, decision_pk):
         raise Http404
 
     deadline_data = check_statutory_deadline(decision)
+    grievance_fee_schedule = get_applicable_grievance_fee_schedule(decision)
 
     if request.method == 'POST':
         # Collect form data
         ground_category = request.POST.get('ground_category', '').strip()
         petition_summary = request.POST.get('petition_summary', '').strip()
+        fee_receipt_number = request.POST.get('fee_receipt_number', '').strip()
         petition_document = request.FILES.get('petition_document')
         fee_receipt = request.FILES.get('fee_receipt_document')
         evidence_zip = request.FILES.get('supporting_evidence_zip')
@@ -188,10 +196,11 @@ def petition_submit(request, decision_pk):
                     petition_document=petition_document,
                     fee_receipt_document=fee_receipt,
                     supporting_evidence_zip=evidence_zip,
+                    fee_receipt_number=fee_receipt_number,
                 )
                 messages.success(
                     request,
-                    f'تم قيد عريضة التظلم بنجاح برقم مرجعي: {grievance.grievance_number}'
+                    f'تم قيد عريضة التظلم بنجاح برقم مرجعي: {grievance.grievance_number} وإحالتها لسكرتارية الأمانة العامة والشؤون المالية.'
                 )
                 return redirect('grievances:detail', pk=grievance.pk)
             except PermissionError as e:
@@ -202,6 +211,7 @@ def petition_submit(request, decision_pk):
     return render(request, 'grievances/petition_form.html', {
         'decision': decision,
         'deadline_data': deadline_data,
+        'grievance_fee_schedule': grievance_fee_schedule,
         'ground_choices': GrievanceAppeal.GroundCategory.choices,
     })
 
@@ -330,7 +340,13 @@ def draft_discard(request, pk):
 def grievance_detail(request, pk):
     grievance = get_object_or_404(
         GrievanceAppeal.objects.select_related(
-            'institution', 'decision', 'submitted_by', 'resolved_by'
+            'institution',
+            'decision__application__institution',
+            'decision__application__program',
+            'submitted_by',
+            'resolved_by',
+            'finance_cleared_by',
+            'dossier_dispatched_by',
         ),
         pk=pk
     )
@@ -349,7 +365,7 @@ def grievance_detail(request, pk):
 
     committee = GrievanceCommittee.objects.filter(
         grievance=grievance
-    ).select_related('chairperson').first()
+    ).select_related('chairperson', 'formed_by', 'legal_signed_by').first()
 
     committee_members = []
     if committee:
@@ -371,8 +387,34 @@ def grievance_detail(request, pk):
     # My vote
     my_vote = votes.filter(voter=request.user).first()
 
+    app = grievance.decision.application if grievance.decision_id else None
+    can_form_committee = (
+        (role in _CHAIRMAN_ROLES or request.user.is_superuser)
+        and grievance.status in (
+            GrievanceAppeal.AppealStatus.SENT_TO_CHAIRMAN,
+            GrievanceAppeal.AppealStatus.FORMALLY_ACCEPTED,
+        )
+    )
+    can_dispatch_dossier = (
+        (role in ('COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN', 'COUNCIL_SECRETARY_GENERAL') or request.user.is_superuser)
+        and grievance.status == GrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER
+    )
+    can_legal_sign_report = (
+        (role in _LEGAL_ROLES or request.user.is_superuser)
+        and grievance.status == GrievanceAppeal.AppealStatus.COMMITTEE_REPORT_PENDING_LEGAL
+    )
+    can_legal_sign_ruling = (
+        (role in _LEGAL_ROLES or request.user.is_superuser)
+        and grievance.status == GrievanceAppeal.AppealStatus.RULING_PENDING_LEGAL_SIGN
+    )
+    can_finance_refund = (
+        (role == 'DG_FINANCE_ADMIN' or request.user.is_superuser)
+        and grievance.refund_status == GrievanceAppeal.RefundStatus.PENDING_REFUND
+    )
+
     return render(request, 'grievances/detail.html', {
         'grievance': grievance,
+        'app': app,
         'legal_review': legal_review,
         'committee': committee,
         'committee_members': committee_members,
@@ -384,8 +426,14 @@ def grievance_detail(request, pk):
         'is_president': role == 'UNIVERSITY_PRESIDENT',
         'is_draft': grievance.status == GrievanceAppeal.AppealStatus.DRAFT,
         'is_chairman': role in _CHAIRMAN_ROLES,
+        'is_secgen': role == 'COUNCIL_SECRETARY_GENERAL',
         'is_legal': role in _LEGAL_ROLES,
         'is_board': role in _BOARD_ROLES,
+        'can_form_committee': can_form_committee,
+        'can_dispatch_dossier': can_dispatch_dossier,
+        'can_legal_sign_report': can_legal_sign_report,
+        'can_legal_sign_ruling': can_legal_sign_ruling,
+        'can_finance_refund': can_finance_refund,
     })
 
 
@@ -397,23 +445,22 @@ def grievance_detail(request, pk):
 def legal_review(request, pk):
     grievance = get_object_or_404(GrievanceAppeal, pk=pk)
 
-    # Auto-transition SUBMITTED → UNDER_LEGAL_REVIEW on first GET
-    if grievance.status == GrievanceAppeal.AppealStatus.SUBMITTED:
-        try:
-            transition_grievance_status(
-                grievance=grievance,
-                actor=request.user,
-                new_status='UNDER_LEGAL_REVIEW',
-                notes='فتح ملف التظلم للفحص القانوني الشكلي',
-            )
-        except Exception:
-            pass
-
     existing_review = GrievanceLegalReview.objects.filter(
         grievance=grievance
     ).first()
 
     if request.method == 'POST':
+        # XC-1 / M-4: Transition SUBMITTED -> UNDER_LEGAL_REVIEW strictly on POST (never mutate state on GET)
+        if grievance.status == GrievanceAppeal.AppealStatus.SUBMITTED:
+            try:
+                transition_grievance_status(
+                    grievance=grievance,
+                    actor=request.user,
+                    new_status='UNDER_LEGAL_REVIEW',
+                    notes='بدء الفحص القانوني الشكلي للتظلم',
+                )
+            except Exception:
+                pass
         standing_verified = request.POST.get('standing_verified') == '1'
         deadline_verified = request.POST.get('deadline_verified') == '1'
         documents_complete = request.POST.get('documents_complete') == '1'
@@ -507,7 +554,17 @@ def coi_declaration(request, pk):
                     committee_member_record=membership,
                     coi_statement=coi_statement,
                 )
-                messages.success(request, 'تم توقيع إقرار عدم التعارض بنجاح. يمكنك الآن الوصول لمساحة عمل اللجنة.')
+                grievance.refresh_from_db()
+                if grievance.status == GrievanceAppeal.AppealStatus.COI_COMPLETED_AWAITING_DOSSIER:
+                    messages.success(
+                        request,
+                        'تم قبول التكليف وتوقيع إقرار النزاهة بنجاح، واكتمل توقيع جميع أعضاء اللجنة! تم إشعار رئيس المجلس والأمين العام لإرسال حزمة ملفات التقييم الكاملة للجنة.'
+                    )
+                else:
+                    messages.success(
+                        request,
+                        'تم قبول التكليف وتوقيع إقرار النزاهة بنجاح. بانتظار استكمال بقية أعضاء اللجنة وإرسال ملفات التقييم.'
+                    )
                 return redirect('grievances:workspace', pk=grievance.pk)
             except (PermissionError, ValueError) as e:
                 messages.error(request, str(e))
@@ -521,13 +578,60 @@ def coi_declaration(request, pk):
 
 
 # ---------------------------------------------------------------------------
-# View 7: Committee Investigation Workspace (COI-gated)
+# View 6b: Dispatch Complete 4-File Evaluation Dossier to Committee (Chairman / SecGen)
+# ---------------------------------------------------------------------------
+@login_required
+def dispatch_dossier(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+
+    role = _user_role(request)
+    if role not in ('COUNCIL_CHAIRMAN', 'COUNCIL_VICE_CHAIRMAN', 'COUNCIL_SECRETARY_GENERAL') and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح: إرسال حزمة ملفات التقييم للجنة التظلم مقتصر على رئيس المجلس أو الأمين العام."
+        )
+
+    grievance = get_object_or_404(GrievanceAppeal, pk=pk)
+    notes = request.POST.get('dispatch_notes', '').strip()
+    next_url = request.POST.get('next', '').strip()
+
+    try:
+        dispatch_evaluation_dossier_to_committee(
+            grievance=grievance,
+            dispatcher=request.user,
+            notes=notes,
+        )
+        messages.success(
+            request,
+            f'تم إرسال حزمة ملفات التقييم الكاملة (التظلم، التقييم الذاتي والشواهد، التقرير الخارجي، قرار المجلس) إلى لجنة التظلم للتظلم ({grievance.grievance_number}) بنجاح.'
+        )
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('grievances:detail', pk=grievance.pk)
+
+
+# ---------------------------------------------------------------------------
+# View 7: Committee Investigation Workspace (COI-gated + 4-File Evaluation Dossier)
 # ---------------------------------------------------------------------------
 @login_required
 @coi_gate_required
 def committee_workspace(request, pk):
-    grievance = get_object_or_404(GrievanceAppeal, pk=pk)
-    committee = get_object_or_404(GrievanceCommittee, grievance=grievance)
+    grievance = get_object_or_404(
+        GrievanceAppeal.objects.select_related(
+            'institution',
+            'decision__application__institution',
+            'decision__application__program',
+            'dossier_dispatched_by',
+        ),
+        pk=pk,
+    )
+    committee = get_object_or_404(
+        GrievanceCommittee.objects.select_related('chairperson', 'legal_signed_by'),
+        grievance=grievance,
+    )
     all_members = GrievanceCommitteeMember.objects.filter(
         committee=committee
     ).select_related('user')
@@ -536,17 +640,38 @@ def committee_workspace(request, pk):
         committee=committee, user=request.user
     ).first()
 
-    is_chairperson = (
+    is_chairperson = bool(
         my_membership and
         my_membership.role_in_committee == GrievanceCommitteeMember.MemberRole.CHAIRPERSON
-    )
+    ) or request.user.is_superuser
+
+    dossier_dispatched = bool(grievance.dossier_dispatched_to_committee)
+    app = grievance.decision.application if grievance.decision_id else None
+    ssr = None
+    final_external_report = None
+    evidences = []
+    if app and dossier_dispatched:
+        try:
+            ssr = app.self_study
+        except Exception:
+            ssr = None
+        try:
+            final_external_report = app.final_external_report
+        except Exception:
+            final_external_report = None
+        try:
+            evidences = list(app.evidences.all()[:25])
+        except Exception:
+            evidences = []
 
     if request.method == 'POST' and is_chairperson:
         recommendation = request.POST.get('committee_recommendation', '').strip()
         reasoned_opinion = request.POST.get('reasoned_opinion', '').strip()
         report_doc = request.FILES.get('committee_report_document')
 
-        if not recommendation or not reasoned_opinion:
+        if not dossier_dispatched:
+            messages.error(request, 'لا يمكن رفع تقرير اللجنة قبل استلام حزمة ملفات التقييم من رئيس المجلس أو الأمين العام.')
+        elif not recommendation or not reasoned_opinion:
             messages.error(request, 'يرجى استكمال توصية اللجنة والرأي المسبب.')
         else:
             try:
@@ -557,7 +682,10 @@ def committee_workspace(request, pk):
                     reasoned_opinion=reasoned_opinion,
                     report_document=report_doc,
                 )
-                messages.success(request, 'تم إيداع تقرير وتوصية اللجنة وإحالته للمجلس.')
+                messages.success(
+                    request,
+                    'تم إيداع تقرير وتوصية لجنة التظلم وإرساله إلى مدير عام الشؤون القانونية للتوقيع قبل الرفع لرئيس المجلس.'
+                )
                 return redirect('grievances:detail', pk=grievance.pk)
             except (PermissionError, ValueError) as e:
                 messages.error(request, str(e))
@@ -568,8 +696,176 @@ def committee_workspace(request, pk):
         'all_members': all_members,
         'my_membership': my_membership,
         'is_chairperson': is_chairperson,
+        'dossier_dispatched': dossier_dispatched,
+        'app': app,
+        'ssr': ssr,
+        'final_external_report': final_external_report,
+        'evidences': evidences,
         'recommendation_choices': GrievanceCommittee.CommitteeRecommendation.choices,
     })
+
+
+# ---------------------------------------------------------------------------
+# View 7b: Legal Director Co-Signs Committee Report -> Elevates to Chairman
+# ---------------------------------------------------------------------------
+@login_required
+def legal_sign_committee_report_view(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+
+    if _user_role(request) != 'LEGAL_DIRECTOR' and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح: التوقيع القانوني على تقرير لجنة التظلم مقتصر حصراً على مدير عام الشؤون القانونية."
+        )
+
+    grievance = get_object_or_404(GrievanceAppeal, pk=pk)
+    notes = request.POST.get('legal_signature_notes', '').strip()
+    next_url = request.POST.get('next', '').strip()
+
+    try:
+        legal_sign_committee_report(
+            grievance=grievance,
+            legal_director=request.user,
+            notes=notes,
+        )
+        messages.success(
+            request,
+            f'تم توقيع تقرير لجنة التظلم ({grievance.grievance_number}) قانونياً ورفعه إلى رئيس المجلس لإنشاء جلسة التصويت.'
+        )
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('grievances:detail', pk=grievance.pk)
+
+
+# ---------------------------------------------------------------------------
+# View 7c: Chairman Issues Grievance Ruling After Formal Council Meeting -> Legal Sign
+# ---------------------------------------------------------------------------
+@login_required
+def issue_grievance_ruling_view(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+
+    if _user_role(request) not in _CHAIRMAN_ROLES and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح: إصدار قرار المجلس حول التظلم مقتصر حصراً على رئيس المجلس أو نائبه."
+        )
+
+    grievance = get_object_or_404(
+        GrievanceAppeal.objects.select_related('docketed_meeting', 'docketed_ballot'),
+        pk=pk,
+    )
+    proposed_final_status = request.POST.get('proposed_final_status', '').strip()
+    final_decree_number = request.POST.get('final_decree_number', '').strip()
+    final_resolution_notes = request.POST.get('final_resolution_notes', '').strip()
+    overturn_target_decision_type = request.POST.get('overturn_target_decision_type', '').strip()
+    next_url = request.POST.get('next', '').strip()
+
+    if not proposed_final_status or not final_resolution_notes:
+        messages.error(request, 'يرجى تحديد منطوق قرار المجلس وحيثياته قبل الاعتماد.')
+    else:
+        try:
+            issue_grievance_ruling_from_meeting(
+                grievance=grievance,
+                chairman=request.user,
+                proposed_final_status=proposed_final_status,
+                final_decree_number=final_decree_number,
+                final_resolution_notes=final_resolution_notes,
+                overturn_target_decision_type=overturn_target_decision_type,
+            )
+            messages.success(
+                request,
+                f'تم إصدار قرار المجلس رقم ({grievance.final_decree_number}) حول التظلم ({grievance.grievance_number}) وإرساله إلى مدير عام الشؤون القانونية للتوقيع والإرسال الرسمي للجامعة.'
+            )
+        except (PermissionError, ValueError) as e:
+            messages.error(request, str(e))
+
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    if grievance.docketed_meeting_id:
+        return redirect('decisions:phase3_meeting_room', meeting_pk=grievance.docketed_meeting_id)
+    return redirect('grievances:detail', pk=grievance.pk)
+
+
+# ---------------------------------------------------------------------------
+# View 7d: Legal Director Signs Final Ruling & Dispatches to University (Phase 5)
+# ---------------------------------------------------------------------------
+@login_required
+def legal_sign_final_ruling_view(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+
+    if _user_role(request) != 'LEGAL_DIRECTOR' and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح: التوقيع القانوني على قرار التظلم النهائي وإرساله للجامعة مقتصر حصراً على مدير عام الشؤون القانونية."
+        )
+
+    grievance = get_object_or_404(GrievanceAppeal, pk=pk)
+    notes = request.POST.get('ruling_legal_notes', '').strip()
+    next_url = request.POST.get('next', '').strip()
+
+    try:
+        legal_sign_and_dispatch_final_ruling(
+            grievance=grievance,
+            legal_director=request.user,
+            notes=notes,
+        )
+        grievance.refresh_from_db()
+        refund_msg = (
+            " وتم توجيه مدير عام الشؤون المالية تلقائياً بإرجاع رسوم التظلم لرئيس الجامعة."
+            if grievance.refund_status == GrievanceAppeal.RefundStatus.PENDING_REFUND
+            else ""
+        )
+        messages.success(
+            request,
+            f'تم توقيع قرار التظلم النهائي ({grievance.final_decree_number}) وإرساله للجامعة وتحديث السجل الوطني بنجاح.{refund_msg}'
+        )
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('grievances:detail', pk=grievance.pk)
+
+
+# ---------------------------------------------------------------------------
+# View 7e: DG Finance Executes Fee Refund Directive (Phase 5)
+# ---------------------------------------------------------------------------
+@login_required
+def finance_refund_grievance_fee_view(request, pk):
+    if request.method != 'POST':
+        return redirect('grievances:detail', pk=pk)
+
+    if _user_role(request) != 'DG_FINANCE_ADMIN' and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح: تنفيذ إرجاع رسوم التظلم للجامعة مقتصر حصراً على مدير عام الشؤون المالية والإدارية."
+        )
+
+    grievance = get_object_or_404(GrievanceAppeal, pk=pk)
+    voucher = request.POST.get('refund_voucher_number', '').strip()
+    notes = request.POST.get('refund_notes', '').strip()
+    next_url = request.POST.get('next', '').strip()
+
+    try:
+        process_grievance_fee_refund(
+            grievance=grievance,
+            finance_user=request.user,
+            refund_voucher_number=voucher,
+            refund_notes=notes,
+        )
+        grievance.refresh_from_db()
+        messages.success(
+            request,
+            f'تم توثيق إرجاع رسوم التظلم ({grievance.grievance_number}) لرئيس جامعة ({grievance.institution.name}) بسند رقم ({grievance.refund_voucher_number}) وإشعار الجامعة.'
+        )
+    except (PermissionError, ValueError) as e:
+        messages.error(request, str(e))
+
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('/accreditation/dg-finance-hub/?section=2')
 
 
 # ---------------------------------------------------------------------------
@@ -579,7 +875,7 @@ def committee_workspace(request, pk):
 @grievance_access_required
 def council_vote(request, pk):
     role = _user_role(request)
-    if role not in _BOARD_ROLES:
+    if role not in _BOARD_ROLES and not request.user.is_superuser:
         messages.error(request, 'ليس لديك صلاحية الوصول لقاعة التصويت.')
         return redirect('grievances:list')
 

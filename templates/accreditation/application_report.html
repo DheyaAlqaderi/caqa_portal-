@@ -468,31 +468,12 @@
     <!-- OFFICIAL PRINTABLE APPLICATION REPORT SHEET                               -->
     <!-- ========================================================================= -->
     <div class="report-sheet">
-        <!-- Official Governmental Header -->
-        <div class="official-header text-center">
-            <div class="row align-items-center">
-                <div class="col-4 text-start">
-                    <div class="fw-bold fs-6 text-dark">الجمهورية اليمنية</div>
-                    <div class="small text-muted">وزارة التعليم العالي والبحث العلمي</div>
-                    <div class="fw-bold small text-success">مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</div>
-                    <div class="small text-secondary">الإدارة العامة للاعتماد والتراخيص</div>
-                </div>
-                <div class="col-4 text-center">
-                    <div class="p-2 border border-2 border-dark rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 72px; height: 72px; background: #fafafa;">
-                        <i class="fa-solid fa-scale-balanced fs-1 text-success"></i>
-                    </div>
-                    <div class="fw-bold small mt-1 text-uppercase text-muted" style="letter-spacing: 1px;">CAQA - YEMEN</div>
-                </div>
-                <div class="col-4 text-end">
-                    <div class="small text-muted">رقم القيد: <span class="font-monospace fw-bold text-dark">{{ app.application_number }}</span></div>
-                    <div class="small text-muted">تاريخ الإنشاء: <span class="fw-bold">{{ app.created_at|date:"Y-m-d" }}</span></div>
-                    <div class="small text-muted">رمز التحقق: <span class="font-monospace text-secondary">CAQA-P1-{{ app.pk }}-{{ app.created_at|date:"Y" }}</span></div>
-                </div>
-            </div>
-            <div class="mt-3">
-                <h3 class="fw-bold text-dark mb-1">تقرير طلب الاعتماد الأكاديمي الرسمي</h3>
-                <div class="text-muted small">الوثيقة الرسمية للمرحلة الأولى (التقديم، التوقيعات الأكاديمية، تحديد التكلفة، والقرار المبدئي)</div>
-            </div>
+        <!-- Official Multi-Entity Logos Header (Council + MOHE + University + College) -->
+        {% include 'includes/report_header_logos.html' with institution=app.institution college=eff_college show_council=True show_mohe=True report_title="تقرير طلب الاعتماد الأكاديمي الرسمي" report_subtitle=app.application_number %}
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-muted mb-3 px-1">
+            <div>رقم القيد: <span class="font-monospace fw-bold text-dark">{{ app.application_number }}</span></div>
+            <div>تاريخ الإنشاء: <span class="fw-bold">{{ app.created_at|date:"Y-m-d" }}</span></div>
+            <div>رمز التحقق: <span class="font-monospace text-secondary">CAQA-P1-{{ app.pk }}-{{ app.created_at|date:"Y" }}</span></div>
         </div>
 
         <!-- Status Overview Banner -->
@@ -596,11 +577,7 @@
                         {% if app.dean_notes %}<div class="mt-1">• ملاحظات العميد: {{ app.dean_notes }}</div>{% endif %}
                     </div>
                     <div class="col-md-4 text-center mt-2 mt-md-0">
-                        <div class="official-stamp">
-                            <i class="fa-solid fa-signature text-success fs-3 mb-1"></i>
-                            <div class="fw-bold text-success small">توقيع عميد الكلية الموثق</div>
-                            <div class="font-monospace small text-muted">DEAN-{{ eff_college.pk }}-{{ app.pk }}</div>
-                        </div>
+                        {% include 'includes/user_signature_stamp.html' with signer=app.dean_endorsed_by role_label="توقيع وختم عميد الكلية" signed_at=app.dean_endorsed_at ref_code=app.dean_decree_ref compact=True %}
                     </div>
                 </div>
             </div>
@@ -628,11 +605,7 @@
                         <div>• تاريخ ووقت التوقيع والإرسال: <strong>{{ app.president_endorsed_at|date:"Y-m-d H:i" }}</strong></div>
                     </div>
                     <div class="col-md-4 text-center mt-2 mt-md-0">
-                        <div class="official-stamp">
-                            <i class="fa-solid fa-stamp text-success fs-3 mb-1"></i>
-                            <div class="fw-bold text-success small">ختم وتوقيع رئيس الجامعة</div>
-                            <div class="font-monospace small text-muted">PRES-{{ app.institution.pk }}-{{ app.pk }}</div>
-                        </div>
+                        {% include 'includes/user_signature_stamp.html' with signer=app.president_endorsed_by role_label="توقيع وختم رئيس الجامعة" signed_at=app.president_endorsed_at ref_code=app.president_decree_ref compact=True %}
                     </div>
                 </div>
             </div>
@@ -662,16 +635,12 @@
                         <div class="mb-1"><strong>تفاصيل وبنود التكلفة:</strong> {{ app.cost_breakdown_notes }}</div>
                         {% endif %}
                         <div class="text-muted">
-                            محدّد التكلفة: <strong>{{ app.finance_estimated_by.get_full_name|default:app.finance_estimated_by.username|default:"مدير عام الشؤون المالية والإدارية" }}</strong>
+                            محدّد التكلفة: <strong>{% if app.finance_estimated_by %}{{ app.finance_estimated_by.get_full_name|default:app.finance_estimated_by.username }}{% else %}مدير عام الشؤون المالية والإدارية{% endif %}</strong>
                             • التاريخ: <strong>{{ app.finance_estimated_at|date:"Y-m-d H:i" }}</strong>
                         </div>
                     </div>
                     <div class="col-md-4 text-center mt-2 mt-md-0">
-                        <div class="official-stamp border-warning bg-white">
-                            <i class="fa-solid fa-file-invoice-dollar text-warning fs-3 mb-1"></i>
-                            <div class="fw-bold text-dark small">الشؤون المالية والإدارية</div>
-                            <div class="badge bg-warning text-dark mt-1">تم تحديد التكلفة</div>
-                        </div>
+                        {% include 'includes/user_signature_stamp.html' with signer=app.finance_estimated_by role_label="توقيع وختم الشؤون المالية" signed_at=app.finance_estimated_at compact=True %}
                     </div>
                 </div>
             </div>
@@ -705,7 +674,7 @@
                     <div class="mt-1">{{ app.rejection_reason|default:"لم يتم استيفاء الشروط المطلوبة." }}</div>
                 </div>
                 <div class="small text-muted mb-3">
-                    صدر القرار بواسطة: <strong>{{ app.reviewed_by.get_full_name|default:app.reviewed_by.username|default:"مدير عام الاعتماد والتراخيص" }}</strong>
+                    صدر القرار بواسطة: <strong>{% if app.reviewed_by %}{{ app.reviewed_by.get_full_name|default:app.reviewed_by.username }}{% else %}مدير عام الاعتماد والتراخيص{% endif %}</strong>
                     • التاريخ: <strong>{{ app.reviewed_at|date:"Y-m-d H:i" }}</strong>
                 </div>
                 {% if can_quality_resubmit %}
@@ -734,16 +703,18 @@
                         </div>
                         {% endif %}
                         <div class="small text-muted">
-                            المعتمد: <strong>{{ app.reviewed_by.get_full_name|default:app.reviewed_by.username|default:"مدير عام الاعتماد والتراخيص" }}</strong>
+                            المعتمد: <strong>{% if app.reviewed_by %}{{ app.reviewed_by.get_full_name|default:app.reviewed_by.username }}{% else %}مدير عام الاعتماد والتراخيص{% endif %}</strong>
                             • التاريخ: <strong>{{ app.reviewed_at|date:"Y-m-d H:i" }}</strong>
                         </div>
                     </div>
                     <div class="col-md-4 text-center mt-2 mt-md-0">
-                        <div class="official-stamp border-primary bg-white">
-                            <i class="fa-solid fa-award text-primary fs-2 mb-1"></i>
-                            <div class="fw-bold text-primary small">مدير عام الاعتماد والتراخيص</div>
-                            <div class="badge bg-primary text-white mt-1">موافقة رسمية معتمدة</div>
-                        </div>
+                        {% if app.reviewed_by %}
+                            {% include 'includes/user_signature_stamp.html' with signer=app.reviewed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.reviewed_at compact=True %}
+                        {% elif app.secretariat_hub and app.secretariat_hub.dg_acc_app_signed_by %}
+                            {% include 'includes/user_signature_stamp.html' with signer=app.secretariat_hub.dg_acc_app_signed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.secretariat_hub.dg_acc_app_signed_at compact=True %}
+                        {% else %}
+                            {% include 'includes/user_signature_stamp.html' with signer=None role_label="مدير عام الاعتماد والتراخيص" fallback_name="موافقة رسمية معتمدة" compact=True %}
+                        {% endif %}
                     </div>
                 </div>
                 {% if latest_invoice %}
@@ -762,53 +733,62 @@
             {% endif %}
         </div>
 
-        <!-- Section 6: Official Signatures Footer -->
-        <div class="mt-4 pt-3 border-top">
-            <div class="row text-center g-3 small">
-                <div class="col">
-                    <div class="fw-bold text-muted">مسؤول الجودة</div>
-                    <div class="mt-2 fw-bold text-dark">{{ app.applicant_user.get_full_name|default:app.applicant_user.username }}</div>
+        <!-- Section 6: Complete Official Signatures & Stamps Footer (ALL Signers Auto-populated from Profiles) -->
+        <div class="mt-4 pt-3 border-top border-2">
+            <h6 class="fw-bold text-dark mb-3">
+                <i class="fa-solid fa-file-signature text-success me-2"></i>
+                جميع التواقيع والأختام الرسمية المعتمدة حسب الأدوار
+            </h6>
+            <div class="row g-3">
+                <div class="col-md col-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=app.applicant_user role_label="مسؤول الجودة (منشئ الطلب)" signed_at=app.created_at compact=True %}
                 </div>
-                {% if requires_dean %}
-                <div class="col">
-                    <div class="fw-bold text-muted">عميد الكلية</div>
-                    <div class="mt-2 fw-bold">
-                        {% if app.dean_endorsed %}
-                        {{ app.dean_endorsed_by.get_full_name|default:app.dean_endorsed_by.username }}
-                        <div class="text-success"><i class="fa-solid fa-check"></i> موقّع</div>
-                        {% else %}<span class="text-muted">(بانتظار التوقيع)</span>{% endif %}
-                    </div>
+                {% if requires_dean or app.dean_endorsed %}
+                <div class="col-md col-6">
+                    {% if app.dean_endorsed and app.dean_endorsed_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.dean_endorsed_by role_label="عميد الكلية" signed_at=app.dean_endorsed_at ref_code=app.dean_decree_ref compact=True %}
+                    {% else %}
+                        {% include 'includes/user_signature_stamp.html' with signer=None role_label="عميد الكلية" fallback_name="(بانتظار التوقيع)" compact=True %}
+                    {% endif %}
                 </div>
                 {% endif %}
-                <div class="col">
-                    <div class="fw-bold text-muted">رئيس الجامعة</div>
-                    <div class="mt-2 fw-bold">
-                        {% if app.president_endorsed %}
-                        {{ app.president_endorsed_by.get_full_name|default:app.president_endorsed_by.username }}
-                        <div class="text-success"><i class="fa-solid fa-check"></i> موقّع</div>
-                        {% else %}<span class="text-muted">(بانتظار التوقيع)</span>{% endif %}
-                    </div>
+                <div class="col-md col-6">
+                    {% if app.president_endorsed and app.president_endorsed_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.president_endorsed_by role_label="رئيس الجامعة" signed_at=app.president_endorsed_at ref_code=app.president_decree_ref compact=True %}
+                    {% else %}
+                        {% include 'includes/user_signature_stamp.html' with signer=None role_label="رئيس الجامعة" fallback_name="(بانتظار التوقيع)" compact=True %}
+                    {% endif %}
                 </div>
-                <div class="col">
-                    <div class="fw-bold text-muted">مدير الشؤون المالية</div>
-                    <div class="mt-2 fw-bold">
-                        {% if app.finance_cost_determined %}
-                        {{ app.finance_estimated_by.get_full_name|default:app.finance_estimated_by.username }}
-                        <div class="text-warning text-dark"><i class="fa-solid fa-coins"></i> {{ app.cost_amount|floatformat:0 }} {{ app.cost_currency }}</div>
-                        {% else %}<span class="text-muted">(بانتظار التحديد)</span>{% endif %}
-                    </div>
+                <div class="col-md col-6">
+                    {% if app.finance_estimated_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.finance_estimated_by role_label="مدير الشؤون المالية والإدارية" signed_at=app.finance_estimated_at compact=True %}
+                    {% elif app.secretariat_hub and app.secretariat_hub.clearance_confirmed_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.secretariat_hub.clearance_confirmed_by role_label="مدير الشؤون المالية والإدارية" signed_at=app.secretariat_hub.clearance_confirmed_at compact=True %}
+                    {% else %}
+                        {% include 'includes/user_signature_stamp.html' with signer=None role_label="مدير الشؤون المالية والإدارية" fallback_name="(بانتظار التحديد)" compact=True %}
+                    {% endif %}
                 </div>
-                <div class="col">
-                    <div class="fw-bold text-muted">مدير عام الاعتماد</div>
-                    <div class="mt-2 fw-bold">
-                        {% if app.reviewed_by %}
-                        {{ app.reviewed_by.get_full_name|default:app.reviewed_by.username }}
-                        <div class="{% if app.status == 'REJECTED' %}text-danger{% else %}text-primary{% endif %}">
-                            {% if app.status == 'REJECTED' %}مرفوض{% else %}معتمد{% endif %}
-                        </div>
-                        {% else %}<span class="text-muted">(قيد الدراسة)</span>{% endif %}
-                    </div>
+                <div class="col-md col-6">
+                    {% if app.reviewed_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.reviewed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.reviewed_at compact=True %}
+                    {% elif app.secretariat_hub and app.secretariat_hub.dg_acc_app_signed_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.secretariat_hub.dg_acc_app_signed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.secretariat_hub.dg_acc_app_signed_at compact=True %}
+                    {% elif app.referred_to_finance_by %}
+                        {% include 'includes/user_signature_stamp.html' with signer=app.referred_to_finance_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.referred_to_finance_at compact=True %}
+                    {% else %}
+                        {% include 'includes/user_signature_stamp.html' with signer=None role_label="مدير عام الاعتماد والتراخيص" fallback_name="(قيد الدراسة)" compact=True %}
+                    {% endif %}
                 </div>
+                {% if app.secretariat_hub and app.secretariat_hub.sent_to_secgen_by %}
+                <div class="col-md col-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=app.secretariat_hub.sent_to_secgen_by role_label="سكرتارية الأمانة العامة" signed_at=app.secretariat_hub.sent_to_secgen_at compact=True %}
+                </div>
+                {% endif %}
+                {% if app.referred_to_evaluation_by %}
+                <div class="col-md col-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=app.referred_to_evaluation_by role_label="الإحالة للتقييم الخارجي" signed_at=app.referred_to_evaluation_at compact=True %}
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>

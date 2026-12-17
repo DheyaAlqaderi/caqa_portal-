@@ -18,6 +18,15 @@ from .models import (
     OfficialCircular,
     CircularAcknowledgment,
     SovereignTransaction,
+    AccreditationExternalNotice,
+    AccreditationPressRelease,
+    MediaNewsPost,
+    MediaPostReaction,
+    MediaPostComment,
+    NewsTickerItem,
+    NewsTickerSettings,
+    JointEnforcementOrder,
+    NationalQualityStatusReport,
 )
 
 class AccreditationDecisionInline(admin.StackedInline):
@@ -58,12 +67,13 @@ class CouncilAgendaDiscussionAdmin(admin.ModelAdmin):
 
 @admin.register(CouncilBallot)
 class CouncilBallotAdmin(admin.ModelAdmin):
-    list_display = ('title', 'meeting', 'agenda_item', 'voting_mode', 'status', 'final_result', 'majority_achieved', 'tie_broken_by_chairperson')
-    list_filter = ('voting_mode', 'status', 'majority_achieved', 'tie_broken_by_chairperson')
+    list_display = ('title', 'meeting', 'agenda_item', 'voting_mode', 'ballot_scheme', 'status', 'winning_tier', 'final_result', 'majority_achieved')
+    list_filter = ('voting_mode', 'ballot_scheme', 'status', 'winning_tier', 'majority_achieved', 'tie_broken_by_chairperson')
     readonly_fields = (
         'votes_approve_count', 'votes_reject_count', 'votes_full_count',
         'votes_conditional_count', 'votes_denied_count', 'votes_abstain_count',
-        'majority_achieved', 'tie_occurred', 'tie_broken_by_chairperson', 'final_result'
+        'votes_gold_count', 'votes_silver_count', 'votes_bronze_count', 'votes_good_count',
+        'winning_tier', 'majority_achieved', 'tie_occurred', 'tie_broken_by_chairperson', 'final_result'
     )
 
 @admin.register(CouncilMeetingMinutes)
@@ -79,16 +89,30 @@ class CouncilResolutionAdmin(admin.ModelAdmin):
 
 @admin.register(AccreditationDecision)
 class AccreditationDecisionAdmin(admin.ModelAdmin):
-    list_display = ('decree_number', 'application', 'decision_type', 'decision_date', 'validity_years', 'start_date', 'expiry_date')
-    list_filter = ('decision_type', 'validity_years')
+    list_display = ('decree_number', 'application', 'decision_type', 'accreditation_tier', 'decision_date', 'validity_years', 'start_date', 'expiry_date')
+    list_filter = ('decision_type', 'accreditation_tier', 'validity_years')
     search_fields = ('decree_number', 'application__application_number', 'legal_justifications')
 
 @admin.register(AccreditationCertificate)
 class AccreditationCertificateAdmin(admin.ModelAdmin):
-    list_display = ('national_registry_code', 'decision', 'status', 'issue_date', 'is_revoked', 'printed_at')
-    list_filter = ('status', 'is_revoked')
+    list_display = ('national_registry_code', 'decision', 'status', 'is_published_in_registry', 'issue_date', 'is_revoked', 'printed_at')
+    list_filter = ('status', 'is_published_in_registry', 'is_revoked')
     search_fields = ('national_registry_code', 'certificate_uuid')
     inlines = [CertificateRevocationRecordInline]
+
+
+@admin.register(AccreditationExternalNotice)
+class AccreditationExternalNoticeAdmin(admin.ModelAdmin):
+    list_display = ('notice_number', 'target_authority_type', 'target_authority_name', 'decision', 'status', 'dispatched_at', 'acknowledged_at')
+    list_filter = ('target_authority_type', 'status')
+    search_fields = ('notice_number', 'target_authority_name', 'memo_subject')
+
+
+@admin.register(AccreditationPressRelease)
+class AccreditationPressReleaseAdmin(admin.ModelAdmin):
+    list_display = ('release_number', 'headline', 'certificate', 'status', 'published_by', 'published_at')
+    list_filter = ('status',)
+    search_fields = ('release_number', 'headline', 'summary')
 
 @admin.register(CertificateRevocationRecord)
 class CertificateRevocationRecordAdmin(admin.ModelAdmin):
@@ -125,3 +149,55 @@ class CircularAcknowledgmentAdmin(admin.ModelAdmin):
     list_display = ('circular', 'user', 'institution', 'acknowledged_at')
     list_filter = ('acknowledged_at',)
     search_fields = ('circular__circular_number', 'user__username', 'institution__name')
+
+
+@admin.register(MediaNewsPost)
+class MediaNewsPostAdmin(admin.ModelAdmin):
+    list_display = ('title', 'category', 'is_pinned', 'is_published', 'allow_comments', 'author', 'published_at')
+    list_filter = ('category', 'is_pinned', 'is_published', 'allow_comments')
+    search_fields = ('title', 'summary', 'body')
+    ordering = ('-is_pinned', '-published_at')
+
+
+@admin.register(MediaPostReaction)
+class MediaPostReactionAdmin(admin.ModelAdmin):
+    list_display = ('post', 'user', 'reaction_type', 'created_at')
+    list_filter = ('reaction_type',)
+    search_fields = ('post__title', 'user__username')
+
+
+@admin.register(MediaPostComment)
+class MediaPostCommentAdmin(admin.ModelAdmin):
+    list_display = ('post', 'user', 'is_hidden', 'moderated_by', 'created_at')
+    list_filter = ('is_hidden', 'created_at')
+    search_fields = ('post__title', 'user__username', 'body')
+
+
+@admin.register(NewsTickerItem)
+class NewsTickerItemAdmin(admin.ModelAdmin):
+    list_display = ('text', 'text_color', 'display_order', 'is_active', 'created_by', 'updated_at')
+    list_filter = ('is_active',)
+    search_fields = ('text',)
+    ordering = ('display_order', '-updated_at')
+
+
+@admin.register(NewsTickerSettings)
+class NewsTickerSettingsAdmin(admin.ModelAdmin):
+    list_display = ('is_enabled', 'speed', 'background_color', 'updated_by', 'updated_at')
+
+
+@admin.register(JointEnforcementOrder)
+class JointEnforcementOrderAdmin(admin.ModelAdmin):
+    list_display = ('order_number', 'direction', 'action_type', 'status', 'institution', 'program', 'recommended_seat_capacity', 'created_at')
+    list_filter = ('direction', 'action_type', 'status')
+    search_fields = ('order_number', 'source_decree_ref', 'institution__name', 'program__name', 'justification')
+    ordering = ('-created_at',)
+
+
+@admin.register(NationalQualityStatusReport)
+class NationalQualityStatusReportAdmin(admin.ModelAdmin):
+    list_display = ('report_number', 'title', 'academic_year', 'period_type', 'status', 'submitted_at', 'minister_reviewed_at')
+    list_filter = ('period_type', 'status', 'academic_year')
+    search_fields = ('report_number', 'title', 'executive_summary', 'supreme_council_resolution_ref')
+    ordering = ('-created_at',)
+

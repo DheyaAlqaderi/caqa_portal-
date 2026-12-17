@@ -112,9 +112,21 @@
                             {% endif %}
                         </td>
                         <td class="text-center">
-                            <button type="button" class="btn btn-sm {% if pol.status == 'PENDING_RATIFICATION' %}btn-success fw-bold{% else %}btn-outline-primary{% endif %}" data-bs-toggle="modal" data-bs-target="#ratifyPolicyModal{{ pol.pk }}">
-                                <i class="fa-solid fa-stamp me-1"></i> {% if pol.status == 'PENDING_RATIFICATION' %}مصادقة{% else %}عرض / تعديل{% endif %}
-                            </button>
+                            <div class="d-inline-flex gap-1 align-items-center">
+                                <button type="button" class="btn btn-sm {% if pol.status == 'PENDING_RATIFICATION' %}btn-success fw-bold{% else %}btn-outline-primary{% endif %}" data-bs-toggle="modal" data-bs-target="#ratifyPolicyModal{{ pol.pk }}">
+                                    <i class="fa-solid fa-stamp me-1"></i> {% if pol.status == 'PENDING_RATIFICATION' %}مصادقة{% else %}عرض / تعديل{% endif %}
+                                </button>
+                                {% if user.role == 'ADMIN' or user.is_superuser %}
+                                <form method="POST" action="{% url 'decisions:admin_delete_policy' pol.pk %}" class="d-inline"
+                                      onsubmit="return confirm('تحذير: حذف «{{ pol.title|escapejs }}» نهائياً لدى جميع مستهدفي النظام؟');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{% url 'decisions:minister_policies_list' %}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" title="حذف نهائي (مدير النظام فقط)">
+                                        <i class="fa-solid fa-trash-can"></i> حذف
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
 

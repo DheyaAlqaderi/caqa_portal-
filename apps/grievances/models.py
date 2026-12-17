@@ -20,29 +20,62 @@ class GrievanceAppeal(models.Model):
 
     class AppealStatus(models.TextChoices):
         DRAFT = 'DRAFT', 'مسودة عريضة طعن'
-        SUBMITTED = 'SUBMITTED', 'تم قيد وتقديم الطعن رسمياً'
-        UNDER_LEGAL_REVIEW = 'UNDER_LEGAL_REVIEW', 'قيد الفحص القانوني الشكلي'
-        FORMALLY_REJECTED = 'FORMALLY_REJECTED', 'مرفوض شكلاً (فوات الميعاد أو انعدام الصفة)'
+        SUBMITTED = 'SUBMITTED', 'تم قيد وتقديم الطعن لدى سكرتارية الأمانة'
+        SENT_TO_LEGAL = 'SENT_TO_LEGAL', 'محال من السكرتارية لمدير عام الشؤون القانونية'
+        UNDER_LEGAL_REVIEW = 'UNDER_LEGAL_REVIEW', 'قيد الفحص القانوني الشكلي والتوقيع'
+        LEGAL_SIGNED_RETURNED_SEC = 'LEGAL_SIGNED_RETURNED_SEC', 'موقّع من الشؤون القانونية — عاد لسكرتارية الأمانة'
+        SENT_TO_SECGEN = 'SENT_TO_SECGEN', 'مرسل من السكرتارية إلى أمين عام الأمانة العامة'
+        SENT_TO_CHAIRMAN = 'SENT_TO_CHAIRMAN', 'مرفوع من الأمين العام إلى رئيس المجلس لتشكيل اللجنة'
+        FORMALLY_REJECTED = 'FORMALLY_REJECTED', 'مرفوض شكلاً (عدم استيفاء اللوائح أو الميعاد أو الصفة)'
         FORMALLY_ACCEPTED = 'FORMALLY_ACCEPTED', 'مقبول شكلاً ومحال لتشكيل اللجنة'
-        COMMITTEE_ASSIGNED = 'COMMITTEE_ASSIGNED', 'تم تشكيل لجنة التظلمات المستقلة'
-        UNDER_COMMITTEE_INVESTIGATION = 'UNDER_COMMITTEE_INVESTIGATION', 'قيد فحص وتحقيق لجنة التظلمات'
-        COMMITTEE_REPORT_SUBMITTED = 'COMMITTEE_REPORT_SUBMITTED', 'تم إيداع تقرير وتوصية اللجنة المستقلة'
-        REFERRED_TO_COUNCIL = 'REFERRED_TO_COUNCIL', 'محال إلى مجلس الإدارة للبت والمداولة'
-        FINAL_UPHELD = 'FINAL_UPHELD', 'قرار نهائي: رفض التظلم وتأييد قرار المجلس السابق'
-        FINAL_OVERTURNED_GRANTED = 'FINAL_OVERTURNED_GRANTED', 'قرار نهائي: قبول التظلم موضوعاً ومنح/تعديل الاعتماد'
-        FINAL_OVERTURNED_REEVALUATE = 'FINAL_OVERTURNED_REEVALUATE', 'قرار نهائي: قبول التظلم وإعادة التقييم بفريق جديد'
+        COMMITTEE_ASSIGNED = 'COMMITTEE_ASSIGNED', 'تم تشكيل لجنة التظلم من أعضاء المجلس — بانتظار قبول وتوقيع النزاهة'
+        COI_COMPLETED_AWAITING_DOSSIER = 'COI_COMPLETED_AWAITING_DOSSIER', 'اكتمل توقيع النزاهة — بانتظار إرسال ملفات التقييم للجنة'
+        UNDER_COMMITTEE_INVESTIGATION = 'UNDER_COMMITTEE_INVESTIGATION', 'تم تسليم ملفات التقييم — قيد فحص وتحقيق لجنة التظلم'
+        COMMITTEE_REPORT_PENDING_LEGAL = 'COMMITTEE_REPORT_PENDING_LEGAL', 'تقرير لجنة التظلم بانتظار توقيع مدير عام الشؤون القانونية'
+        COMMITTEE_REPORT_SUBMITTED = 'COMMITTEE_REPORT_SUBMITTED', 'تقرير لجنة التظلم موقّع قانونياً ومرفوع لرئيس المجلس'
+        REFERRED_TO_COUNCIL = 'REFERRED_TO_COUNCIL', 'مدرج في جلسة تصويت رسمية لمجلس الإدارة'
+        RULING_PENDING_LEGAL_SIGN = 'RULING_PENDING_LEGAL_SIGN', 'صدر قرار التظلم — بانتظار توقيع الشؤون القانونية والإرسال للجامعة'
+        FINAL_UPHELD = 'FINAL_UPHELD', 'قرار نهائي موقّع ومنفذ: رفض التظلم وتأييد قرار المجلس السابق'
+        FINAL_OVERTURNED_GRANTED = 'FINAL_OVERTURNED_GRANTED', 'قرار نهائي موقّع ومنفذ: قبول التظلم موضوعاً ومنح/تعديل الاعتماد'
+        FINAL_OVERTURNED_REEVALUATE = 'FINAL_OVERTURNED_REEVALUATE', 'قرار نهائي موقّع ومنفذ: قبول التظلم وإعادة التقييم بفريق جديد'
+
+    class FinanceClearanceStatus(models.TextChoices):
+        PENDING = 'PENDING', 'بانتظار مراجعة وإخلاء الشؤون المالية'
+        CLEARED = 'CLEARED', 'تم التحقق وإصدار سند الإخلاء المالي'
+        REJECTED = 'REJECTED', 'ملاحظات مالية / سند غير مطابق'
+
+    class RefundStatus(models.TextChoices):
+        NOT_APPLICABLE = 'NOT_APPLICABLE', 'لا ينطبق (لم يصدر توجيه استرداد)'
+        PENDING_REFUND = 'PENDING_REFUND', 'موجّه للمالية بإرجاع رسوم التظلم للجامعة'
+        REFUNDED = 'REFUNDED', 'تم إرجاع رسوم التظلم لرئيس الجامعة'
 
     # State Machine Transition Table
     VALID_TRANSITIONS = {
         'DRAFT': ['SUBMITTED'],
-        'SUBMITTED': ['UNDER_LEGAL_REVIEW'],
-        'UNDER_LEGAL_REVIEW': ['FORMALLY_REJECTED', 'FORMALLY_ACCEPTED'],
+        'SUBMITTED': ['SENT_TO_LEGAL', 'UNDER_LEGAL_REVIEW'],
+        'SENT_TO_LEGAL': ['UNDER_LEGAL_REVIEW', 'LEGAL_SIGNED_RETURNED_SEC', 'FORMALLY_REJECTED'],
+        'UNDER_LEGAL_REVIEW': ['LEGAL_SIGNED_RETURNED_SEC', 'FORMALLY_REJECTED', 'FORMALLY_ACCEPTED'],
+        'LEGAL_SIGNED_RETURNED_SEC': ['SENT_TO_SECGEN', 'FORMALLY_ACCEPTED'],
+        'SENT_TO_SECGEN': ['SENT_TO_CHAIRMAN', 'FORMALLY_ACCEPTED'],
+        'SENT_TO_CHAIRMAN': ['COMMITTEE_ASSIGNED', 'FORMALLY_ACCEPTED'],
         'FORMALLY_REJECTED': [],  # End state (Formally dismissed)
-        'FORMALLY_ACCEPTED': ['COMMITTEE_ASSIGNED'],
-        'COMMITTEE_ASSIGNED': ['UNDER_COMMITTEE_INVESTIGATION'],
-        'UNDER_COMMITTEE_INVESTIGATION': ['COMMITTEE_REPORT_SUBMITTED'],
+        'FORMALLY_ACCEPTED': ['SENT_TO_SECGEN', 'SENT_TO_CHAIRMAN', 'COMMITTEE_ASSIGNED'],
+        'COMMITTEE_ASSIGNED': ['COI_COMPLETED_AWAITING_DOSSIER', 'UNDER_COMMITTEE_INVESTIGATION'],
+        'COI_COMPLETED_AWAITING_DOSSIER': ['UNDER_COMMITTEE_INVESTIGATION'],
+        'UNDER_COMMITTEE_INVESTIGATION': ['COMMITTEE_REPORT_PENDING_LEGAL', 'COMMITTEE_REPORT_SUBMITTED'],
+        'COMMITTEE_REPORT_PENDING_LEGAL': ['COMMITTEE_REPORT_SUBMITTED', 'REFERRED_TO_COUNCIL'],
         'COMMITTEE_REPORT_SUBMITTED': ['REFERRED_TO_COUNCIL'],
-        'REFERRED_TO_COUNCIL': ['FINAL_UPHELD', 'FINAL_OVERTURNED_GRANTED', 'FINAL_OVERTURNED_REEVALUATE'],
+        'REFERRED_TO_COUNCIL': [
+            'RULING_PENDING_LEGAL_SIGN',
+            'FINAL_UPHELD',
+            'FINAL_OVERTURNED_GRANTED',
+            'FINAL_OVERTURNED_REEVALUATE',
+        ],
+        'RULING_PENDING_LEGAL_SIGN': [
+            'FINAL_UPHELD',
+            'FINAL_OVERTURNED_GRANTED',
+            'FINAL_OVERTURNED_REEVALUATE',
+        ],
         'FINAL_UPHELD': [],  # End state
         'FINAL_OVERTURNED_GRANTED': [],  # End state
         'FINAL_OVERTURNED_REEVALUATE': [],  # End state
@@ -116,8 +149,180 @@ class GrievanceAppeal(models.Model):
         upload_to='grievances/fees/%Y/',
         verbose_name='إشعار / سند سداد الرسوم القانونية لنظر التظلم'
     )
+    # Financial Schedule, Clearance & Refund Workflow
+    fee_schedule = models.ForeignKey(
+        'operations.FeeSchedule',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='grievance_appeals',
+        verbose_name='بند رسوم التظلم وفق اللائحة المالية'
+    )
+    fee_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='قيمة رسم التظلم وفق اللائحة المالية (ر.ي)'
+    )
+    fee_receipt_number = models.CharField(
+        max_length=120,
+        blank=True,
+        verbose_name='رقم سند/إشعار سداد رسوم التظلم'
+    )
+    finance_clearance_status = models.CharField(
+        max_length=20,
+        choices=FinanceClearanceStatus.choices,
+        default=FinanceClearanceStatus.PENDING,
+        db_index=True,
+        verbose_name='حالة سند الإخلاء المالي للتظلم'
+    )
+    finance_clearance_number = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name='رقم سند الإخلاء المالي للتظلم'
+    )
+    finance_cleared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='cleared_grievance_fees',
+        verbose_name='المسؤول المالي المعتمد للإخلاء (مدير عام الشؤون المالية)'
+    )
+    finance_cleared_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ إصدار سند الإخلاء المالي'
+    )
+    finance_clearance_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات التحقق والإخلاء المالي للتظلم'
+    )
+    refund_status = models.CharField(
+        max_length=25,
+        choices=RefundStatus.choices,
+        default=RefundStatus.NOT_APPLICABLE,
+        db_index=True,
+        verbose_name='حالة إرجاع رسوم التظلم للجامعة'
+    )
+    refund_ordered_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ توجيه إرجاع الرسوم للمالية'
+    )
+    refund_ordered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='ordered_grievance_refunds',
+        verbose_name='الجهة الموجهة بإرجاع الرسوم'
+    )
+    refund_processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='processed_grievance_refunds',
+        verbose_name='المسؤول المالي المنفذ لإرجاع الرسوم'
+    )
+    refund_processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ إرجاع الرسوم للجامعة'
+    )
+    refund_voucher_number = models.CharField(
+        max_length=120,
+        blank=True,
+        verbose_name='رقم سند صرف / إرجاع رسوم التظلم'
+    )
+    refund_voucher_document = models.FileField(
+        upload_to='grievances/refunds/%Y/',
+        null=True,
+        blank=True,
+        verbose_name='مرفق سند إرجاع رسوم التظلم (PDF / صورة)'
+    )
+    refund_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات وتفاصيل إرجاع رسوم التظلم'
+    )
+
+    # Strict Routing Chain: Secretariat -> Legal -> Secretariat -> SecGen -> Chairman
+    sec_forwarded_legal_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='محيل التظلم من السكرتارية للقانونية'
+    )
+    sec_forwarded_legal_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الإحالة للقانونية')
+    sec_forwarded_secgen_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='محيل التظلم من السكرتارية للأمين العام'
+    )
+    sec_forwarded_secgen_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الإحالة للأمين العام')
+    secgen_elevated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='الأمين العام الرافع لرئيس المجلس'
+    )
+    secgen_elevated_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ الرفع لرئيس المجلس')
+    secgen_elevation_memo = models.TextField(blank=True, verbose_name='مذكرة الأمين العام للرفع لرئيس المجلس')
+
+    # Explicit Dispatch of Complete Evaluation Dossier to Grievance Committee (after COI)
+    dossier_dispatched_to_committee = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='تم إرسال حزمة التقييم الكاملة (التظلم + الذاتي + الخارجي + القرار) للجنة'
+    )
+    dossier_dispatched_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dispatched_grievance_dossiers',
+        verbose_name='مرسل حزمة التقييم للجنة (رئيس المجلس أو الأمين العام)'
+    )
+    dossier_dispatched_at = models.DateTimeField(null=True, blank=True, verbose_name='تاريخ إرسال حزمة التقييم للجنة')
+    dossier_dispatch_notes = models.TextField(blank=True, verbose_name='توجيهات إرسال الملفات للجنة')
+
+    # Formal Council Voting Session Binding (CouncilMeeting + Agenda + Ballot)
+    docketed_meeting = models.ForeignKey(
+        'decisions.CouncilMeeting',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='docketed_grievances',
+        verbose_name='جلسة مجلس الإدارة المدرج فيها التظلم'
+    )
+    docketed_agenda_item = models.ForeignKey(
+        'decisions.CouncilAgendaItem',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='docketed_grievances',
+        verbose_name='بند جدول الأعمال المرتبط بالتظلم'
+    )
+    docketed_ballot = models.ForeignKey(
+        'decisions.CouncilBallot',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='docketed_grievances',
+        verbose_name='صندوق الاقتراع المرتبط بالتظلم في الجلسة'
+    )
+
     status = models.CharField(
-        max_length=35,
+        max_length=40,
         choices=AppealStatus.choices,
         default=AppealStatus.DRAFT,
         db_index=True,
@@ -129,7 +334,7 @@ class GrievanceAppeal(models.Model):
         verbose_name='مغلق نهائياً وغير قابل للطعن الإداري'
     )
 
-    # Council Final Ruling Fields
+    # Council Final Ruling Fields + Legal Co-Signature + Official University Dispatch
     final_decree_number = models.CharField(
         max_length=100,
         blank=True,
@@ -138,6 +343,16 @@ class GrievanceAppeal(models.Model):
     final_resolution_notes = models.TextField(
         blank=True,
         verbose_name='حيثيات ومنطوق الحكم النهائي الصادر عن المجلس'
+    )
+    proposed_final_status = models.CharField(
+        max_length=40,
+        blank=True,
+        verbose_name='منطوق القرار المعتمد بانتظار توقيع الشؤون القانونية'
+    )
+    overturn_target_decision_type = models.CharField(
+        max_length=35,
+        blank=True,
+        verbose_name='نوع الاعتماد المعدّل عند قبول التظلم (كامل / مشروط)'
     )
     resolved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -151,6 +366,36 @@ class GrievanceAppeal(models.Model):
         null=True,
         blank=True,
         verbose_name='تاريخ الفصل والحكم النهائي'
+    )
+    ruling_legal_signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='legal_signed_grievance_rulings',
+        verbose_name='مدير عام الشؤون القانونية الموقع على القرار النهائي'
+    )
+    ruling_legal_signed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ توقيع الشؤون القانونية على قرار التظلم'
+    )
+    ruling_legal_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات ومصادقة الشؤون القانونية على قرار التظلم'
+    )
+    ruling_dispatched_to_uni_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name='مرسل القرار النهائي الموقع للجامعة'
+    )
+    ruling_dispatched_to_uni_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ إرسال القرار النهائي الموقع للجامعة'
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -304,7 +549,30 @@ class GrievanceCommittee(models.Model):
     submitted_at = models.DateTimeField(
         null=True,
         blank=True,
-        verbose_name='تاريخ رفع التقرير النهائي للمجلس'
+        verbose_name='تاريخ رفع التقرير النهائي للجنة'
+    )
+    # Legal Director Co-Signature on Committee Report (before elevation to Council Chairman)
+    legal_signed = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='تمت مصادقة وتوقيع مدير عام الشؤون القانونية على تقرير اللجنة'
+    )
+    legal_signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='legal_signed_committee_reports',
+        verbose_name='مدير عام الشؤون القانونية الموقع على تقرير اللجنة'
+    )
+    legal_signed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='تاريخ توقيع الشؤون القانونية على تقرير اللجنة'
+    )
+    legal_signature_notes = models.TextField(
+        blank=True,
+        verbose_name='ملاحظات ومصادقة الشؤون القانونية على تقرير لجنة التظلم'
     )
 
     class Meta:

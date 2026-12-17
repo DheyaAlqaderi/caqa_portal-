@@ -30,6 +30,9 @@
                 <i class="fa-solid fa-users-gear me-1"></i> اختيار وتشكيل فريق المحكمين (مدير عام التقييم)
             </a>
             {% endif %}
+            <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-outline-success fw-bold">
+                <i class="fa-solid fa-folder-open me-1"></i> بنك الشواهد ({{ app.evidences.count }})
+            </a>
             <button onclick="window.print();" class="btn btn-outline-dark">
                 <i class="fa-solid fa-print me-1"></i> طباعة / تصدير PDF
             </button>
@@ -45,6 +48,67 @@
             </a>
         </div>
     </div>
+
+    <!-- External Review Team Chair & Member Action Card (Unlocked ONLY after Preliminary Visit Plan) -->
+    {% if is_panel_chair %}
+    <div class="card border-2 {% if visit_plan_ready %}border-success{% else %}border-warning{% endif %} shadow-sm mb-4 d-print-none">
+        <div class="card-header {% if visit_plan_ready %}bg-success text-white{% else %}bg-warning text-dark{% endif %} fw-bold d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>
+                <i class="fa-solid fa-clipboard-check me-2"></i>
+                إجراءات رئيس فريق التقييم الخارجي (التقييم المعياري وتوزيع المهام)
+            </span>
+            {% if visit_schedule %}
+            <span class="badge bg-white text-dark">{{ visit_schedule.plan_title }}</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            {% if visit_plan_ready %}
+            <div class="alert alert-success py-2 small mb-3">
+                <i class="fa-solid fa-circle-check me-1"></i>
+                تم استلام خطة الزيارة <strong>({{ visit_schedule.plan_title }})</strong> من سكرتارية الأمانة ({{ visit_schedule.start_date }} → {{ visit_schedule.end_date }}). يمكنك الآن تعبئة استمارة التقييم المعياري ومطابقة الشواهد بنفسك، أو إرسال التقييم الذاتي والشواهد وخطة الزيارة وتكليف أحد أعضاء فريقك.
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'accreditation:external_rubrics_evaluation' app.pk %}" class="btn btn-success fw-bold px-3 shadow-sm">
+                    <i class="fa-solid fa-list-check me-1"></i> تعبئة استمارة التقييم المعياري ومطابقة الشواهد لفريق المحكمين
+                </a>
+                <a href="{% url 'accreditation:evidence_manage' app.pk %}" class="btn btn-outline-primary fw-bold px-3">
+                    <i class="fa-solid fa-folder-tree me-1"></i> معاينة ومطابقة بنك الشواهد ({{ app.evidences.count }})
+                </a>
+                <a href="{% url 'accreditation:team_tasks_manage' app.pk %}" class="btn btn-primary fw-bold px-3 shadow-sm">
+                    <i class="fa-solid fa-people-arrows me-1"></i> إرسال التقييم الذاتي والشواهد وخطة الزيارة وتكليف عضو من الفريق
+                </a>
+            </div>
+            {% else %}
+            <div class="alert alert-warning py-2 small mb-0">
+                <i class="fa-solid fa-lock me-1"></i>
+                <strong>استمارة التقييم المعياري وتوزيع التكليفات مقفلة مؤقتاً:</strong>
+                لا يمكن تعبئة استمارة التقييم المعياري ومطابقة الشواهد إلا بعد أن تُرسل إليك أول خطة زيارة باسم <strong>(الزيارة الأولية ومطابقة التقييم الذاتي والشواهد)</strong> من سكرتارية الأمانة العامة.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% elif is_panel_member %}
+    <div class="card border-info border-2 shadow-sm mb-4 d-print-none">
+        <div class="card-header bg-info text-dark fw-bold">
+            <i class="fa-solid fa-user-check me-2"></i> إجراءات عضو فريق التقييم الخارجي
+        </div>
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+            {% if visit_plan_ready %}
+            <span class="small">تمت إتاحة التقييم الذاتي والشواهد وخطة الزيارة ({{ visit_schedule.plan_title }}).</span>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'accreditation:team_tasks_manage' app.pk %}" class="btn btn-primary btn-sm fw-bold">
+                    <i class="fa-solid fa-tasks me-1"></i> تعبئة المعايير والمؤشرات المكلف بها وإضافة دليل وإرسال التقرير لرئيس الفريق ({{ my_assigned_tasks|length }})
+                </a>
+                <a href="{% url 'accreditation:external_rubrics_evaluation' app.pk %}" class="btn btn-outline-success btn-sm fw-bold">
+                    <i class="fa-solid fa-list-check me-1"></i> استمارة التقييم المعياري
+                </a>
+            </div>
+            {% else %}
+            <span class="small text-muted"><i class="fa-solid fa-lock me-1"></i> بانتظار وصول خطة الزيارة الأولية ومطابقة الشواهد من سكرتارية الأمانة العامة.</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Secretariat Hub Action: DG Accreditation Sign / Reject Desk-Reviewed SSR -> Auto Return to Secretariat Section 4 -->
     {% if user.role == 'DG_ACCREDITATION' and app.secretariat_hub and app.secretariat_hub.desk_status == 'SENT_TO_DG_ACC_FOR_SIGN' %}
@@ -104,26 +168,15 @@
 
     <!-- Official Document Paper Container -->
     <div class="card card-custom p-5 shadow-sm bg-white" style="border: 2px solid #e0e0e0;">
-        <!-- Official Header -->
-        <div class="text-center border-bottom pb-4 mb-4">
-            <div class="row align-items-center">
-                <div class="col-3 text-start">
-                    <div class="fw-bold fs-6">الجمهورية اليمنية</div>
-                    <div class="fw-bold small text-muted">وزارة التعليم العالي والبحث العلمي</div>
-                    <div class="fw-bold text-success small">مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</div>
-                </div>
-                <div class="col-6 text-center">
-                    <i class="fa-solid fa-award text-success fs-1 mb-2"></i>
-                    <h4 class="fw-bold text-dark mb-1">تقرير دراسة التقييم الذاتي المؤسسي / البرامجي</h4>
-                    <span class="badge bg-secondary font-monospace fs-6">طلب رقم: {{ app.application_number }}</span>
-                </div>
-                <div class="col-3 text-end">
-                    <div class="fw-bold small text-muted">تاريخ الإصدار:</div>
-                    <div class="fw-bold font-monospace">{{ ssr.updated_at|date:"Y-m-d" }}</div>
-                    <div class="badge {% if ssr.is_locked %}bg-danger{% else %}bg-warning text-dark{% endif %} mt-1">
-                        {% if ssr.is_locked %}معتمد ومسلّم رسمياً{% else %}مسودة قيد الاستكمال{% endif %}
-                    </div>
-                </div>
+        <!-- Official Multi-Entity Logos Header (Council + University + College) -->
+        {% include 'includes/report_header_logos.html' with institution=app.institution college=app.effective_college show_council=True show_mohe=False report_title="تقرير دراسة التقييم الذاتي المؤسسي / البرامجي" report_subtitle=app.application_number %}
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small mb-4 pb-2 border-bottom">
+            <div>رقم الطلب: <span class="badge bg-secondary font-monospace">{{ app.application_number }}</span></div>
+            <div>تاريخ الإصدار: <strong class="font-monospace">{{ ssr.updated_at|date:"Y-m-d" }}</strong></div>
+            <div>
+                <span class="badge {% if ssr.is_locked %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                    {% if ssr.is_locked %}معتمد ومسلّم رسمياً{% else %}مسودة قيد الاستكمال{% endif %}
+                </span>
             </div>
         </div>
 
@@ -272,7 +325,13 @@
                                             {% for ev in evs %}
                                             <li>
                                                 <i class="fa-solid fa-paperclip text-muted me-1"></i>
-                                                <a href="{{ ev.file.url }}" target="_blank" class="text-decoration-none">{{ ev.title }}</a>
+                                                {% if ev.document_file %}
+                                                <a href="{% url 'accreditation:evidence_download' ev.pk %}" target="_blank" class="text-decoration-none fw-bold">{{ ev.code }} — {{ ev.title }}</a>
+                                                {% elif ev.external_url %}
+                                                <a href="{{ ev.external_url }}" target="_blank" class="text-decoration-none fw-bold">{{ ev.code }} — {{ ev.title }}</a>
+                                                {% else %}
+                                                <span>{{ ev.code }} — {{ ev.title }}</span>
+                                                {% endif %}
                                             </li>
                                             {% endfor %}
                                         </ul>
@@ -304,20 +363,34 @@
             {% endfor %}
         </div>
 
-        <!-- Official Signatures Footer -->
-        <div class="row pt-5 mt-4 border-top">
-            <div class="col-4 text-center">
-                <div class="fw-bold mb-5">رئيس لجنة التقييم الذاتي بالمؤسسة</div>
-                <div class="border-top pt-2 text-muted small">التوقيع والختم</div>
+        <!-- Official Signatures & Stamps Footer (Auto-populated from ALL Signers' Profiles) -->
+        <div class="row g-3 pt-4 mt-4 border-top border-2">
+            <div class="col-md col-6">
+                {% include 'includes/user_signature_stamp.html' with signer=app.applicant_user role_label="مسؤول الجودة / معد التقييم الذاتي" signed_at=ssr.submitted_at|default:ssr.updated_at compact=True %}
             </div>
-            <div class="col-4 text-center">
-                <div class="fw-bold mb-5">عميد مركز ضمان الجودة</div>
-                <div class="border-top pt-2 text-muted small">التوقيع والختم</div>
+            <div class="col-md col-6">
+                {% if app.dean_endorsed_by %}
+                    {% include 'includes/user_signature_stamp.html' with signer=app.dean_endorsed_by role_label="عميد الكلية" signed_at=app.dean_endorsed_at compact=True %}
+                {% else %}
+                    {% include 'includes/user_signature_stamp.html' with signer=None role_label="عميد مركز ضمان الجودة / الكلية" fallback_name=app.institution.quality_center_dean|default:"عميد مركز الجودة" compact=True %}
+                {% endif %}
             </div>
-            <div class="col-4 text-center">
-                <div class="fw-bold mb-5">رئيس الجامعة / المؤسسة</div>
-                <div class="border-top pt-2 text-muted small">التوقيع والختم الرسمي</div>
+            <div class="col-md col-6">
+                {% if app.president_endorsed_by %}
+                    {% include 'includes/user_signature_stamp.html' with signer=app.president_endorsed_by role_label="رئيس الجامعة / المؤسسة" signed_at=app.president_endorsed_at ref_code=app.president_decree_ref compact=True %}
+                {% else %}
+                    {% include 'includes/user_signature_stamp.html' with signer=None role_label="رئيس الجامعة / المؤسسة" fallback_name=app.institution.president_name compact=True %}
+                {% endif %}
             </div>
+            {% if app.secretariat_hub and app.secretariat_hub.dg_acc_ssr_signed_by %}
+            <div class="col-md col-6">
+                {% include 'includes/user_signature_stamp.html' with signer=app.secretariat_hub.dg_acc_ssr_signed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.secretariat_hub.dg_acc_ssr_signed_at compact=True %}
+            </div>
+            {% elif app.reviewed_by %}
+            <div class="col-md col-6">
+                {% include 'includes/user_signature_stamp.html' with signer=app.reviewed_by role_label="مدير عام الاعتماد والتراخيص" signed_at=app.reviewed_at compact=True %}
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>

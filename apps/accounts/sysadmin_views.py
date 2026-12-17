@@ -83,6 +83,30 @@ from apps.surveillance.models import AnnualMonitoringReport, ContinuousImproveme
 # 1. STRICT BACKEND AUTHORIZATION GUARD FOR SYSTEM ADMINISTRATOR
 # ==============================================================================
 
+SOVEREIGN_PROTECTED_ROLES = {
+    User.Roles.ADMIN,
+    User.Roles.PRIME_MINISTER,
+    User.Roles.MINISTER,
+    User.Roles.MOHE_EDUCATIONAL_SECTOR,
+    User.Roles.SUPREME_COUNCIL_HE,
+    User.Roles.MOHE_ADMISSIONS_DIRECTOR,
+    User.Roles.COUNCIL_CHAIRMAN,
+    User.Roles.COUNCIL_VICE_CHAIRMAN,
+    User.Roles.BOARD_MEMBER,
+}
+
+
+def _is_protected_sovereign_target(actor, target_user):
+    """Returns True if actor is forbidden from modifying/locking/deactivating/resetting target_user."""
+    if actor.is_superuser:
+        return False
+    if target_user.is_superuser or target_user.username == 'najeebADMIN':
+        return True
+    if target_user.role in SOVEREIGN_PROTECTED_ROLES:
+        return True
+    return False
+
+
 def is_technical_sysadmin(user):
     """
     Returns True only if the authenticated user is an active, approved technical
@@ -428,18 +452,29 @@ def admin_create_user_view(request):
         messages.error(request, f"اسم المستخدم ({username}) مسجل مسبقاً.")
         return redirect('accounts:admin_users_dashboard')
 
+    if User.objects.filter(email__iexact=email).exists():
+        messages.error(request, f"البريد الإلكتروني ({email}) مسجل مسبقاً لمستخدم آخر.")
+        return redirect('accounts:admin_users_dashboard')
+
     valid_roles = [c[0] for c in User.Roles.choices]
     if role not in valid_roles:
         messages.error(request, "الدور المحدد غير صالح.")
         return redirect('accounts:admin_users_dashboard')
 
-    # Prevent IT_DIRECTOR from creating ADMIN accounts
-    if role == User.Roles.ADMIN and request.user.role != User.Roles.ADMIN and not request.user.is_superuser:
-        messages.error(request, "غير مصرح لك بإنشاء حساب بصلاحية مدير النظام العام.")
-        return redirect('accounts:admin_users_dashboard')
+    # Strict Sovereign Role Protection: only superuser may create ADMIN / Minister / PM / Chairman / Board Member
+    if role in SOVEREIGN_PROTECTED_ROLES and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح لك: إنشاء حسابات الأدوار السيادية العليا (مدير النظام، رئيس الوزراء، الوزير، قطاعات الوزارة، رئيس وأعضاء مجلس الإدارة) محصور بمدير النظام الأعلى (Superuser) فقط."
+        )
 
     parts = full_name.split(' ', 1) if full_name else [username, '']
     inst = Institution.objects.filter(pk=institution_id).first() if institution_id else None
+    college_id = request.POST.get('college_id', '').strip()
+    col = College.objects.filter(pk=int(college_id)).first() if college_id.isdigit() else None
+    if col and not inst:
+        inst = col.institution
+    elif col and inst and col.institution_id != inst.id:
+        col = None
 
     with transaction.atomic():
         new_user = User.objects.create_user(
@@ -450,6 +485,7 @@ def admin_create_user_view(request):
             last_name=parts[1] if len(parts) > 1 else '',
             role=role,
             institution=inst,
+            college=col if role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] else None,
             phone=phone,
             academic_title=academic_title,
             approval_status=User.ApprovalStatus.APPROVED,
@@ -457,6 +493,13 @@ def admin_create_user_view(request):
             approved_at=timezone.now(),
             is_active=True,
         )
+        if col and role == User.Roles.COLLEGE_DEAN:
+            col.dean_user = new_user
+            col.dean_name = new_user.get_full_name() or new_user.username
+            col.save(update_fields=['dean_user', 'dean_name'])
+        elif col and role == User.Roles.COLLEGE_QUALITY_OFFICER:
+            col.quality_officer_user = new_user
+            col.save(update_fields=['quality_officer_user'])
 
         record_audit_log(
             user=request.user,
@@ -483,6 +526,9 @@ def admin_edit_user_view(request, user_id):
         return redirect('accounts:admin_users_dashboard')
 
     target_user = get_object_or_404(User, pk=user_id)
+    if _is_protected_sovereign_target(request.user, target_user):
+        return HttpResponseForbidden("حماية أمنية: لا يمكن تعديل بيانات حساب سيادي أو مشرف أعلى إلا بواسطة Superuser.")
+
     first_name = request.POST.get('first_name', target_user.first_name).strip()
     last_name = request.POST.get('last_name', target_user.last_name).strip()
     email = request.POST.get('email', target_user.email).strip()
@@ -490,8 +536,13 @@ def admin_edit_user_view(request, user_id):
     academic_title = request.POST.get('academic_title', target_user.academic_title).strip()
     specialization = request.POST.get('specialization', target_user.specialization).strip()
     institution_id = request.POST.get('institution_id')
+    college_id = request.POST.get('college_id')
 
-    prev_summary = f"name={target_user.get_full_name()}, email={target_user.email}, inst={target_user.institution_id}"
+    if email and User.objects.filter(email__iexact=email).exclude(pk=target_user.pk).exists():
+        messages.error(request, f"البريد الإلكتروني ({email}) مستخدم مسبقاً لحساب آخر.")
+        return redirect('accounts:admin_users_dashboard')
+
+    prev_summary = f"name={target_user.get_full_name()}, email={target_user.email}, inst={target_user.institution_id}, col={target_user.college_id}"
     target_user.first_name = first_name
     target_user.last_name = last_name
     if email:
@@ -501,6 +552,21 @@ def admin_edit_user_view(request, user_id):
     target_user.specialization = specialization
     if institution_id is not None:
         target_user.institution = Institution.objects.filter(pk=institution_id).first() if institution_id else None
+    if college_id is not None:
+        new_col = College.objects.filter(pk=int(college_id)).first() if str(college_id).strip().isdigit() else None
+        if target_user.college_id and (not new_col or new_col.id != target_user.college_id):
+            College.objects.filter(pk=target_user.college_id, dean_user=target_user).update(dean_user=None)
+            College.objects.filter(pk=target_user.college_id, quality_officer_user=target_user).update(quality_officer_user=None)
+        target_user.college = new_col
+        if new_col:
+            target_user.institution = new_col.institution
+            if target_user.role == User.Roles.COLLEGE_DEAN:
+                new_col.dean_user = target_user
+                new_col.dean_name = target_user.get_full_name() or target_user.username
+                new_col.save(update_fields=['dean_user', 'dean_name'])
+            elif target_user.role == User.Roles.COLLEGE_QUALITY_OFFICER:
+                new_col.quality_officer_user = target_user
+                new_col.save(update_fields=['quality_officer_user'])
     target_user.save()
 
     record_audit_log(
@@ -529,6 +595,9 @@ def admin_toggle_user_active_view(request, user_id):
         return redirect('accounts:admin_users_dashboard')
 
     target_user = get_object_or_404(User, pk=user_id)
+
+    if _is_protected_sovereign_target(request.user, target_user):
+        return HttpResponseForbidden("حماية الحسابات السيادية: لا يمكن تعطيل أو تفعيل حساب سيادي أو مشرف أعلى إلا بواسطة Superuser.")
 
     if target_user.pk == request.user.pk:
         messages.error(request, "حماية الحساب: لا يمكنك تعطيل حسابك الشخصي أثناء الجلسة الحالية.")
@@ -574,6 +643,9 @@ def admin_toggle_user_lock_view(request, user_id):
         return redirect('accounts:admin_users_dashboard')
 
     target_user = get_object_or_404(User, pk=user_id)
+
+    if _is_protected_sovereign_target(request.user, target_user):
+        return HttpResponseForbidden("حماية الحسابات السيادية: لا يمكن قفل أو فك قفل حساب سيادي أو مشرف أعلى إلا بواسطة Superuser.")
 
     if target_user.pk == request.user.pk or target_user.username == 'najeebADMIN':
         messages.error(request, "حماية الحسابات الحرجة: لا يمكن قفل هذا الحساب.")
@@ -626,6 +698,10 @@ def admin_reset_user_password_view(request, user_id):
         return redirect('accounts:admin_users_dashboard')
 
     target_user = get_object_or_404(User, pk=user_id)
+
+    if _is_protected_sovereign_target(request.user, target_user):
+        return HttpResponseForbidden("حماية الحسابات السيادية: لا يمكن إعادة تعيين كلمة مرور حساب سيادي أو مشرف أعلى إلا بواسطة Superuser.")
+
     new_password = request.POST.get('new_password', '').strip()
 
     if not new_password:

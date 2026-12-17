@@ -3,7 +3,32 @@ from django.conf import settings
 from apps.standards.models import AccreditationTrackType
 
 class TrainingProgram(models.Model):
+    class ProgramKind(models.TextChoices):
+        WORKSHOP = 'WORKSHOP', 'دورة تدريبية / ورشة عمل جودة'
+        QUALIFICATION_AGREEMENT = 'QUALIFICATION_AGREEMENT', 'اتفاقية تأهيل ودعم فني مشتركة للاعتماد'
+        QUALITY_WEEK = 'QUALITY_WEEK', 'فعالية أسبوع الجودة الوطني'
+
     title = models.CharField(max_length=255, verbose_name='عنوان البرنامج التدريبي أو ورشة العمل')
+    program_kind = models.CharField(
+        max_length=30,
+        choices=ProgramKind.choices,
+        default=ProgramKind.WORKSHOP,
+        db_index=True,
+        verbose_name='تصنيف الفعالية / الاتفاقية'
+    )
+    is_ministry_sponsored = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name='برعاية وإشراف مشترك مع وزارة التعليم العالي والبحث العلمي'
+    )
+    partner_institution = models.ForeignKey(
+        'institutions.Institution',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='qualification_agreements',
+        verbose_name='المؤسسة التعليمية الشريكة (لاتفاقيات التأهيل)'
+    )
     track = models.CharField(
         max_length=25,
         choices=AccreditationTrackType.choices,
@@ -123,10 +148,24 @@ class SupportTicket(models.Model):
 
 
 class FeeSchedule(models.Model):
+    class FeeCategory(models.TextChoices):
+        ACCREDITATION = 'ACCREDITATION', 'رسوم الاعتماد الأكاديمي (مؤسسي / برامجي / طبي)'
+        OPENING_READINESS = 'OPENING_READINESS', 'رسوم تقييم جاهزية الافتتاح والتراخيص'
+        GRIEVANCE_APPEAL = 'GRIEVANCE_APPEAL', 'رسوم تقديم ونظر التظلمات والطعون'
+
     service_name = models.CharField(max_length=255, verbose_name='اسم الخدمة أو مسار الاعتماد')
+    fee_category = models.CharField(
+        max_length=25,
+        choices=FeeCategory.choices,
+        default=FeeCategory.ACCREDITATION,
+        db_index=True,
+        verbose_name='تصنيف بند الرسوم'
+    )
     track = models.CharField(
         max_length=25,
         choices=AccreditationTrackType.choices,
+        default=AccreditationTrackType.INSTITUTIONAL,
+        blank=True,
         verbose_name='نوع ومسار الاعتماد'
     )
     regulatory_reference = models.CharField(max_length=200, verbose_name='السند القانوني ولائحة الرسوم الوزارية المعتمدة')

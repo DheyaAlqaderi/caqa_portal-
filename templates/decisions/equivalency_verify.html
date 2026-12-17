@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}أداة التحقق التاريخي لمعادلة ومصادقة الشهادات | الوزارة ومجلس الاعتماد{% endblock %}
+
+{% block content %}
+<div class="container py-3" dir="rtl">
+    <div class="card border-0 shadow-sm mb-4 d-print-none" style="background: linear-gradient(135deg, #091a29 0%, #0b6848 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2"><i class="fa-solid fa-graduation-cap me-1"></i> لجان معادلة ومصادقة الشهادات — وزارة التعليم العالي ومجلس الاعتماد</span>
+                <h4 class="fw-bold mb-1">أداة التحقق التاريخي لسريان الترخيص والاعتماد الأكاديمي حسب سنة التخرج</h4>
+                <div class="small text-white-50">تحقق فوري وموثّق مما إذا كانت الجامعة أو البرنامج الأكاديمي مرخّصاً ومعتمداً وسارياً خلال سنة تخرج الطالب</div>
+            </div>
+            <a href="{% url 'public_registry' %}" class="btn btn-sm btn-outline-light fw-bold">
+                <i class="fa-solid fa-shield-halved me-1"></i> العودة للسجل الوطني
+            </a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4 d-print-none">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small">المؤسسة التعليمية (الجامعة) <span class="text-danger">*</span></label>
+                    <select name="institution_id" class="form-select form-select-sm" required onchange="this.form.submit()">
+                        <option value="">-- اختر الجامعة --</option>
+                        {% for inst in institutions %}
+                        <option value="{{ inst.pk }}" {% if selected_inst and selected_inst.pk == inst.pk %}selected{% endif %}>{{ inst.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small">البرنامج الأكاديمي (اختياري للتحقق المؤسسي)</label>
+                    <select name="program_id" class="form-select form-select-sm">
+                        <option value="">-- التحقق المؤسسي الشامل للجامعة --</option>
+                        {% for prg in programs %}
+                        <option value="{{ prg.pk }}" {% if selected_prog and selected_prog.pk == prg.pk %}selected{% endif %}>{{ prg.name }} ({{ prg.college.name }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-bold small">سنة التخرج <span class="text-danger">*</span></label>
+                    <input type="number" name="graduation_year" min="1980" max="2035" value="{{ grad_year|default:current_year }}" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> تحقق الآن
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if result %}
+    <div class="card border-0 shadow-sm p-4 bg-white" style="border: 2px solid #cbd5e1 !important;" data-verdict="{{ result.verdict_code }}">
+        {% include 'includes/report_header_logos.html' with institution=result.institution show_council=True show_mohe=True report_title="إفادة التحقق التاريخي لمعادلة ومصادقة الشهادات" report_subtitle=result.graduation_year %}
+
+        <div class="alert alert-{{ result.verdict_badge }} text-center fw-bold fs-6 mb-4">
+            {{ result.verdict_title }}
+        </div>
+
+        <table class="table table-bordered small mb-4">
+            <tbody>
+                <tr><th class="table-light" style="width:28%;">المؤسسة التعليمية</th><td><strong>{{ result.institution.name }}</strong> ({{ result.institution.get_institution_type_display }})</td></tr>
+                <tr><th class="table-light">البرنامج الأكاديمي</th><td>{% if result.program %}<strong>{{ result.program.name }}</strong> — {{ result.program.college.name }} (حالة القبول الحالية: {{ result.program.get_admissions_status_display }}){% else %}اعتماد مؤسسي شامل{% endif %}</td></tr>
+                <tr><th class="table-light">سنة التخرج محل التحقق</th><td class="font-monospace fw-bold">{{ result.graduation_year }}</td></tr>
+                <tr><th class="table-light">تاريخ ووقت إصدار الإفادة</th><td class="font-monospace">{{ result.verified_at|date:"Y-m-d H:i" }}</td></tr>
+            </tbody>
+        </table>
+
+        {% if result.matched_valid_certs %}
+        <h6 class="fw-bold text-success mb-2"><i class="fa-solid fa-award me-1"></i> شهادات الاعتماد الأكاديمي السارية التي تغطي سنة التخرج ({{ result.graduation_year }}):</h6>
+        <ul class="list-group list-group-flush mb-3 small border rounded">
+            {% for cert in result.matched_valid_certs %}
+            <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <strong class="font-monospace text-primary">{{ cert.national_registry_code }}</strong> —
+                    {{ cert.decision.get_decision_type_display }}
+                    {% if cert.decision.accreditation_tier %}<span class="badge bg-warning text-dark ms-1">{{ cert.decision.get_accreditation_tier_display }}</span>{% endif %}
+                    <div class="text-muted">السريان: {{ cert.decision.start_date|default:cert.issue_date }} ← {{ cert.decision.expiry_date|default:"—" }}</div>
+                </div>
+                <a href="{% url 'decisions:verify_certificate_public' cert.certificate_uuid %}" class="btn btn-sm btn-outline-success py-0 d-print-none">بطاقة الشهادة وQR</a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if result.matched_sanctioned_certs %}
+        <div class="alert alert-danger small">
+            <strong><i class="fa-solid fa-ban me-1"></i> شهادات معلّقة أو مسحوبة تمس سنة التخرج:</strong>
+            {% for cert in result.matched_sanctioned_certs %}
+            <div class="mt-1">{{ cert.national_registry_code }} — {{ cert.get_status_display }} (بتاريخ {{ cert.revocation_date|default:"—" }}): {{ cert.revocation_reason }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if result.valid_licenses %}
+        <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-file-shield me-1"></i> التراخيص الوزارية النهائية الموثّقة لسنة التخرج:</h6>
+        <ul class="list-group list-group-flush mb-3 small border rounded">
+            {% for lic in result.valid_licenses %}
+            <li class="list-group-item">
+                <strong class="font-monospace">{{ lic.license_number }}</strong> — {{ lic.entity_name }} (تاريخ الصدور: {{ lic.issue_date|default:"—" }})
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        <div class="text-end d-print-none mt-3">
+            <button onclick="window.print()" class="btn btn-sm btn-dark fw-bold">
+                <i class="fa-solid fa-print me-1"></i> طباعة إفادة التحقق التاريخي الرسمية
+            </button>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

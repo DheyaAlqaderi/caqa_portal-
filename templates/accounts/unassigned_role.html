@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}حساب قيد التوصيف والتعيين — بوابة الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-5">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm p-5 text-center rounded-4">
+            <div class="text-info mb-3">
+                <i class="fa-solid fa-user-clock display-2"></i>
+            </div>
+            <h3 class="fw-bold text-dark mb-2">حسابك معتمد حالياً كـ «مستخدم قيد التوصيف والتعيين»</h3>
+            <p class="text-muted mb-4">
+                مرحباً بك <strong>{{ user.get_full_name|default:user.username }}</strong>. تم اعتماد حسابك بنجاح في بوابة مجلس الاعتماد الأكاديمي،
+                وبانتظار إسناد دورك الوظيفي وربطك بالمؤسسة أو الكلية المختصة من قِبل مدير النظام أو رئيس جامعتك.
+            </p>
+            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                <a href="{% url 'accounts:profile' %}" class="btn btn-primary fw-bold">
+                    <i class="fa-solid fa-id-badge me-1"></i> استعراض الملف الشخصي
+                </a>
+                <a href="{% url 'public_registry' %}" class="btn btn-outline-success fw-bold">
+                    <i class="fa-solid fa-globe me-1"></i> السجل الوطني للاعتماد
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

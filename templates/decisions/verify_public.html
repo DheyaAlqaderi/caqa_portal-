@@ -7,11 +7,20 @@
     <div class="col-lg-8">
         <div class="card card-custom p-4 border-0 shadow-lg text-center">
             
-            <div class="mb-3">
+            <div class="mb-3 d-flex justify-content-center align-items-center gap-3">
                 {% include 'includes/yemen_emblem_svg.html' with width='64' height='52' %}
+                {% if cert.is_published_in_registry and cert.status == 'ACTIVE' and not cert.is_revoked %}
+                    {% include 'includes/council_seal_svg.html' with size='76' tier_meta=cert.tier_meta %}
+                {% endif %}
             </div>
             
-            {% if cert.status == 'ACTIVE' and not cert.is_revoked %}
+            {% if not cert.is_published_in_registry %}
+            <div class="text-warning mb-3">
+                <i class="fa-solid fa-hourglass-half display-3"></i>
+            </div>
+            <h3 class="fw-bold text-warning mb-1">الشهادة قيد التدقيق وتفعيل النشر في السجل الوطني</h3>
+            <p class="text-muted">تم توقيع قرار الاعتماد والشهادة داخلياً من رئيس المجلس، وهي حالياً قيد المراجعة النهائية لدى الأمانة العامة لتفعيل النشر العام في السجل الوطني ورمز التحقق الرقمي (QR).</p>
+            {% elif cert.status == 'ACTIVE' and not cert.is_revoked %}
             <div class="text-success mb-3">
                 <i class="fa-solid fa-circle-check display-3"></i>
             </div>
@@ -65,8 +74,15 @@
                         </tr>
                         {% endif %}
                         <tr>
-                            <th class="bg-light">نوع قرار الاعتماد:</th>
-                            <td><span class="badge bg-success fs-6">{{ cert.decision.get_decision_type_display }}</span></td>
+                            <th class="bg-light">نوع قرار الاعتماد والدرجة:</th>
+                            <td>
+                                <span class="badge bg-success fs-6">{{ cert.decision.get_decision_type_display }}</span>
+                                {% if cert.accreditation_tier %}
+                                <span class="badge fs-6 ms-1" style="{{ cert.tier_meta.badge_style }}">
+                                    <i class="fa-solid {{ cert.tier_meta.icon }} me-1"></i>{{ cert.tier_meta.label }}
+                                </span>
+                                {% endif %}
+                            </td>
                         </tr>
                         <tr>
                             <th class="bg-light">رقم وتاريخ القرار:</th>

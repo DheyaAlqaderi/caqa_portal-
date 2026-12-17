@@ -1,0 +1,269 @@
+{% extends 'base.html' %}
+
+{% block title %}حذف وإدارة المسودات والترشيحات (مدير النظام فقط) | بوابة الاعتماد الأكاديمي{% endblock %}
+
+{% block content %}
+{% include 'accounts/includes/sysadmin_nav.html' %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <span class="badge bg-danger mb-1 px-3 py-1">
+            <i class="fa-solid fa-shield-halved me-1"></i> صلاحية سيادية حصرية — مدير النظام فقط (ADMIN)
+        </span>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-trash-can text-danger me-2"></i>
+            حذف المسودات والترشيحات بشكل نهائي لدى جميع مستهدفي النظام
+        </h3>
+        <p class="text-muted small mb-0">
+            عند حذف أي ترشيح أو مسودة من هنا، يتم إزالتها نهائياً وفورياً من لوحات جميع المستهدفين (الوزير، رئيس الوزراء، رئيس المجلس، الأعضاء، الأمانة العامة، الإشعارات، والمكتبة) مع توثيق العملية في سجل التدقيق.
+        </p>
+    </div>
+    <a href="{% url 'accounts:sysadmin_dashboard' %}" class="btn btn-outline-secondary btn-sm fw-bold">
+        <i class="fa-solid fa-arrow-right me-1"></i> لوحة مدير النظام
+    </a>
+</div>
+
+<!-- Tabs -->
+<ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3">
+    <li class="nav-item">
+        <a class="nav-link fw-bold {% if active_tab == 'nominations' %}active bg-danger{% endif %}" href="?tab=nominations">
+            <i class="fa-solid fa-user-tie me-1"></i> ترشيحات مجلس الإدارة ({{ nominations_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link fw-bold {% if active_tab == 'policies' %}active bg-danger{% endif %}" href="?tab=policies">
+            <i class="fa-solid fa-file-contract me-1"></i> مسودات واللوائح والسياسات ({{ policies_count }})
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link fw-bold {% if active_tab == 'other_drafts' %}active bg-danger{% endif %}" href="?tab=other_drafts">
+            <i class="fa-solid fa-folder-minus me-1"></i> التعاميم ومسودات النظام الأخرى ({{ other_count }})
+        </a>
+    </li>
+</ul>
+
+<!-- Tab 1: Board Nominations -->
+{% if active_tab == 'nominations' %}
+<div class="card card-custom shadow-sm border-0 overflow-hidden">
+    <div class="card-header bg-light py-3 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-user-tie text-primary me-2"></i> كافة ترشيحات مجلس الإدارة ({{ nominations_count }})</h6>
+        <a href="{% url 'decisions:minister_nominations_list' %}" class="btn btn-sm btn-outline-primary">فتح سجل الترشيحات</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>اسم المرشح واللقب</th>
+                    <th>المنصب المقترح</th>
+                    <th>الجهة / المؤسسة</th>
+                    <th>المرجع</th>
+                    <th>الحالة</th>
+                    <th>تاريخ الإنشاء</th>
+                    <th class="text-center">إجراء مدير النظام</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for nom in nominations %}
+                <tr>
+                    <td class="font-monospace text-muted">#{{ nom.pk }}</td>
+                    <td>
+                        <div class="fw-bold text-dark">{{ nom.nominee_name }}</div>
+                        {% if nom.academic_rank %}<small class="text-muted">{{ nom.academic_rank }}</small>{% endif %}
+                    </td>
+                    <td><span class="badge bg-light text-dark border">{{ nom.get_proposed_position_display }}</span></td>
+                    <td>{{ nom.current_institution|default:"—" }}</td>
+                    <td class="font-monospace">{{ nom.nomination_letter_ref|default:nom.republican_decree_number|default:"—" }}</td>
+                    <td>
+                        <span class="badge {% if nom.status == 'DRAFT' %}bg-secondary{% elif nom.status == 'SUBMITTED_TO_PM' %}bg-warning text-dark{% elif nom.status == 'DECREE_ISSUED' %}bg-success{% else %}bg-danger{% endif %}">
+                            {{ nom.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="font-monospace text-muted">{{ nom.created_at|date:"Y-m-d H:i" }}</td>
+                    <td class="text-center">
+                        <form method="POST" action="{% url 'decisions:admin_delete_nomination' nom.pk %}"
+                              onsubmit="return confirm('تحذير: هل أنت متأكد من الحذف النهائي لترشيح «{{ nom.nominee_name|escapejs }}»؟ سيتم حذفه فوراً من النظام لدى جميع المستهدفين ولا يمكن التراجع!');">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'decisions:admin_drafts_nominations_hub' %}?tab=nominations">
+                            <button type="submit" class="btn btn-sm btn-danger fw-bold">
+                                <i class="fa-solid fa-trash-can me-1"></i> حذف نهائي للجميع
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center py-4 text-muted">لا توجد ترشيحات مسجلة حالياً.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Tab 2: Policies & Policy Drafts -->
+{% if active_tab == 'policies' %}
+<div class="card card-custom shadow-sm border-0 overflow-hidden">
+    <div class="card-header bg-light py-3 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold text-dark mb-0"><i class="fa-solid fa-file-contract text-success me-2"></i> مسودات واللوائح والسياسات والأدلة ({{ policies_count }})</h6>
+        <a href="{% url 'decisions:policies_registry' %}?tab=drafts" class="btn btn-sm btn-outline-success">فتح سجل اللوائح والمسودات</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>عنوان المسودة / اللائحة</th>
+                    <th>التصنيف والإصدار</th>
+                    <th>المرجع</th>
+                    <th>الحالة</th>
+                    <th>تاريخ التحديث</th>
+                    <th class="text-center">إجراء مدير النظام</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pol in policies %}
+                <tr>
+                    <td class="font-monospace text-muted">#{{ pol.pk }}</td>
+                    <td>
+                        <div class="fw-bold text-dark">{{ pol.title }}</div>
+                        <small class="text-muted">{{ pol.summary|truncatechars:70 }}</small>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border">{{ pol.get_policy_type_display }}</span>
+                        <span class="badge bg-secondary">v{{ pol.version_number }}</span>
+                    </td>
+                    <td class="font-monospace">{{ pol.reference_code|default:pol.ministerial_decree_number|default:"—" }}</td>
+                    <td>
+                        <span class="badge {% if pol.status == 'DRAFT' %}bg-secondary{% elif pol.status == 'RATIFIED' or pol.status == 'EFFECTIVE' %}bg-success{% elif pol.status == 'RETURNED_WITH_REMARKS' or pol.status == 'NEEDS_LEGAL_REVISION' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                            {{ pol.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="font-monospace text-muted">{{ pol.updated_at|date:"Y-m-d H:i" }}</td>
+                    <td class="text-center">
+                        <form method="POST" action="{% url 'decisions:admin_delete_policy' pol.pk %}"
+                              onsubmit="return confirm('تحذير: هل أنت متأكد من الحذف النهائي لـ «{{ pol.title|escapejs }}»؟ سيتم إزالتها لدى جميع مستهدفي النظام ولا يمكن التراجع!');">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'decisions:admin_drafts_nominations_hub' %}?tab=policies">
+                            <button type="submit" class="btn btn-sm btn-danger fw-bold">
+                                <i class="fa-solid fa-trash-can me-1"></i> حذف نهائي للجميع
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center py-4 text-muted">لا توجد مسودات أو سياسات مسجلة حالياً.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Tab 3: Circulars & Other System Drafts -->
+{% if active_tab == 'other_drafts' %}
+<div class="row g-4">
+    <!-- Circulars -->
+    <div class="col-12">
+        <div class="card card-custom shadow-sm border-0 overflow-hidden">
+            <div class="card-header bg-light fw-bold text-dark">
+                <i class="fa-solid fa-bullhorn text-primary me-2"></i> التعاميم الرسمية ({{ circulars.count }})
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr><th>الرقم</th><th>عنوان التعميم</th><th>الحالة</th><th>التاريخ</th><th class="text-center">إجراء</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for c in circulars %}
+                        <tr>
+                            <td class="font-monospace fw-bold">{{ c.circular_number }}</td>
+                            <td class="fw-bold">{{ c.title }}</td>
+                            <td>{% if c.is_published %}<span class="badge bg-success">منشور</span>{% else %}<span class="badge bg-secondary">مسودة</span>{% endif %}</td>
+                            <td class="text-muted">{{ c.created_at|date:"Y-m-d" }}</td>
+                            <td class="text-center">
+                                <form method="POST" action="{% url 'decisions:admin_delete_draft_record' 'circular' c.pk %}" onsubmit="return confirm('حذف هذا التعميم نهائياً من النظام؟');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-danger"><i class="fa-solid fa-trash-can me-1"></i> حذف نهائي</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center py-3 text-muted">لا توجد تعاميم.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Draft Council Meetings -->
+    <div class="col-md-4">
+        <div class="card card-custom shadow-sm border-0 h-100">
+            <div class="card-header bg-light fw-bold small"><i class="fa-solid fa-gavel me-1 text-warning"></i> مسودات جلسات المجلس ({{ draft_meetings.count }})</div>
+            <div class="list-group list-group-flush small">
+                {% for m in draft_meetings %}
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-bold">{{ m.meeting_number }}</div>
+                        <small class="text-muted">{{ m.meeting_date }}</small>
+                    </div>
+                    <form method="POST" action="{% url 'decisions:admin_delete_draft_record' 'meeting_draft' m.pk %}" onsubmit="return confirm('حذف مسودة الجلسة نهائياً؟');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash-can"></i></button>
+                    </form>
+                </div>
+                {% empty %}
+                <div class="list-group-item text-center text-muted py-3">لا توجد مسودات جلسات.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Draft Accreditation Applications -->
+    <div class="col-md-4">
+        <div class="card card-custom shadow-sm border-0 h-100">
+            <div class="card-header bg-light fw-bold small"><i class="fa-solid fa-file-circle-question me-1 text-primary"></i> مسودات طلبات الاعتماد ({{ draft_apps.count }})</div>
+            <div class="list-group list-group-flush small">
+                {% for a in draft_apps %}
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-bold font-monospace">{{ a.application_number }}</div>
+                        <small class="text-muted">{{ a.institution.name }}</small>
+                    </div>
+                    <form method="POST" action="{% url 'decisions:admin_delete_draft_record' 'application_draft' a.pk %}" onsubmit="return confirm('حذف مسودة طلب الاعتماد نهائياً؟');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash-can"></i></button>
+                    </form>
+                </div>
+                {% empty %}
+                <div class="list-group-item text-center text-muted py-3">لا توجد مسودات طلبات اعتماد.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Draft Opening Requests -->
+    <div class="col-md-4">
+        <div class="card card-custom shadow-sm border-0 h-100">
+            <div class="card-header bg-light fw-bold small"><i class="fa-solid fa-building-circle-exclamation me-1 text-success"></i> مسودات طلبات الافتتاح ({{ draft_openings.count }})</div>
+            <div class="list-group list-group-flush small">
+                {% for o in draft_openings %}
+                <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-bold">{{ o.proposed_name }}</div>
+                        <small class="text-muted font-monospace">{{ o.request_number }} — {{ o.institution.name }}</small>
+                    </div>
+                    <form method="POST" action="{% url 'decisions:admin_delete_draft_record' 'opening_draft' o.pk %}" onsubmit="return confirm('حذف مسودة طلب الافتتاح نهائياً؟');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash-can"></i></button>
+                    </form>
+                </div>
+                {% empty %}
+                <div class="list-group-item text-center text-muted py-3">لا توجد مسودات طلبات افتتاح.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

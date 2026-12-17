@@ -39,6 +39,9 @@
         <a href="{% url 'accounts:sysadmin_backups' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'sysadmin_backups' %}btn-primary fw-bold{% else %}btn-outline-secondary{% endif %}">
             <i class="fa-solid fa-database me-1"></i> 11. النسخ والاستعادة
         </a>
+        <a href="{% url 'decisions:admin_drafts_nominations_hub' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'admin_drafts_nominations_hub' %}btn-danger fw-bold{% else %}btn-outline-danger{% endif %}">
+            <i class="fa-solid fa-trash-can me-1"></i> 14. حذف المسودات والترشيحات
+        </a>
         {% endif %}
         <a href="{% url 'accounts:sysadmin_system_health' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'sysadmin_system_health' %}btn-primary fw-bold{% else %}btn-outline-secondary{% endif %}">
             <i class="fa-solid fa-heart-pulse me-1"></i> 12. صحة النظام

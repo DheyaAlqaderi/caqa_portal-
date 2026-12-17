@@ -14,10 +14,10 @@
     </div>
 
     <div class="card p-5 shadow-sm border bg-white">
-        <!-- Official Header -->
+        <!-- Official Header with CAQA Council Logo -->
+        {% include 'includes/report_header_logos.html' with show_council=True show_mohe=False report_title="محضر اجتماع مجلس الإدارة الرسمي" report_subtitle=meeting.meeting_number %}
         <div class="text-center border-bottom pb-3 mb-4">
-            <h5 class="fw-bold mb-1">الجمهورية اليمنية — مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي</h5>
-            <h4 class="fw-bold text-primary mb-2">محضر اجتماع مجلس الإدارة الرسمي: {{ meeting.meeting_number }}</h4>
+            <h4 class="fw-bold text-primary mb-2">الجلسة رقم: {{ meeting.meeting_number }}</h4>
             <div class="small text-muted">
                 <span>رقم المحضر: <strong>{% if minutes %}{{ minutes.minutes_number }}{% else %}مسودة محضر الجلسة رقم ({{ meeting.meeting_number }}){% endif %}</strong></span> |
                 <span>الإصدار: <strong>{% if minutes %}v{{ minutes.version_number }}{% else %}نسخة تمهيدية{% endif %}</strong></span> |
@@ -130,33 +130,32 @@
             {% endif %}
         </p>
 
-        <div class="row text-center mt-5 pt-3 border-top">
-            <div class="col-4">
-                <div class="fw-bold">أمين سر الجلسة</div>
-                <div class="small text-muted mt-2">
-                    {% if meeting.secretary_name %}
-                        {{ meeting.secretary_name }}
-                    {% elif minutes and minutes.prepared_by %}
-                        {{ minutes.prepared_by.get_full_name }}
-                    {% elif meeting.secretary_user %}
-                        {{ meeting.secretary_user.get_full_name }}
-                    {% else %}
-                        أمانة سر المجلس
-                    {% endif %}
-                </div>
+        <div class="row g-3 mt-4 pt-3 border-top">
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=minutes.prepared_by|default:meeting.secretary_user role_label="أمين سر الجلسة" fallback_name=meeting.secretary_name|default:"أمانة سر المجلس" compact=True %}
             </div>
-            <div class="col-4">
-                <div class="fw-bold">الأمين العام للمجلس</div>
-                <div class="small text-muted mt-2">الأمانة العامة</div>
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=sec_general_user role_label="الأمين العام للمجلس" fallback_name="الأمانة العامة" compact=True %}
             </div>
-            <div class="col-4">
-                <div class="fw-bold">رئيس مجلس الإدارة (رئيس الجلسة)</div>
-                <div class="small text-muted mt-2">{{ meeting.chairperson_name }}</div>
-                {% if minutes and minutes.status == 'APPROVED' %}
-                <span class="badge bg-success mt-1">معتمد وموقع إلكترونياً ({{ minutes.approved_at|date:"Y-m-d H:i" }})</span>
-                {% endif %}
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=chairman_user role_label="رئيس مجلس الإدارة (رئيس الجلسة)" fallback_name=meeting.chairperson_name signed_at=minutes.approved_at compact=True %}
             </div>
         </div>
+
+        {% if attendances %}
+        <div class="mt-4 pt-3 border-top">
+            <h6 class="fw-bold text-dark mb-3">تواقيع وأختام أعضاء مجلس الإدارة الحاضرين بالجلسة:</h6>
+            <div class="row g-3">
+                {% for att in attendances %}
+                {% if att.status == 'PRESENT' or att.status == 'ATTENDED' %}
+                <div class="col-md-3 col-6">
+                    {% include 'includes/user_signature_stamp.html' with signer=att.member role_label=att.get_attendee_category_display compact=True %}
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

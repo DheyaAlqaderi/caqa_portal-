@@ -262,7 +262,8 @@ class CouncilMeetingVotingDecisionE2ETest(TestCase):
             institution_reply_text='نشكر اللجنة ونؤكد التزامنا بالتحسين المستمر.',
             team_response_to_reply='تم أخذ رد المؤسسة بعين الاعتبار.',
             final_report_text='التقرير النهائي المعتمد: يوصي الفريق بمنح الاعتماد الكامل.',
-            final_recommendation='FULL_ACCREDITATION'
+            final_recommendation='FULL_ACCREDITATION',
+            final_submitted_to_council_date=timezone.now(),
         )
         SecretariatAssessmentComparisonReport.objects.create(
             application=self.app,

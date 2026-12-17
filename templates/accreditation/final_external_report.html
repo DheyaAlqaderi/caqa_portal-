@@ -8,8 +8,8 @@
 <div class="d-print-none row mb-4 align-items-center">
     <div class="col-lg-7">
         <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
-            <a href="{% url 'portal:reviewer_dashboard' %}" class="btn btn-sm btn-outline-secondary">
-                <i class="fa-solid fa-arrow-right me-1"></i> العودة للوحة التحكم
+            <a href="{{ back_url|default:'/dashboard/' }}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-arrow-right me-1"></i> {{ back_label|default:"العودة للوحة التحكم" }}
             </a>
             <span class="badge bg-primary text-white font-monospace fs-6">{{ application.application_number }}</span>
             <span class="badge bg-success bg-opacity-10 text-success border">{{ application.institution.name }}</span>
@@ -28,7 +28,7 @@
             <button onclick="window.print();" class="btn btn-outline-dark fw-bold btn-sm">
                 <i class="fa-solid fa-print me-1"></i> طباعة الوثيقة الرسمية
             </button>
-            {% if can_access and final_report.workflow_stage == '1_DRAFT' %}
+            {% if is_chair and final_report.workflow_stage == '1_DRAFT' %}
             <a href="{% url 'accreditation:final_external_report_edit' application.pk %}" class="btn btn-warning text-dark fw-bold btn-sm">
                 <i class="fa-solid fa-pen-to-square me-1"></i> تحرير أقسام التقرير
             </a>
@@ -136,9 +136,12 @@
 
         <!-- خطوة 3: تسجيل وإحالة الإدارة الفنية للأمانة -->
         {% if is_secretariat and final_report.workflow_stage == '2_SUBMITTED_TO_DG' %}
-        <a href="{% url 'accreditation:final_report_dg_register' application.pk %}" class="btn btn-primary fw-bold btn-sm" onclick="return confirm('تأكيد استلام وتسجيل التقرير الفني وإحالته للأمانة العامة؟');">
-            <i class="fa-solid fa-file-import me-1"></i> تسجيل التقرير وإحالته للأمانة العامة (خطوة 3)
-        </a>
+        <form method="post" action="{% url 'accreditation:final_report_dg_register' application.pk %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary fw-bold btn-sm" onclick="return confirm('تأكيد استلام وتسجيل التقرير الفني وإحالته للأمانة العامة؟');">
+                <i class="fa-solid fa-file-import me-1"></i> تسجيل التقرير وإحالته للأمانة العامة (خطوة 3)
+            </button>
+        </form>
         {% endif %}
 
         <!-- خطوة 4: إدراج الأمانة في جدول أعمال المجلس -->
@@ -165,24 +168,13 @@
 <!-- الوثيقة الرسمية للتقرير النهائي (12 قسماً منصوص عليها)                      -->
 <!-- ======================================================================= -->
 <div class="card card-custom border-0 shadow-lg p-5 bg-white mb-5" id="printableFinalReport">
-    <!-- الغلاف والترويسة الحكومية الرسمية -->
-    <div class="text-center pb-4 mb-4 border-bottom border-2 border-dark">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <div class="text-start small">
-                <strong>الجمهورية اليمنية</strong><br>
-                وزارة التعليم العالي والبحث العلمي<br>
-                مجلس الاعتماد الأكاديمي وضمان الجودة
-            </div>
-            <div class="text-center">
-                <div class="fs-1 text-primary"><i class="fa-solid fa-building-columns"></i></div>
-                <h5 class="fw-black mb-0 text-dark">مجلس الاعتماد الأكاديمي</h5>
-                <small class="text-muted font-monospace">Council for Accreditation and Quality Assurance (CAQA)</small>
-            </div>
-            <div class="text-end small">
-                <strong>رقم الملف:</strong> <span class="font-monospace text-primary fw-bold">{{ application.application_number }}</span><br>
-                <strong>العام الأكاديمي:</strong> {{ final_report.academic_year }}<br>
-                <strong>التاريخ:</strong> {{ final_report.created_at|date:"Y-m-d" }}
-            </div>
+    <!-- الغلاف والترويسة الحكومية الرسمية بالشعارات -->
+    {% include 'includes/report_header_logos.html' with institution=application.institution college=application.effective_college show_council=True show_mohe=True report_title=final_report.cover_title report_subtitle=application.application_number %}
+    <div class="text-center pb-3 mb-4 border-bottom">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-muted mb-2">
+            <div><strong>رقم الملف:</strong> <span class="font-monospace text-primary fw-bold">{{ application.application_number }}</span></div>
+            <div><strong>العام الأكاديمي:</strong> {{ final_report.academic_year }}</div>
+            <div><strong>التاريخ:</strong> {{ final_report.created_at|date:"Y-m-d" }}</div>
         </div>
 
         <div class="py-3 bg-light rounded border my-3">
@@ -377,48 +369,28 @@
         {% endif %}
     </div>
 
-    <!-- 12. التوقيعات والاعتماد الرقمي -->
+    <!-- 12. التوقيعات والاعتماد الرقمي (تظهر تلقائياً من الملفات الشخصية للفريق) -->
     <div class="pt-4 border-top border-2 border-dark">
-        <h5 class="fw-bold text-dark mb-4">
-            <i class="fa-solid fa-signature text-primary me-2"></i> 12. اعتماد ومصادقة أعضاء ورئيس فريق التقييم الخارجي
+        <h5 class="fw-bold text-dark mb-3">
+            <i class="fa-solid fa-signature text-primary me-2"></i> 12. تواقيع وأختام أعضاء ورئيس فريق التقييم الخارجي
         </h5>
-        <div class="row g-4 text-center">
-            <div class="col-6">
-                <div class="p-3 border rounded bg-light">
-                    <div class="text-muted small">إقرار وتوافق أعضاء الفريق:</div>
-                    <div class="fw-bold mt-2">
-                        {% if final_report.team_concurrence_confirmed %}
-                        <span class="text-success"><i class="fa-solid fa-circle-check me-1"></i> تم إقرار التوافق بين كافة أعضاء الفريق</span>
-                        {% else %}
-                        <span class="text-muted">قيد المراجعة الفنية</span>
-                        {% endif %}
-                    </div>
-                    <div class="mt-3 small text-muted">
-                        {% for m in team.members.all %}
-                        <div>د. {{ m.user.get_full_name|default:m.user.username }} ({{ m.get_role_in_team_display }})</div>
-                        {% endfor %}
-                    </div>
-                </div>
+        <div class="row g-3">
+            <div class="col-md-4">
+                {% if final_report.is_signed_by_chair %}
+                    {% include 'includes/user_signature_stamp.html' with signer=team.chairperson role_label="رئيس فريق التقييم الخارجي" signed_at=final_report.chair_signature_date %}
+                {% else %}
+                    {% include 'includes/user_signature_stamp.html' with signer=None role_label="رئيس فريق التقييم الخارجي" fallback_name=team.chairperson.get_full_name|default:team.chairperson.username %}
+                {% endif %}
             </div>
-
-            <div class="col-6">
-                <div class="p-3 border rounded bg-light">
-                    <div class="text-muted small">توقيع واعتماد رئيس فريق التقييم الخارجي:</div>
-                    <div class="fw-bold fs-6 mt-2 text-primary">
-                        د. {{ team.chairperson.get_full_name|default:team.chairperson.username }}
-                    </div>
-                    {% if final_report.is_signed_by_chair %}
-                    <div class="badge bg-success bg-opacity-10 text-success border border-success p-2 mt-2">
-                        <i class="fa-solid fa-stamp me-1"></i> موقّع ومعتمد إلكترونياً
-                    </div>
-                    <div class="small text-muted font-monospace mt-1">تاريخ التوقيع: {{ final_report.chair_signature_date|date:"Y-m-d H:i" }}</div>
-                    {% else %}
-                    <div class="badge bg-warning text-dark p-2 mt-2">
-                        <i class="fa-solid fa-hourglass-start me-1"></i> بانتظار التوقيع والاعتماد الرسمي
-                    </div>
-                    {% endif %}
-                </div>
+            {% for m in team.members.all %}
+            <div class="col-md-4">
+                {% if final_report.team_concurrence_confirmed %}
+                    {% include 'includes/user_signature_stamp.html' with signer=m.user role_label=m.get_role_in_team_display compact=True %}
+                {% else %}
+                    {% include 'includes/user_signature_stamp.html' with signer=None role_label=m.get_role_in_team_display fallback_name=m.user.get_full_name|default:m.user.username compact=True %}
+                {% endif %}
             </div>
+            {% endfor %}
         </div>
     </div>
 

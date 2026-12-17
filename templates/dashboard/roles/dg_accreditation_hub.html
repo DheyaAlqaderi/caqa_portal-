@@ -267,6 +267,114 @@
                     <i class="fa-solid fa-building-columns me-2 text-warning"></i> القسم الثالث: سجل التراخيص والأهلية والمؤسسات والبرامج الأكاديمية
                 </div>
                 <div class="card-body">
+                    {% if pending_registry_certs %}
+                    <div class="card border-warning mb-4">
+                        <div class="card-header bg-warning bg-opacity-25 fw-bold text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-qrcode me-1 text-primary"></i> شهادات موقّعة بانتظار مراجعة البيانات وتفعيل النشر في السجل الوطني</span>
+                            <span class="badge bg-warning text-dark">{{ pending_registry_certs|length }}</span>
+                        </div>
+                        <div class="card-body p-2">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle small mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم الشهادة</th><th>المؤسسة / البرنامج</th><th>فترة السريان</th><th>تفعيل النشر العام + QR</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for c in pending_registry_certs %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold text-primary">{{ c.national_registry_code }}</td>
+                                            <td><strong>{{ c.decision.application.institution.name }}</strong>{% if c.decision.application.program %} — {{ c.decision.application.program.name }}{% endif %}</td>
+                                            <td>{{ c.decision.start_date }} — {{ c.decision.expiry_date }}</td>
+                                            <td>
+                                                <form method="post" action="{% url 'decisions:publish_certificate_to_registry' c.pk %}" class="d-flex gap-1">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next" value="/accreditation/dg-accreditation-hub/?section=3">
+                                                    <input type="text" name="registry_verification_notes" class="form-control form-control-sm" placeholder="ملاحظة مراجعة الشهادة">
+                                                    <button type="submit" class="btn btn-sm btn-success fw-bold text-nowrap">
+                                                        <i class="fa-solid fa-globe me-1"></i> تفعيل النشر بالسجل + QR
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- طلبات افتتاح الكليات والبرامج + خزينة التراخيص الوزارية -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-lg-6">
+                            <div class="card border-primary h-100">
+                                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center py-2">
+                                    <span><i class="fa-solid fa-door-open me-1 text-warning"></i> طلبات الافتتاح بانتظار الفحص المكتبي/التحقق ({{ sec3_opening_pending|length }})</span>
+                                    <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-xs btn-light text-dark fw-bold py-0 px-2">كل الطلبات</a>
+                                </div>
+                                <div class="card-body p-2 small">
+                                    {% if sec3_opening_pending %}
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr><th>الرقم</th><th>الجامعة / الكيان</th><th>المرحلة</th><th>إجراء</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for op in sec3_opening_pending %}
+                                                <tr>
+                                                    <td class="font-monospace fw-bold text-primary">{{ op.request_number }}</td>
+                                                    <td><strong>{{ op.institution.name }}</strong><br><span class="text-muted">{{ op.proposed_name }}</span></td>
+                                                    <td><span class="badge bg-warning text-dark">{{ op.get_stage_display }}</span></td>
+                                                    <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-primary py-0 fw-bold">فحص</a></td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {% else %}
+                                    <div class="text-muted p-2">لا توجد طلبات افتتاح بانتظار الفحص المكتبي حالياً. (إجمالي المسجل: {{ sec3_opening_recent|length }})</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-6">
+                            <div class="card border-success h-100">
+                                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center py-2">
+                                    <span><i class="fa-solid fa-vault me-1 text-warning"></i> خزينة التراخيص الوزارية ({{ sec3_licenses|length }})</span>
+                                    <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-xs btn-warning text-dark fw-bold py-0 px-2">فتح الخزينة</a>
+                                </div>
+                                <div class="card-body p-2 small">
+                                    {% if unverified_legacy_licenses_count > 0 %}
+                                    <div class="alert alert-warning py-1 px-2 mb-2">
+                                        يوجد <strong>{{ unverified_legacy_licenses_count }}</strong> ترخيص ورقي مؤرشف بانتظار التوثيق الإلكتروني.
+                                    </div>
+                                    {% endif %}
+                                    {% if sec3_licenses %}
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr><th>رقم الترخيص</th><th>الجامعة</th><th>النوع</th><th>الحالة</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for lic in sec3_licenses|slice:":8" %}
+                                                <tr>
+                                                    <td class="font-monospace fw-bold">{{ lic.license_number }}</td>
+                                                    <td>{{ lic.institution.name }}</td>
+                                                    <td><span class="badge {% if lic.license_type == 'FINAL' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ lic.license_type }}</span></td>
+                                                    <td><span class="badge bg-secondary">{{ lic.get_status_display }}</span></td>
+                                                </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {% else %}
+                                    <div class="text-muted p-2">لا توجد شهادات تراخيص مسجلة في الخزينة بعد.</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <form method="GET" action="{% url 'accreditation:dg_accreditation_hub' %}" class="row g-2 mb-3">
                         <input type="hidden" name="section" value="3">
                         <div class="col-md-6">

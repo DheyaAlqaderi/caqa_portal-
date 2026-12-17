@@ -27,6 +27,9 @@
     <!-- Main Info -->
     <div class="col-lg-8">
       <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
+        <div class="p-3 bg-white border-bottom">
+          {% include 'includes/report_header_logos.html' with institution=grievance.institution show_council=True show_mohe=False report_title="ملف وتقرير التظلم الرسمي" report_subtitle=grievance.grievance_number %}
+        </div>
         <div class="card-header py-3 px-4 d-flex align-items-center justify-content-between border-0"
              style="background:linear-gradient(135deg,#0b6848,#1aaa7a);">
           <h5 class="text-white fw-bold mb-0">
@@ -115,8 +118,8 @@
             <div class="col-md-4">
               <label class="small text-muted">التوصية</label>
               <p class="fw-bold mb-0">
-                {% if legal_review.recommendation == 'ACCEPT_FORMALLY' %}
-                  <span class="badge bg-success">مقبول شكلاً</span>
+                {% if legal_review.admissibility_recommendation == 'ACCEPT_FORMALLY' %}
+                  <span class="badge bg-success">مقبول شكلاً وموقّع قانونياً</span>
                 {% else %}
                   <span class="badge bg-danger">مرفوض شكلاً</span>
                 {% endif %}
@@ -146,35 +149,42 @@
       <!-- Committee -->
       {% if committee %}
       <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-header py-3 px-4 border-0" style="background:#ede9fe;">
+        <div class="card-header py-3 px-4 border-0 d-flex justify-content-between align-items-center" style="background:#ede9fe;">
           <h6 class="mb-0 fw-bold" style="color:#5b21b6;">
-            <i class="fa-solid fa-users me-2"></i>لجنة التظلمات المستقلة
+            <i class="fa-solid fa-users me-2"></i>لجنة التظلم (من أعضاء مجلس الإدارة)
           </h6>
+          {% if grievance.dossier_dispatched_to_committee %}
+          <span class="badge bg-success"><i class="fa-solid fa-folder-open me-1"></i>حزمة التقييم مُرسلة للجنة</span>
+          {% elif committee.coi_declared %}
+          <span class="badge bg-info text-dark"><i class="fa-solid fa-hourglass-half me-1"></i>بانتظار إرسال ملفات التقييم</span>
+          {% endif %}
         </div>
         <div class="card-body p-4">
-          <div class="mb-3">
-            <label class="small text-muted">رئيس اللجنة</label>
-            <p class="fw-bold mb-0">{{ committee.chairperson.get_full_name }}</p>
-          </div>
-          <div class="mb-3">
-            <label class="small text-muted">إقرارات عدم التعارض (COI)</label>
-            <div>
-              {% if committee.all_coi_cleared %}
-                <span class="badge bg-success"><i class="fa-solid fa-shield-halved me-1"></i>جميع الأعضاء وقّعوا</span>
-              {% else %}
-                <span class="badge bg-warning text-dark"><i class="fa-solid fa-clock me-1"></i>بانتظار توقيعات ناقصة</span>
-              {% endif %}
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="small text-muted">رئيس اللجنة</label>
+              <p class="fw-bold mb-0">{{ committee.chairperson.get_full_name|default:committee.chairperson.username }}</p>
+            </div>
+            <div class="col-md-6">
+              <label class="small text-muted">إقرارات النزاهة وعدم التعارض (COI)</label>
+              <div>
+                {% if committee.coi_declared %}
+                  <span class="badge bg-success"><i class="fa-solid fa-shield-halved me-1"></i>جميع الأعضاء قبلوا ووقّعوا</span>
+                {% else %}
+                  <span class="badge bg-warning text-dark"><i class="fa-solid fa-clock me-1"></i>بانتظار استكمال توقيعات الأعضاء</span>
+                {% endif %}
+              </div>
             </div>
           </div>
           <table class="table table-sm mt-2">
-            <thead><tr><th>العضو</th><th>الدور</th><th>COI</th></tr></thead>
+            <thead><tr><th>العضو</th><th>الصفة باللجنة</th><th>إقرار النزاهة (COI)</th></tr></thead>
             <tbody>
               {% for m in committee_members %}
               <tr>
-                <td>{{ m.user.get_full_name }}</td>
-                <td><span class="badge bg-secondary">{{ m.get_role_display }}</span></td>
+                <td>{{ m.user.get_full_name|default:m.user.username }}</td>
+                <td><span class="badge bg-secondary">{{ m.get_role_in_committee_display }}</span></td>
                 <td>
-                  {% if m.coi_declared %}
+                  {% if m.coi_signed %}
                     <span class="badge bg-success">موقّع ✓</span>
                   {% else %}
                     <span class="badge bg-danger">لم يوقّع</span>
@@ -186,10 +196,25 @@
           </table>
           {% if committee.committee_recommendation %}
           <hr>
-          <label class="small text-muted">توصية اللجنة</label>
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="small text-muted mb-0">توصية لجنة التظلم</label>
+            {% if committee.legal_signed %}
+            <span class="badge bg-success"><i class="fa-solid fa-signature me-1"></i>موقّع من الشؤون القانونية</span>
+            {% else %}
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-hourglass-half me-1"></i>بانتظار توقيع الشؤون القانونية</span>
+            {% endif %}
+          </div>
           <p class="fw-bold">{{ committee.get_committee_recommendation_display }}</p>
           <label class="small text-muted">الرأي المسبب</label>
-          <p>{{ committee.reasoned_opinion }}</p>
+          <p style="white-space:pre-line;">{{ committee.reasoned_opinion }}</p>
+          {% if committee.legal_signed and committee.legal_signed_by %}
+          <div class="small text-success mb-2">
+            <i class="fa-solid fa-scale-balanced me-1"></i>
+            التوقيع القانوني: <strong>{{ committee.legal_signed_by.get_full_name|default:committee.legal_signed_by.username }}</strong>
+            — {{ committee.legal_signed_at|date:"Y/m/d H:i" }}
+            {% if committee.legal_signature_notes %}({{ committee.legal_signature_notes }}){% endif %}
+          </div>
+          {% endif %}
           {% endif %}
         </div>
       </div>
@@ -220,28 +245,60 @@
       </div>
       {% endif %}
 
-      <!-- Final Ruling -->
-      {% if grievance.is_finalized and grievance.final_decree_number %}
+      <!-- Final Ruling (Issued Pending Legal Sign OR Finalized) -->
+      {% if grievance.final_decree_number and grievance.status == 'RULING_PENDING_LEGAL_SIGN' or grievance.is_finalized and grievance.final_decree_number %}
       <div class="card-custom border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-header py-3 px-4 border-0" style="background:{% if grievance.status == 'FINAL_UPHELD' %}#fee2e2{% else %}#d1fae5{% endif %};">
+        <div class="card-header py-3 px-4 border-0 d-flex justify-content-between align-items-center"
+             style="background:{% if grievance.status == 'RULING_PENDING_LEGAL_SIGN' %}#dbeafe{% elif grievance.status == 'FINAL_UPHELD' %}#fee2e2{% else %}#d1fae5{% endif %};">
           <h6 class="mb-0 fw-bold">
-            <i class="fa-solid fa-landmark me-2"></i>القرار النهائي للمجلس
+            <i class="fa-solid fa-landmark me-2"></i>قرار مجلس الإدارة حول التظلم
           </h6>
+          {% if grievance.status == 'RULING_PENDING_LEGAL_SIGN' %}
+          <span class="badge bg-warning text-dark">بانتظار توقيع الشؤون القانونية والإرسال للجامعة</span>
+          {% else %}
+          <span class="badge bg-success">قرار نهائي موقّع ومنفّذ</span>
+          {% endif %}
         </div>
         <div class="card-body p-4">
           <div class="row g-3">
-            <div class="col-md-6">
+            <div class="col-md-4">
               <label class="small text-muted">رقم قرار المجلس</label>
               <p class="fw-bold">{{ grievance.final_decree_number }}</p>
             </div>
-            <div class="col-md-6">
-              <label class="small text-muted">تاريخ الفصل</label>
+            <div class="col-md-4">
+              <label class="small text-muted">تاريخ الإصدار</label>
               <p>{{ grievance.resolved_at|date:"Y/m/d"|default:"—" }}</p>
             </div>
-            <div class="col-12">
-              <label class="small text-muted">حيثيات ومنطوق الحكم</label>
-              <p>{{ grievance.final_resolution_notes }}</p>
+            <div class="col-md-4">
+              <label class="small text-muted">جلسة التصويت الرسمية</label>
+              <p>{% if grievance.docketed_meeting %}{{ grievance.docketed_meeting.meeting_number }}{% else %}—{% endif %}</p>
             </div>
+            <div class="col-12">
+              <label class="small text-muted">حيثيات ومنطوق القرار</label>
+              <p style="white-space:pre-line;">{{ grievance.final_resolution_notes }}</p>
+            </div>
+            {% if grievance.refund_status != 'NOT_APPLICABLE' %}
+            <div class="col-12">
+              <div class="alert {% if grievance.refund_status == 'REFUNDED' %}alert-success{% else %}alert-info{% endif %} small py-2 mb-0">
+                <i class="fa-solid fa-money-bill-transfer me-1"></i>
+                <strong>موقف إرجاع رسوم التظلم للجامعة:</strong> {{ grievance.get_refund_status_display }}
+                {% if grievance.refund_voucher_number %} — سند الاسترداد: <strong class="font-monospace">{{ grievance.refund_voucher_number }}</strong>{% endif %}
+              </div>
+            </div>
+            {% endif %}
+          </div>
+          <!-- Official Digital Signatures & Stamps on Final Grievance Ruling -->
+          <div class="row g-3 mt-3 pt-3 border-top">
+            {% if grievance.resolved_by %}
+            <div class="col-md-6">
+              {% include 'includes/user_signature_stamp.html' with signer=grievance.resolved_by role_title="رئيس مجلس الاعتماد الأكاديمي" signed_date=grievance.resolved_at %}
+            </div>
+            {% endif %}
+            {% if grievance.ruling_legal_signed_by %}
+            <div class="col-md-6">
+              {% include 'includes/user_signature_stamp.html' with signer=grievance.ruling_legal_signed_by role_title="مدير عام الشؤون القانونية (موقّع ومنفّذ)" signed_date=grievance.ruling_legal_signed_at %}
+            </div>
+            {% endif %}
           </div>
         </div>
       </div>
@@ -285,24 +342,70 @@
             </button>
           </form>
           {% endif %}
-          {% if is_legal and grievance.status in 'SUBMITTED,UNDER_LEGAL_REVIEW' %}
+          {% if is_legal and grievance.status in 'SUBMITTED,SENT_TO_LEGAL,UNDER_LEGAL_REVIEW' %}
           <a href="{% url 'grievances:legal_review' grievance.pk %}" class="btn btn-warning fw-bold">
-            <i class="fa-solid fa-gavel me-2"></i>الفحص القانوني الشكلي
+            <i class="fa-solid fa-gavel me-2"></i>الفحص القانوني الشكلي والتوقيع
           </a>
           {% endif %}
-          {% if is_chairman and grievance.status == 'FORMALLY_ACCEPTED' %}
+          {% if can_form_committee %}
           <a href="{% url 'grievances:form_committee' grievance.pk %}" class="btn btn-primary fw-bold">
-            <i class="fa-solid fa-users me-2"></i>تشكيل لجنة التظلمات
+            <i class="fa-solid fa-users me-2"></i>تشكيل لجنة التظلم (من أعضاء المجلس)
           </a>
           {% endif %}
+          {% if can_dispatch_dossier %}
+          <form method="post" action="{% url 'grievances:dispatch_dossier' grievance.pk %}" class="border rounded-2 p-2 bg-light">
+            {% csrf_token %}
+            <input type="text" name="dispatch_notes" class="form-control form-control-sm mb-2" placeholder="ملاحظة إحالة حزمة التقييم (اختياري)...">
+            <button type="submit" class="btn btn-indigo btn-primary btn-sm fw-bold w-100">
+              <i class="fa-solid fa-folder-plus me-1"></i>إرسال حزمة التقييم (4 ملفات) إلى اللجنة
+            </button>
+          </form>
+          {% endif %}
+          {% if can_legal_sign_report %}
+          <form method="post" action="{% url 'grievances:legal_sign_committee_report' grievance.pk %}" class="border rounded-2 p-2 bg-warning-subtle">
+            {% csrf_token %}
+            <input type="text" name="legal_signature_notes" class="form-control form-control-sm mb-2" placeholder="ملاحظات التوقيع القانوني على تقرير اللجنة...">
+            <button type="submit" class="btn btn-success btn-sm fw-bold w-100">
+              <i class="fa-solid fa-file-signature me-1"></i>التوقيع القانوني على تقرير اللجنة ورفعه لرئيس المجلس
+            </button>
+          </form>
+          {% endif %}
+          {% if can_legal_sign_ruling %}
+          <form method="post" action="{% url 'grievances:legal_sign_final_ruling' grievance.pk %}" class="border rounded-2 p-2 bg-success bg-opacity-10">
+            {% csrf_token %}
+            <input type="text" name="ruling_legal_notes" class="form-control form-control-sm mb-2" placeholder="ملاحظة التوقيع القانوني النهائي...">
+            <button type="submit" class="btn btn-success btn-sm fw-bold w-100">
+              <i class="fa-solid fa-stamp me-1"></i>التوقيع على قرار التظلم وإرساله للجامعة وتحديث السجل
+            </button>
+          </form>
+          {% endif %}
+          {% if can_finance_refund %}
+          <form method="post" action="{% url 'grievances:finance_refund_fee' grievance.pk %}" class="border rounded-2 p-2 bg-primary bg-opacity-10">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'grievances:detail' grievance.pk %}">
+            <input type="text" name="refund_voucher_number" class="form-control form-control-sm mb-1" placeholder="رقم سند استرداد الرسوم...">
+            <input type="text" name="refund_notes" class="form-control form-control-sm mb-2" placeholder="ملاحظة صرف واسترداد الرسوم للجامعة...">
+            <button type="submit" class="btn btn-primary btn-sm fw-bold w-100">
+              <i class="fa-solid fa-money-bill-transfer me-1"></i>تنفيذ إرجاع رسوم التظلم لرئيس الجامعة
+            </button>
+          </form>
+          {% endif %}
+          {% if grievance.docketed_meeting_id and is_board %}
+          <a href="{% url 'decisions:phase3_meeting_room' grievance.docketed_meeting_id %}" class="btn btn-outline-primary btn-sm fw-bold">
+            <i class="fa-solid fa-landmark me-1"></i>فتح جلسة التصويت الرسمية ({{ grievance.docketed_meeting.meeting_number }})
+          </a>
+          {% endif %}
+          <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm">
+            <i class="fa-solid fa-print me-1"></i>طباعة ملف وقرار التظلم
+          </button>
           {% if my_membership %}
             {% if not my_membership.coi_signed %}
             <a href="{% url 'grievances:coi_declaration' grievance.pk %}" class="btn btn-info fw-bold text-dark">
-              <i class="fa-solid fa-file-signature me-2"></i>توقيع إقرار عدم التعارض
+              <i class="fa-solid fa-file-signature me-2"></i>قبول التكليف وتوقيع إقرار النزاهة
             </a>
             {% else %}
             <a href="{% url 'grievances:workspace' grievance.pk %}" class="btn fw-bold" style="background:#6610f2;color:#fff;">
-              <i class="fa-solid fa-briefcase me-2"></i>مساحة عمل اللجنة
+              <i class="fa-solid fa-briefcase me-2"></i>مساحة عمل اللجنة وملفات التقييم
             </a>
             {% endif %}
           {% endif %}

@@ -259,6 +259,49 @@ PERMISSION_CATALOG = [
         'module': DynamicPermission.Module.GOVERNANCE,
         'is_governance_locked': False,
     },
+    # Ministry of Higher Education & Opening Licensing Governance
+    {
+        'codename': 'can_screen_opening_request',
+        'name': 'الفحص المبدئي لطلبات افتتاح الكليات والأقسام والبرامج والضمان البنكي',
+        'description': 'دراسة الجدوى وتشبع سوق العمل والوضع القانوني والضمان البنكي (10% للأهلي) والرفع لمعالي الوزير.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': True,  # Strictly limited to MOHE_EDUCATIONAL_SECTOR & MINISTER
+    },
+    {
+        'codename': 'can_issue_initial_opening_license',
+        'name': 'إصدار قرار ووثيقة الترخيص الأولي (المبدئي) بمهلة تجهيز',
+        'description': 'إصدار الترخيص الأولي المبدئي للجامعة لاستكمال البنية التحتية والتجهيزات مع حظر القبول والتدريس قبل النهائي.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': True,  # Strictly limited to MINISTER
+    },
+    {
+        'codename': 'can_ratify_supreme_council_opening',
+        'name': 'مصادقة المجلس الأعلى للتعليم العالي على فتح الكليات والدراسات العليا',
+        'description': 'المصادقة السيادية الإلزامية من المجلس الأعلى للتعليم العالي والجامعات وفق المادة 10 من قانون 13/2005.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': True,  # Strictly limited to SUPREME_COUNCIL_HE
+    },
+    {
+        'codename': 'can_issue_final_opening_license',
+        'name': 'إصدار القرار الوزاري بالترخيص النهائي وتحديد الطاقة الاستيعابية',
+        'description': 'إصدار الترخيص النهائي ببدء النشاط الأكاديمي وقبول الطلاب وتحديد الطاقة الاستيعابية المعتمدة أو رفض/إعادة الملف.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': True,  # Strictly limited to MINISTER
+    },
+    {
+        'codename': 'can_activate_unified_admissions',
+        'name': 'تفعيل البرامج والكليات المرخصة في بوابة التنسيق والقبول الموحد',
+        'description': 'اعتماد إدراج الكلية أو البرنامج والطاقة الاستيعابية المعتمدة في بوابة القبول والتنسيق الموحد.',
+        'module': DynamicPermission.Module.GOVERNANCE,
+        'is_governance_locked': True,  # Strictly limited to MOHE_ADMISSIONS_DIRECTOR
+    },
+    {
+        'codename': 'can_view_opening_licenses_vault',
+        'name': 'استعراض وإدارة شهادات تراخيص التعليم العالي الأولية والنهائية',
+        'description': 'الدخول إلى قسم شهادات تراخيص التعليم العالي الأولية والنهائية لطباعتها وربطها بالعمليات والطلبات.',
+        'module': DynamicPermission.Module.GENERAL,
+        'is_governance_locked': False,
+    },
 
     # System Administration & Diagnostics
     {
@@ -482,6 +525,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_manage_permissions',
         'can_view_technical_audit',
         'can_view_all_registry_reports',
+        'can_view_opening_licenses_vault',
         'can_manage_reference_data',
         'can_manage_system_settings',
         'can_monitor_notifications',
@@ -534,6 +578,10 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_national_strategic_dashboard',
         'can_nominate_board_members',
         'can_ratify_council_policies',
+        'can_screen_opening_request',
+        'can_issue_initial_opening_license',
+        'can_issue_final_opening_license',
+        'can_view_opening_licenses_vault',
         'can_view_all_registry_reports',
         'can_view_dashboard_kpis',
         'can_view_dashboard_workflow_stages',
@@ -547,10 +595,38 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_council_meetings',
         'can_view_standards_guide',
     ],
+    User.Roles.MOHE_EDUCATIONAL_SECTOR: [
+        'can_screen_opening_request',
+        'can_view_opening_licenses_vault',
+        'can_view_all_registry_reports',
+        'can_view_dashboard_kpis',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+    ],
+    User.Roles.SUPREME_COUNCIL_HE: [
+        'can_ratify_supreme_council_opening',
+        'can_view_opening_licenses_vault',
+        'can_view_all_registry_reports',
+        'can_view_national_strategic_dashboard',
+        'can_view_dashboard_kpis',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+    ],
+    User.Roles.MOHE_ADMISSIONS_DIRECTOR: [
+        'can_activate_unified_admissions',
+        'can_view_opening_licenses_vault',
+        'can_view_dashboard_kpis',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+    ],
     User.Roles.COUNCIL_CHAIRMAN: [
         'can_view_application',
         'can_view_board_materials',
         'can_participate_in_meeting',
+        'can_record_individual_vote',
         'can_finalize_collective_decision',
         'can_manage_certificates',
         'can_sign_council_decrees',
@@ -580,6 +656,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_application',
         'can_view_board_materials',
         'can_participate_in_meeting',
+        'can_record_individual_vote',
         'can_finalize_collective_decision',
         'can_sign_council_decrees',
         'can_decide_grievance',
@@ -842,6 +919,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_finance',
         'can_respond_to_external_report',
         'can_submit_grievance',
+        'can_view_opening_licenses_vault',
         'can_view_dashboard_kpis',
         'can_view_dashboard_workflow_stages',
         'can_view_dashboard_recent_applications',
@@ -860,6 +938,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_finance',
         'can_submit_grievance',
         'can_respond_to_external_report',
+        'can_view_opening_licenses_vault',
         'can_view_dashboard_kpis',
         'can_view_dashboard_workflow_stages',
         'can_view_dashboard_recent_applications',
@@ -872,11 +951,24 @@ DEFAULT_ROLE_PERMISSIONS = {
         'can_view_training_programs',
         'can_view_quality_support_tickets',
     ],
-    User.Roles.GRIEVANCE_COMMITTEE_MEMBER: [
+    User.Roles.COLLEGE_DEAN: [
         'can_view_application',
-        'can_review_grievance_committee',
-        'can_view_board_materials',
+        'can_view_opening_licenses_vault',
         'can_view_dashboard_kpis',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+    ],
+    User.Roles.COLLEGE_QUALITY_OFFICER: [
+        'can_view_application',
+        'can_view_opening_licenses_vault',
+        'can_view_dashboard_kpis',
+        'can_view_public_registry',
+        'can_view_institutions_guide',
+        'can_view_standards_guide',
+    ],
+    User.Roles.GRIEVANCE_COMMITTEE_MEMBER: [
+        'can_review_grievance_committee',
         'can_view_grievances_committee',
         'can_view_public_registry',
         'can_view_institutions_guide',
@@ -905,12 +997,21 @@ DEFAULT_ROLE_PERMISSIONS = {
 # ------------------------------------------------------------------------------
 
 GOVERNANCE_LOCKED_PERMISSIONS = {
-    # Ministerial Sovereign Gates: strictly limited to MINISTER
+    # Ministerial Sovereign Gates: strictly limited to MINISTER & designated Ministry bodies
     'can_nominate_board_members': [User.Roles.MINISTER],
     'can_ratify_council_policies': [User.Roles.MINISTER],
+    'can_screen_opening_request': [User.Roles.MOHE_EDUCATIONAL_SECTOR, User.Roles.MINISTER],
+    'can_issue_initial_opening_license': [User.Roles.MINISTER],
+    'can_ratify_supreme_council_opening': [User.Roles.SUPREME_COUNCIL_HE],
+    'can_issue_final_opening_license': [User.Roles.MINISTER],
+    'can_activate_unified_admissions': [User.Roles.MOHE_ADMISSIONS_DIRECTOR],
 
     # Academic Decision Gates: strictly limited to Board Members & Leadership
-    'can_record_individual_vote': [User.Roles.BOARD_MEMBER],
+    'can_record_individual_vote': [
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+    ],
     'can_finalize_collective_decision': [
         User.Roles.COUNCIL_CHAIRMAN,
         User.Roles.COUNCIL_VICE_CHAIRMAN,

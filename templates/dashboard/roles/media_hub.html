@@ -1,0 +1,846 @@
+{% extends 'base.html' %}
+{% block title %}بوابة الإعلام والعلاقات العامة — الأمانة العامة للمجلس{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+
+    <!-- Header Banner -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #0d9488 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark fw-bold mb-2">
+                    <i class="fa-solid fa-bullhorn me-1"></i> الأمانة العامة — إدارة الإعلام والعلاقات العامة
+                </span>
+                <h3 class="fw-bold mb-1">بوابة الإشهار والبيانات الصحفية والإعلان العام</h3>
+                <p class="mb-0 text-white-50 small">
+                    إصدار البيانات الصحفية والأخبار الرسمية للاعتماد الأكاديمي بعد استكمال الشرطين الإلزاميين: النشر في السجل الوطني وإخطار وزارة التعليم العالي.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'accounts:branding_logos_hub' %}" class="btn btn-warning text-dark fw-bold btn-sm">
+                    <i class="fa-solid fa-stamp me-1"></i> شعار المجلس الرسمي
+                </a>
+                <a href="{% url 'decisions:public_press_releases' %}" target="_blank" class="btn btn-light fw-bold btn-sm">
+                    <i class="fa-solid fa-newspaper me-1 text-primary"></i> عرض صفحة الأخبار العامة
+                </a>
+                <a href="{% url 'public_registry' %}" target="_blank" class="btn btn-outline-light fw-bold btn-sm">
+                    <i class="fa-solid fa-globe me-1"></i> السجل الوطني العام
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">جاهزة للإعلان والبيان الصحفي</div>
+                    <div class="fs-2 fw-bold text-success">{{ stats.ready_count }}</div>
+                    <div class="small text-muted">استوفت النشر بالسجل + إخطار الوزارة</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">قيد استكمال الشروط النظامية</div>
+                    <div class="fs-2 fw-bold text-warning">{{ stats.pending_count }}</div>
+                    <div class="small text-muted">محجوب نشرها حتى اكتمال الشرطين</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">البيانات الصحفية المنشورة</div>
+                    <div class="fs-2 fw-bold text-primary">{{ stats.published_count }}</div>
+                    <div class="small text-muted">منشورة للجمهور ووسائل الإعلام</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                <div class="card-body">
+                    <div class="small text-muted fw-bold">إجمالي شهادات الاعتماد</div>
+                    <div class="fs-2 fw-bold text-info">{{ stats.total_certs }}</div>
+                    <div class="small text-muted">قرارات الاعتماد الصادرة</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-Section Navigation Tabs -->
+    <ul class="nav nav-pills mb-4 bg-white p-2 rounded-3 shadow-sm gap-2">
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '1' %}active{% endif %}" href="?section=1">
+                <i class="fa-solid fa-clipboard-check me-1"></i>
+                1. الشهادات ومتابعة شروط الإعلان العام
+                <span class="badge bg-light text-dark ms-1">{{ stats.ready_count }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '2' %}active{% endif %}" href="?section=2">
+                <i class="fa-solid fa-pen-nib me-1"></i>
+                2. تحرير ونشر البيان الصحفي الرسمي
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '3' %}active{% endif %}" href="?section=3">
+                <i class="fa-solid fa-box-archive me-1"></i>
+                3. أرشيف البيانات الصحفية المنشورة
+                <span class="badge bg-light text-dark ms-1">{{ stats.published_count }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '4' %}active{% endif %}" href="?section=4">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                4. التراخيص النهائية والتنبيهات وشعار المجلس
+                <span class="badge {% if stats.warnings_count > 0 %}bg-danger{% else %}bg-light text-dark{% endif %} ms-1">{{ stats.final_licenses_count }}/{{ stats.warnings_count }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '5' %}active{% endif %}" href="?section=5">
+                <i class="fa-solid fa-photo-film me-1"></i>
+                5. المنشورات الإخبارية والوسائط والتعليقات
+                <span class="badge bg-light text-dark ms-1">{{ stats.news_posts_count }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link fw-bold {% if active_section == '6' %}active{% endif %}" href="?section=6">
+                <i class="fa-solid fa-scroll me-1"></i>
+                6. شريط الأخبار المتحرك والألوان
+                <span class="badge {% if ticker_settings.is_enabled %}bg-success{% else %}bg-secondary{% endif %} ms-1">{{ stats.active_ticker_count }}</span>
+            </a>
+        </li>
+    </ul>
+
+    <!-- SECTION 1: Checklist & Ready / Pending Certificates -->
+    {% if active_section == '1' %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-success">
+                <i class="fa-solid fa-circle-check me-1"></i>
+                شهادات مستوفية للشرطين النظاميين — جاهزة لإصدار البيان الصحفي
+            </h5>
+            <span class="badge bg-success">{{ ready_to_announce|length }} جاهز</span>
+        </div>
+        <div class="card-body p-0">
+            {% if ready_to_announce %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الشهادة والقرار</th>
+                            <th>المؤسسة / البرنامج</th>
+                            <th>الشرط 1: النشر بالسجل الوطني + QR</th>
+                            <th>الشرط 2: إخطار وزارة التعليم العالي</th>
+                            <th>الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in ready_to_announce %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold font-monospace text-primary">{{ item.cert.national_registry_code }}</div>
+                                <div class="small text-muted">{{ item.decision.decree_number }}</div>
+                            </td>
+                            <td>
+                                <div class="fw-bold">{{ item.app.institution.name }}</div>
+                                <div class="small text-muted">
+                                    {% if item.app.program %}{{ item.app.program.name }}{% else %}اعتماد مؤسسي{% endif %}
+                                    — {{ item.decision.get_decision_type_display }}
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> منشورة ومفعّلة</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> تم إخطار الوزارة</span>
+                            </td>
+                            <td>
+                                <a href="?section=2&cert={{ item.cert.pk }}" class="btn btn-success btn-sm fw-bold">
+                                    <i class="fa-solid fa-bullhorn me-1"></i> إصدار البيان الصحفي
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-4 text-center text-muted">
+                <i class="fa-solid fa-inbox fa-2x mb-2 opacity-50"></i>
+                <p class="mb-0">لا توجد شهادات جديدة مستوفية للشرطين بانتظار الإعلان العام حالياً.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-warning">
+                <i class="fa-solid fa-lock me-1"></i>
+                شهادات قيد استكمال الشروط الإلزامية (محجوب نشرها إعلامياً مؤقتاً)
+            </h5>
+            <span class="badge bg-warning text-dark">{{ pending_prerequisites|length }} قيد الانتظار</span>
+        </div>
+        <div class="card-body p-0">
+            {% if pending_prerequisites %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>رقم الشهادة والقرار</th>
+                            <th>المؤسسة / البرنامج</th>
+                            <th>الشرط 1: النشر بالسجل الوطني + QR</th>
+                            <th>الشرط 2: إخطار وزارة التعليم العالي</th>
+                            <th>الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in pending_prerequisites %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold font-monospace">{{ item.cert.national_registry_code }}</div>
+                                <div class="small text-muted">{{ item.decision.decree_number }}</div>
+                            </td>
+                            <td>
+                                <div class="fw-bold">{{ item.app.institution.name }}</div>
+                                <div class="small text-muted">{% if item.app.program %}{{ item.app.program.name }}{% else %}اعتماد مؤسسي{% endif %}</div>
+                            </td>
+                            <td>
+                                {% if item.registry_published %}
+                                    <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> مكتمل</span>
+                                {% else %}
+                                    <span class="badge bg-danger"><i class="fa-solid fa-xmark me-1"></i> بانتظار الأمانة العامة</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.ministry_notified %}
+                                    <span class="badge bg-success"><i class="fa-solid fa-check me-1"></i> مكتمل</span>
+                                {% else %}
+                                    <span class="badge bg-danger"><i class="fa-solid fa-xmark me-1"></i> بانتظار توقيع وإرسال الإخطار</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-outline-secondary btn-sm" disabled title="لا يجوز النشر قبل اكتمال الشرطين">
+                                    <i class="fa-solid fa-lock me-1"></i> محجوب نظامياً
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-4 text-center text-muted">لا توجد شهادات معلقة بانتظار استكمال الشروط حالياً.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- SECTION 2: Author & Publish Press Release -->
+    {% if active_section == '2' %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h5 class="fw-bold mb-0 text-primary">
+                <i class="fa-solid fa-pen-nib me-1"></i>
+                تحرير ونشر البيان الصحفي والإعلان العام الرسمي
+            </h5>
+        </div>
+        <div class="card-body">
+            {% if selected_card %}
+            <div class="alert {% if selected_card.is_ready %}alert-success{% else %}alert-warning{% endif %} d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <strong>الشهادة المختارة:</strong> {{ selected_card.cert.national_registry_code }} —
+                    <strong>{{ selected_card.app.institution.name }}</strong>
+                    {% if selected_card.app.program %}({{ selected_card.app.program.name }}){% endif %}
+                    <br>
+                    <span class="small">
+                        سريان الاعتماد: من {{ selected_card.decision.start_date }} حتى {{ selected_card.decision.expiry_date }}
+                        ({{ selected_card.decision.validity_years }} سنوات)
+                    </span>
+                </div>
+                <div class="d-flex gap-2">
+                    <span class="badge {% if selected_card.registry_published %}bg-success{% else %}bg-danger{% endif %}">
+                        {% if selected_card.registry_published %}✓{% else %}✗{% endif %} السجل الوطني + QR
+                    </span>
+                    <span class="badge {% if selected_card.ministry_notified %}bg-success{% else %}bg-danger{% endif %}">
+                        {% if selected_card.ministry_notified %}✓{% else %}✗{% endif %} إخطار وزارة التعليم العالي
+                    </span>
+                </div>
+            </div>
+
+            <form method="post" action="{% url 'decisions:media_publish_press_release' selected_card.cert.pk %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">العنوان الرئيسي للبيان الصحفي / الخبر الرسمي</label>
+                    <input type="text" name="headline" class="form-control" required
+                           value="{% if selected_card.press_release %}{{ selected_card.press_release.headline }}{% else %}مجلس الاعتماد الأكاديمي يمنح {{ selected_card.decision.get_decision_type_display }} لـ {{ selected_card.app.institution.name }}{% if selected_card.app.program %} ({{ selected_card.app.program.name }}){% endif %}{% endif %}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">ملخص الخبر للطلبة وأولياء الأمور وسوق العمل</label>
+                    <textarea name="summary" rows="3" class="form-control" required>{% if selected_card.press_release %}{{ selected_card.press_release.summary }}{% else %}أعلن مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي حصول {{ selected_card.app.institution.name }}{% if selected_card.app.program %} — برنامج {{ selected_card.app.program.name }}{% endif %} على {{ selected_card.decision.get_decision_type_display }} بموجب القرار رقم ({{ selected_card.decision.decree_number }}) والشهادة رقم ({{ selected_card.cert.national_registry_code }}) السارية حتى ({{ selected_card.decision.expiry_date }}).{% endif %}</textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">النص الكامل للبيان الصحفي الرسمي</label>
+                    <textarea name="full_body" rows="6" class="form-control" required>{% if selected_card.press_release %}{{ selected_card.press_release.full_body }}{% else %}يُعلن مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي للطلبة وأولياء الأمور وسوق العمل وكافة الجهات ذات العلاقة عن منح {{ selected_card.decision.get_decision_type_display }} لـ {{ selected_card.app.institution.name }}{% if selected_card.app.program %} (برنامج {{ selected_card.app.program.name }}){% endif %} بموجب القرار رقم ({{ selected_card.decision.decree_number }}) وتاريخ {{ selected_card.decision.decision_date }} ولمدة ({{ selected_card.decision.validity_years }}) سنوات تنتهي في {{ selected_card.decision.expiry_date }}.
+
+وقد استكملت الأمانة العامة إدراج المؤسسة في السجل الوطني العام للاعتماد الأكاديمي وتفعيل رمز التحقق الرقمي (QR)، كما تم إخطار وزارة التعليم العالي والبحث العلمي رسمياً لإدراجه ضمن قوائم التعليم العالي المعتمد وتحديث بيانات التنسيق والقبول.{% endif %}</textarea>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-bold">قنوات النشر المعتمدة</label>
+                    <input type="text" name="channels_published" class="form-control"
+                           value="{% if selected_card.press_release %}{{ selected_card.press_release.channels_published }}{% else %}الموقع الإلكتروني الرسمي للمجلس، الصفحات الرسمية الموثقة، وكالة الأنباء الرسمية{% endif %}">
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" name="action" value="draft" class="btn btn-outline-secondary fw-bold">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> حفظ كمسودة
+                    </button>
+                    {% if selected_card.is_ready %}
+                    <button type="submit" name="action" value="publish" class="btn btn-success fw-bold px-4">
+                        <i class="fa-solid fa-paper-plane me-1"></i> اعتماد ونشر البيان الصحفي رسمياً للجمهور
+                    </button>
+                    {% else %}
+                    <button type="button" class="btn btn-danger fw-bold" disabled>
+                        <i class="fa-solid fa-ban me-1"></i> النشر العام محجوب حتى استكمال النشر بالسجل وإخطار الوزارة
+                    </button>
+                    {% endif %}
+                </div>
+            </form>
+            {% else %}
+            <div class="text-center py-5 text-muted">
+                <i class="fa-solid fa-newspaper fa-3x mb-3 opacity-50"></i>
+                <p class="mb-2">يرجى اختيار شهادة مستوفية للشروط من القسم (1) لتحرير ونشر بيانها الصحفي.</p>
+                <a href="?section=1" class="btn btn-primary btn-sm">العودة لقائمة الشهادات</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- SECTION 3: Published Archive -->
+    {% if active_section == '3' %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0 text-primary">
+                <i class="fa-solid fa-box-archive me-1"></i> أرشيف البيانات الصحفية والإعلانات العامة المنشورة
+            </h5>
+            <a href="{% url 'decisions:public_press_releases' %}" target="_blank" class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> معاينة الصفحة العامة
+            </a>
+        </div>
+        <div class="card-body">
+            {% if published_releases %}
+            <div class="row g-3">
+                {% for pr in published_releases %}
+                <div class="col-md-6">
+                    <div class="card h-100 border shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <span class="badge bg-success">{{ pr.release_number }}</span>
+                                <small class="text-muted">{{ pr.published_at|date:"Y-m-d H:i" }}</small>
+                            </div>
+                            <h6 class="fw-bold text-dark">{{ pr.headline }}</h6>
+                            <p class="small text-muted mb-2">{{ pr.summary }}</p>
+                            <div class="small mb-2">
+                                <strong>قنوات النشر:</strong> <span class="text-primary">{{ pr.channels_published }}</span>
+                            </div>
+                            <div class="d-flex gap-2 mt-2">
+                                <a href="{% url 'decisions:verify_certificate_public' pr.certificate.certificate_uuid %}" target="_blank" class="btn btn-outline-success btn-sm">
+                                    <i class="fa-solid fa-qrcode me-1"></i> رابط التحقق QR
+                                </a>
+                                <a href="{% url 'decisions:certificate_detail' pr.certificate.pk %}" class="btn btn-outline-secondary btn-sm">
+                                    عرض الشهادة
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-5 text-muted">لم يتم نشر أي بيانات صحفية بعد.</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- SECTION 4: Final Licenses, Official Warning Alerts, and Council Branding -->
+    {% if active_section == '4' %}
+    <!-- Council Branding Card -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-stamp me-2 text-warning"></i> الهوية الإعلامية والشعار الرسمي لمجلس الاعتماد</span>
+            <a href="{% url 'accounts:branding_logos_hub' %}" class="btn btn-sm btn-warning text-dark fw-bold">
+                <i class="fa-solid fa-pen-to-square me-1"></i> إدارة شعار المجلس الرسمي
+            </a>
+        </div>
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                {% if sys_config.council_logo_url %}
+                <img src="{{ sys_config.council_logo_url }}" alt="شعار المجلس" style="height: 60px; max-width: 130px; object-fit: contain;" class="border rounded p-1 bg-light">
+                {% else %}
+                <div class="bg-light border rounded d-flex align-items-center justify-content-center text-muted" style="width: 68px; height: 60px;">
+                    <i class="fa-solid fa-building-columns fs-3"></i>
+                </div>
+                {% endif %}
+                <div>
+                    <h6 class="fw-bold mb-1">{{ sys_config.portal_name_ar }}</h6>
+                    <div class="small text-muted">الشعار المعتمد هنا يُطبع تلقائياً في كافة البيانات الصحفية والتقارير والشهادات الرسمية للمجلس.</div>
+                </div>
+            </div>
+            <a href="{% url 'decisions:public_press_releases' %}" target="_blank" class="btn btn-sm btn-outline-primary fw-bold">
+                <i class="fa-solid fa-newspaper me-1"></i> معاينة بوابة الإعلانات العامة (3 تبويبات)
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Final Ministerial Licenses -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-certificate me-1 text-warning"></i> التراخيص الوزارية النهائية السارية ({{ final_active_licenses|length }})</span>
+                    <a href="{% url 'decisions:public_press_releases' %}?tab=licenses" target="_blank" class="btn btn-xs btn-light text-dark fw-bold py-0 px-2">عرض بالصفحة العامة</a>
+                </div>
+                <div class="card-body p-0 small">
+                    {% if final_active_licenses %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الترخيص</th><th>الجامعة</th><th>الكيان</th><th>تاريخ الإصدار</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for lic in final_active_licenses %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-success">{{ lic.license_number }}</td>
+                                    <td>{{ lic.institution.name }}</td>
+                                    <td>{{ lic.entity_name|default:lic.get_entity_type_display }}</td>
+                                    <td class="font-monospace text-muted">{{ lic.issue_date|date:"Y-m-d"|default:"—" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-muted">لا توجد تراخيص نهائية سارية مسجلة حتى الآن.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Official Warning Alerts -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i> التنبيهات التحذيرية للجمهور (تعليق / سحب / إيقاف قبول) ({{ stats.warnings_count }})</span>
+                    <a href="{% url 'decisions:public_press_releases' %}?tab=warnings" target="_blank" class="btn btn-xs btn-light text-danger fw-bold py-0 px-2">تبويب التحذيرات</a>
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold text-danger mb-2">شهادات اعتماد معلّقة أو مسحوبة ({{ warning_certs|length }})</h6>
+                    {% if warning_certs %}
+                    <ul class="list-group list-group-flush mb-3">
+                        {% for cert in warning_certs %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span><strong>{{ cert.decision.application.institution.name }}</strong> <code class="ms-1">{{ cert.national_registry_code }}</code></span>
+                            <span class="badge bg-danger">{{ cert.get_status_display }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <div class="text-muted mb-3">لا توجد شهادات اعتماد معلّقة أو مسحوبة حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-warning-emphasis mb-2">تراخيص موقوف قبولها أو مسحوبة ({{ warning_licenses|length }})</h6>
+                    {% if warning_licenses %}
+                    <ul class="list-group list-group-flush mb-0">
+                        {% for lic in warning_licenses %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                            <span><strong>{{ lic.institution.name }}</strong> <code class="ms-1">{{ lic.license_number }}</code></span>
+                            <span class="badge bg-danger">{{ lic.get_status_display }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <div class="text-muted">لا توجد تراخيص موقوفة أو مسحوبة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- SECTION 5: Interactive News Posts (Images & Short Videos) + Comments Moderation -->
+    {% if active_section == '5' %}
+    <div class="card border-0 shadow-sm mb-4 rounded-3">
+        <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-circle-plus me-1 text-warning"></i> نشر خبر / منشور إخباري جديد (أخبار النظام • مجلس الاعتماد • التعليم العالي)</span>
+            <a href="{% url 'decisions:public_news_posts' %}" target="_blank" class="btn btn-xs btn-light text-primary fw-bold py-0 px-2">معاينة المركز الإعلامي</a>
+        </div>
+        <div class="card-body small">
+            <form method="POST" action="{% url 'decisions:media_post_create' %}" enctype="multipart/form-data" class="row g-3">
+                {% csrf_token %}
+                <div class="col-md-8">
+                    <label class="form-label fw-bold mb-1">عنوان الخبر / المنشور <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control form-control-sm" required maxlength="260"
+                           placeholder="مثال: مجلس الاعتماد الأكاديمي يطلق حزمة التحديثات الرقمية الجديدة للجامعات اليمنية">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold mb-1">التصنيف الإخباري</label>
+                    <select name="category" class="form-select form-select-sm">
+                        {% for code, label in post_categories %}
+                        <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-bold mb-1">ملخص مختصر (اختياري — يظهر كمقدمة للخبر)</label>
+                    <textarea name="summary" rows="2" class="form-control form-control-sm" placeholder="مقدمة موجزة تلخص الخبر في سطرين..."></textarea>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-bold mb-1">المحتوى الكامل للخبر <span class="text-danger">*</span></label>
+                    <textarea name="body" rows="4" class="form-control form-control-sm" required placeholder="اكتب تفاصيل الخبر أو الإعلان أو التحديث..."></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold mb-1">
+                        <i class="fa-regular fa-image text-success me-1"></i>إرفاق صورة للخبر (اختياري — JPG / PNG / WebP حتى 8MB)
+                    </label>
+                    <input type="file" name="image" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,image/gif">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-bold mb-1">
+                        <i class="fa-solid fa-film text-primary me-1"></i>إرفاق فيديو قصير (اختياري — MP4 / WebM حتى 25MB)
+                    </label>
+                    <input type="file" name="video" class="form-control form-control-sm" accept="video/mp4,video/webm,video/ogg,video/quicktime">
+                </div>
+                <div class="col-md-9 d-flex flex-wrap gap-4 align-items-center">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_published" value="1" id="newPostPub" checked>
+                        <label class="form-check-label fw-bold" for="newPostPub">نشر فوري للمستخدمين</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_pinned" value="1" id="newPostPin">
+                        <label class="form-check-label fw-bold" for="newPostPin">تثبيت في أعلى الصفحة</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="allow_comments" value="1" id="newPostComm" checked>
+                        <label class="form-check-label fw-bold" for="newPostComm">السماح بالتعليقات</label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-success btn-sm fw-bold px-4 w-100">
+                        <i class="fa-solid fa-paper-plane me-1"></i>نشر المنشور الإخباري
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Manage Published & Draft News Posts -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-newspaper text-primary me-1"></i> قائمة المنشورات الإخبارية ({{ news_posts|length }})</h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>المنشور والوسائط</th>
+                                <th>التفاعل</th>
+                                <th>الحالة</th>
+                                <th class="text-center">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for post in news_posts %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-start gap-2">
+                                        {% if post.image %}
+                                        <img src="{{ post.image.url }}" alt="" class="rounded border" style="width:46px;height:46px;object-fit:cover;flex-shrink:0;">
+                                        {% endif %}
+                                        <div>
+                                            <div class="fw-bold text-dark">
+                                                {% if post.is_pinned %}<span class="badge bg-warning text-dark me-1">مثبّت</span>{% endif %}
+                                                {{ post.title }}
+                                            </div>
+                                            <div class="text-muted" style="font-size:0.74rem;">
+                                                <span class="badge bg-light text-dark border">{{ post.get_category_display }}</span>
+                                                {% if post.image %}<span class="badge bg-success bg-opacity-10 text-success ms-1"><i class="fa-regular fa-image"></i> صورة</span>{% endif %}
+                                                {% if post.video %}<span class="badge bg-primary bg-opacity-10 text-primary ms-1"><i class="fa-solid fa-film"></i> فيديو</span>{% endif %}
+                                                <span class="ms-1">{{ post.published_at|date:"Y/m/d H:i" }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="badge bg-success bg-opacity-10 text-success"><i class="fa-solid fa-thumbs-up"></i> {{ post.likes_cnt }}</span>
+                                    <span class="badge bg-danger bg-opacity-10 text-danger"><i class="fa-solid fa-thumbs-down"></i> {{ post.dislikes_cnt }}</span>
+                                    <span class="badge bg-secondary bg-opacity-10 text-dark"><i class="fa-regular fa-comments"></i> {{ post.comments_cnt }}</span>
+                                </td>
+                                <td>
+                                    {% if post.is_published %}<span class="badge bg-success">منشور</span>{% else %}<span class="badge bg-secondary">مخفي</span>{% endif %}
+                                </td>
+                                <td class="text-center text-nowrap">
+                                    <a href="{% url 'decisions:media_post_edit' post.pk %}" class="btn btn-xs btn-sm btn-outline-primary py-0 px-2">تعديل</a>
+                                    <form method="POST" action="{% url 'decisions:media_post_toggle_pin' post.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-xs btn-sm btn-outline-warning py-0 px-2" title="تثبيت / إلغاء تثبيت">
+                                            <i class="fa-solid fa-thumbtack"></i>
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{% url 'decisions:media_post_toggle_publish' post.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-xs btn-sm btn-outline-secondary py-0 px-2">
+                                            {% if post.is_published %}إخفاء{% else %}نشر{% endif %}
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{% url 'decisions:media_post_delete' post.pk %}" class="d-inline"
+                                          onsubmit="return confirm('هل أنت متأكد من حذف هذا المنشور الإخباري نهائياً؟');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-xs btn-sm btn-outline-danger py-0 px-2">حذف</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center py-4 text-muted">لم يتم نشر أي منشورات إخبارية بعد. أضف أول منشور من النموذج أعلاه.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comments Moderation Queue -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-header bg-white py-3 fw-bold">
+                    <i class="fa-solid fa-comments text-success me-1"></i> أحدث تعليقات المستخدمين والإشراف ({{ recent_comments|length }})
+                </div>
+                <div class="list-group list-group-flush small" style="max-height:520px;overflow-y:auto;">
+                    {% for c in recent_comments %}
+                    <div class="list-group-item {% if c.is_hidden %}bg-light opacity-75{% endif %}">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark">{{ c.user.get_full_name|default:c.user.username }}</span>
+                            <span class="badge bg-light text-dark border" style="font-size:0.68rem;">{{ c.user.get_role_display }}</span>
+                        </div>
+                        <div class="text-muted mb-1" style="font-size:0.72rem;">على: {{ c.post.title|truncatechars:42 }}</div>
+                        <p class="mb-2 {% if c.is_hidden %}text-decoration-line-through text-muted{% endif %}">{{ c.body }}</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted">{{ c.created_at|date:"Y/m/d H:i" }}</small>
+                            <form method="POST" action="{% url 'decisions:media_comment_toggle_hide' c.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-xs btn-sm {% if c.is_hidden %}btn-outline-success{% else %}btn-outline-danger{% endif %} py-0 px-2">
+                                    {% if c.is_hidden %}إعادة إظهار{% else %}إخفاء إشرافي{% endif %}
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="p-4 text-center text-muted">لا توجد تعليقات مستخدمين حتى الآن.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- SECTION 6: Bottom News Ticker Management (Multi-Color Plain Text + Live Preview) -->
+    {% if active_section == '6' %}
+    <!-- Live Preview Card -->
+    <div class="card border-0 shadow-sm mb-4 rounded-3 overflow-hidden">
+        <div class="card-header bg-dark text-white fw-bold small d-flex justify-content-between align-items-center">
+            <span><i class="fa-solid fa-eye text-warning me-1"></i> معاينة حية لشريط الأخبار السفلي الرفيع (كما يظهر أسفل لوحات تحكم جميع المستخدمين)</span>
+            <span class="badge {% if ticker_settings.is_enabled %}bg-success{% else %}bg-danger{% endif %}">
+                {% if ticker_settings.is_enabled %}مفعّل حالياً{% else %}متوقف مؤقتاً{% endif %}
+            </span>
+        </div>
+        <div class="card-body p-3 bg-light">
+            <div class="d-flex align-items-center rounded overflow-hidden shadow-sm"
+                 style="height:36px; background:{{ ticker_settings.background_color }}; border-top:2px solid #c49a45; font-size:0.8rem;">
+                <div class="px-3 h-100 d-flex align-items-center gap-2 fw-bold text-dark text-nowrap"
+                     style="background: linear-gradient(135deg, #facc15, #eab308); flex-shrink:0;">
+                    <i class="fa-regular fa-clock"></i>
+                    <span id="mediaHubPreviewClock">اليوم • --:--:--</span>
+                </div>
+                <div class="flex-grow-1 overflow-hidden px-3 d-flex align-items-center gap-4 text-nowrap">
+                    {% for ti in active_ticker_items %}
+                    <span class="fw-bold" style="color: {{ ti.text_color }};">
+                        <span style="color:#c49a45;margin-left:6px;">◆</span>{{ ti.text }}
+                    </span>
+                    {% empty %}
+                    <span class="text-white-50">أضف أخباراً نصية أدناه لتظهر متحركة هنا بالألوان التي تختارها...</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Add New Ticker Text Item with Multi-Color Selector -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm mb-4 rounded-3">
+                <div class="card-header bg-success text-white fw-bold small">
+                    <i class="fa-solid fa-plus-circle me-1"></i> إضافة نص جديد إلى شريط الأخبار المتحرك (نص فقط + اختيار اللون)
+                </div>
+                <div class="card-body small">
+                    <form method="POST" action="{% url 'decisions:media_ticker_create' %}" class="row g-3">
+                        {% csrf_token %}
+                        <div class="col-12">
+                            <label class="form-label fw-bold mb-1">نص الخبر في الشريط <span class="text-danger">*</span></label>
+                            <input type="text" name="text" class="form-control form-control-sm" required maxlength="320"
+                                   placeholder="مثال: بدء استقبال طلبات الاعتماد البرامجي للعام الجامعي الجديد عبر بوابة CAQA الإلكترونية...">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold mb-1">اختيار لون نص الخبر:</label>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="color" name="text_color" id="newTickerColorInput" value="#FFFFFF"
+                                       class="form-control form-control-color form-control-sm" style="width:48px;height:32px;" title="لون مخصص">
+                                {% for hex_code, color_lbl in ticker_preset_colors %}
+                                <button type="button" class="btn btn-sm border py-0 px-2 fw-bold ticker-color-preset"
+                                        data-color="{{ hex_code }}"
+                                        style="background:#0f172a; color:{{ hex_code }}; font-size:0.74rem;">
+                                    ● {{ color_lbl }}
+                                </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold mb-1">الترتيب:</label>
+                            <input type="number" name="display_order" class="form-control form-control-sm" min="1" max="9999" value="10">
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <button type="submit" class="btn btn-success btn-sm fw-bold w-100">
+                                <i class="fa-solid fa-plus me-1"></i>إضافة للشريط
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Existing Ticker Items List (Inline Edit Color & Text) -->
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-header bg-white py-3 fw-bold small">
+                    <i class="fa-solid fa-list-ol text-primary me-1"></i> نصوص شريط الأخبار الحالية ({{ ticker_items|length }})
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:65%;">النص واللون والترتيب (تعديل فوري)</th>
+                                <th>الحالة</th>
+                                <th class="text-center">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ti in ticker_items %}
+                            <tr>
+                                <td>
+                                    <form method="POST" action="{% url 'decisions:media_ticker_update' ti.pk %}" class="d-flex flex-wrap gap-1 align-items-center">
+                                        {% csrf_token %}
+                                        <input type="number" name="display_order" value="{{ ti.display_order }}" min="1" max="9999"
+                                               class="form-control form-control-sm font-monospace" style="width:62px;" title="الترتيب">
+                                        <input type="color" name="text_color" value="{{ ti.text_color }}"
+                                               class="form-control form-control-color form-control-sm" style="width:38px;height:30px;" title="لون النص">
+                                        <input type="text" name="text" value="{{ ti.text }}" maxlength="320" required
+                                               class="form-control form-control-sm flex-grow-1"
+                                               style="min-width:200px; background:#0f172a; color:{{ ti.text_color }}; font-weight:600;">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold">حفظ</button>
+                                    </form>
+                                </td>
+                                <td>
+                                    {% if ti.is_active %}<span class="badge bg-success">مفعّل</span>{% else %}<span class="badge bg-secondary">متوقف</span>{% endif %}
+                                </td>
+                                <td class="text-center text-nowrap">
+                                    <form method="POST" action="{% url 'decisions:media_ticker_toggle' ti.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-warning py-0 px-2">
+                                            {% if ti.is_active %}إيقاف{% else %}تفعيل{% endif %}
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{% url 'decisions:media_ticker_delete' ti.pk %}" class="d-inline"
+                                          onsubmit="return confirm('حذف هذا الخبر من شريط الأخبار؟');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">حذف</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center py-4 text-muted">لا توجد أخبار مضافة في الشريط المتحرك بعد.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Global Ticker Settings Card -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-header bg-dark text-white fw-bold small">
+                    <i class="fa-solid fa-sliders text-warning me-1"></i> إعدادات تشغيل وسرعة ولون خلفية الشريط
+                </div>
+                <div class="card-body small">
+                    <form method="POST" action="{% url 'decisions:media_ticker_settings' %}" class="vstack gap-3">
+                        {% csrf_token %}
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="is_enabled" value="1" id="tickerEnabledSw"
+                                   {% if ticker_settings.is_enabled %}checked{% endif %}>
+                            <label class="form-check-label fw-bold" for="tickerEnabledSw">
+                                تفعيل ظهور شريط الأخبار السفلي في لوحات تحكم جميع المستخدمين
+                            </label>
+                        </div>
+                        <div>
+                            <label class="form-label fw-bold mb-1">سرعة حركة النص:</label>
+                            <select name="speed" class="form-select form-select-sm">
+                                {% for code, label in ticker_speeds %}
+                                <option value="{{ code }}" {% if ticker_settings.speed == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label fw-bold mb-1">لون خلفية الشريط:</label>
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="color" name="background_color" value="{{ ticker_settings.background_color }}"
+                                       class="form-control form-control-color form-control-sm" style="width:52px;height:34px;">
+                                <span class="font-monospace text-muted">{{ ticker_settings.background_color }}</span>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm fw-bold">
+                            <i class="fa-solid fa-floppy-disk me-1"></i>حفظ إعدادات الشريط
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var colInput = document.getElementById('newTickerColorInput');
+        document.querySelectorAll('.ticker-color-preset').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (colInput) colInput.value = btn.getAttribute('data-color');
+            });
+        });
+        var clockEl = document.getElementById('mediaHubPreviewClock');
+        function tickPreview() {
+            if (!clockEl) return;
+            var now = new Date();
+            var day = now.toLocaleDateString('ar-YE', { weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' });
+            var tm = now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            clockEl.textContent = day + ' — ' + tm;
+        }
+        tickPreview();
+        setInterval(tickPreview, 1000);
+    });
+    </script>
+    {% endif %}
+
+</div>
+{% endblock %}

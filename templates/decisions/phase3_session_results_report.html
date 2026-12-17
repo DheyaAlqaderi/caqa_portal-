@@ -1,0 +1,329 @@
+{% extends 'base.html' %}
+
+{% block title %}تقرير نتائج التصويت ومداولات الجلسة | {{ meeting.meeting_number }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.tier-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.9rem;
+}
+.tier-bar-track {
+    height: 18px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #e2e8f0;
+    display: flex;
+}
+.tier-bar-segment {
+    height: 100%;
+    transition: width 0.4s ease;
+}
+@media print {
+    .d-print-none { display: none !important; }
+    .card { box-shadow: none !important; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <!-- Top Action Toolbar -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 d-print-none">
+        <div class="d-flex gap-2">
+            <a href="{% url 'decisions:phase3_meeting_room' meeting.pk %}" class="btn btn-outline-secondary btn-sm fw-bold">
+                <i class="fa-solid fa-arrow-right me-1"></i> العودة لقاعة الجلسة
+            </a>
+            <a href="{% url 'decisions:meeting_minutes_print' meeting.pk %}" target="_blank" class="btn btn-outline-primary btn-sm fw-bold">
+                <i class="fa-solid fa-file-lines me-1"></i> محضر الجلسة الكامل
+            </a>
+        </div>
+        <button onclick="window.print()" class="btn btn-primary btn-sm fw-bold px-3">
+            <i class="fa-solid fa-print me-1"></i> طباعة / تصدير تقرير نتائج الجلسة (PDF)
+        </button>
+    </div>
+
+    <div class="card border shadow-sm bg-white p-4 p-lg-5">
+        <!-- Official Council Logo Header -->
+        {% include 'includes/report_header_logos.html' with show_council=True show_mohe=False report_title="تقرير نتائج التصويت ومداولات جلسة مجلس الاعتماد" report_subtitle=meeting.meeting_number %}
+
+        <!-- Session Metadata Summary -->
+        <div class="row g-2 mb-4 pb-3 border-bottom small">
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">رقم الجلسة</div>
+                    <strong class="font-monospace text-dark">{{ meeting.meeting_number }}</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">تاريخ ومكان الانعقاد</div>
+                    <strong>{{ meeting.meeting_date }} — {{ meeting.location }}</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">النصاب القانوني (المادة 6)</div>
+                    <strong class="{% if quorum_met %}text-success{% else %}text-danger{% endif %}">
+                        {{ confirmed_count }} / {{ required_quorum }} ({% if quorum_met %}مكتمل ✓{% else %}غير مكتمل{% endif %})
+                    </strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-2 bg-light rounded border">
+                    <div class="text-muted">حالة الجلسة</div>
+                    <span class="badge bg-dark">{{ meeting.get_status_display }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Per-Item Voting Results, Percentages, Notes/Recommendations & Decision Action -->
+        {% for row in report_items %}
+        <div class="card border mb-4">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="fw-bold">
+                    <span class="badge bg-warning text-dark me-2">{{ row.item.item_number }}</span>
+                    {{ row.item.title }}
+                </div>
+                <span class="badge bg-light text-dark">{{ row.item.get_item_category_display }}</span>
+            </div>
+            <div class="card-body">
+                {% if row.ballot and row.analytics %}
+                    {% with an=row.analytics %}
+                    <!-- Headline Outcome Banner -->
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 rounded mb-3 border"
+                         style="background: {% if row.ballot.majority_achieved %}#f0fdf4; border-color: #86efac !important;{% else %}#fef2f2; border-color: #fca5a5 !important;{% endif %}">
+                        <div>
+                            <div class="small text-muted fw-bold">النتيجة النهائية المعتمدة بعد فرز الأصوات ({{ row.ballot.get_voting_mode_display }}):</div>
+                            <div class="fs-5 fw-bold {% if row.ballot.majority_achieved %}text-success{% else %}text-danger{% endif %}">
+                                {{ an.final_result_ar }}
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            {% if an.winning_tier_meta %}
+                            <span class="tier-pill shadow-sm" style="{{ an.winning_tier_meta.badge_style }}">
+                                <i class="fa-solid {{ an.winning_tier_meta.icon }}"></i>
+                                الدرجة الفائزة: {{ an.winning_tier_meta.label }}
+                            </span>
+                            {% endif %}
+                            <span class="badge bg-secondary py-2 px-3">
+                                إجمالي المصوتين: {{ an.total_cast }} من {{ an.eligible_voters }} ({{ an.turnout_pct_str }}%)
+                            </span>
+                        </div>
+                    </div>
+
+                    {% if an.is_tiered %}
+                    <!-- Stacked Visual Distribution Bar -->
+                    <div class="mb-3">
+                        <div class="small fw-bold text-secondary mb-1">التوزيع النسبي لأصوات أعضاء المجلس حسب الدرجات (إجمالي {{ an.total_cast }} أصوات):</div>
+                        <div class="tier-bar-track mb-2 shadow-sm">
+                            {% for t in an.tiers %}
+                                {% if t.percentage > 0 %}
+                                <div class="tier-bar-segment"
+                                     style="width: {{ t.percentage_str }}%; background-color: {{ t.meta.progress_bg }};"
+                                     title="{{ t.label }}: {{ t.count }} ({{ t.percentage_str }}%)"></div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Detailed Tier Percentages Table -->
+                    <div class="table-responsive mb-3">
+                        <table class="table table-bordered table-sm align-middle text-center mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-start">درجة / خيار التصويت</th>
+                                    <th style="width: 120px;">عدد الأصوات</th>
+                                    <th style="width: 130px;">النسبة المئوية (%)</th>
+                                    <th style="width: 35%;">المؤشر البياني</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in an.tiers %}
+                                <tr {% if an.winning_tier == t.code %}class="table-warning fw-bold"{% endif %}>
+                                    <td class="text-start">
+                                        <span class="badge me-1" style="{{ t.meta.badge_style }}">
+                                            <i class="fa-solid {{ t.meta.icon }} me-1"></i>{{ t.short_label }}
+                                        </span>
+                                        <span>{{ t.label }}</span>
+                                        {% if an.winning_tier == t.code %}
+                                        <span class="badge bg-dark ms-1">الدرجة الفائزة ★</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fs-6 fw-bold font-monospace">{{ t.count }}</td>
+                                    <td class="fs-6 fw-bold font-monospace">{{ t.percentage_str }}%</td>
+                                    <td>
+                                        <div class="progress" style="height: 12px;">
+                                            <div class="progress-bar" role="progressbar"
+                                                 style="width: {{ t.percentage_str }}%; background-color: {{ t.meta.progress_bg }};"></div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td class="text-start">الإجمالي العام (مؤيدون بالدرجات: {{ an.approval_total }} [{{ an.approval_pct_str }}%] | مرفوض: {{ an.reject_total }} [{{ an.reject_pct_str }}%])</td>
+                                    <td class="font-monospace">{{ an.total_cast }}</td>
+                                    <td class="font-monospace">100%</td>
+                                    <td class="small text-muted">لم يصوت: {{ an.non_voting }} | امتناع: {{ an.abstain_count }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    {% else %}
+                    <!-- Standard Non-Tiered Tally Breakdown -->
+                    <div class="row g-2 text-center mb-3 small">
+                        <div class="col-md-3"><div class="p-2 border rounded bg-light">موافق / كامل: <strong class="text-success fs-6">{{ row.ballot.votes_full_count }}</strong></div></div>
+                        <div class="col-md-3"><div class="p-2 border rounded bg-light">مشروط / إعادة: <strong class="text-warning text-dark fs-6">{{ row.ballot.votes_conditional_count }}</strong></div></div>
+                        <div class="col-md-3"><div class="p-2 border rounded bg-light">رفض / لا يوافق: <strong class="text-danger fs-6">{{ row.ballot.votes_denied_count }}</strong></div></div>
+                        <div class="col-md-3"><div class="p-2 border rounded bg-light">امتناع: <strong class="text-secondary fs-6">{{ row.ballot.votes_abstain_count }}</strong></div></div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Member Observations & Recommendations Section -->
+                    <div class="p-3 rounded bg-light border mb-3">
+                        <h6 class="fw-bold text-dark mb-2">
+                            <i class="fa-solid fa-comments text-primary me-1"></i>
+                            ملاحظات وتوصيات أعضاء المجلس المسجلة أثناء التصويت والمداولة:
+                        </h6>
+                        {% if an.member_notes %}
+                        <ul class="list-group list-group-flush small">
+                            {% for mn in an.member_notes %}
+                            <li class="list-group-item bg-transparent px-0 py-2">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">
+                                    <strong class="text-primary">{{ mn.author_label }}</strong>
+                                    <span class="badge bg-secondary">{{ mn.choice_label }}</span>
+                                </div>
+                                {% if mn.notes %}
+                                <div class="text-dark"><strong>الملاحظة:</strong> {{ mn.notes }}</div>
+                                {% endif %}
+                                {% if mn.recommendations %}
+                                <div class="text-success mt-1"><strong>التوصية:</strong> {{ mn.recommendations }}</div>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <div class="small text-muted">لم تُسجّل ملاحظات أو توصيات إضافية مكتوبة مع الأصوات في هذا البند.</div>
+                        {% endif %}
+
+                        {% if row.discussions %}
+                        <div class="mt-2 pt-2 border-top">
+                            <div class="small fw-bold text-secondary mb-1">مداخلات وتحفظات محضر الجلسة:</div>
+                            {% for disc in row.discussions %}
+                            <div class="small text-dark mb-1">• <strong>{{ disc.speaker_name|default:disc.speaker.get_full_name }}</strong> ({{ disc.get_intervention_type_display }}): {{ disc.content }}</div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Decision Execution Action / Issued Decision + Tiered Certificate -->
+                    {% if row.decision %}
+                    <div class="p-3 rounded border border-success bg-success bg-opacity-10">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <div class="fw-bold text-success fs-6">
+                                    <i class="fa-solid fa-stamp me-1"></i>
+                                    صدر القرار الرسمي رقم ({{ row.decision.decree_number }}): {{ row.decision.get_decision_type_display }}
+                                </div>
+                                {% if row.decision.accreditation_tier %}
+                                <span class="tier-pill mt-1" style="{{ row.decision.tier_meta.badge_style }}">
+                                    <i class="fa-solid {{ row.decision.tier_meta.icon }}"></i>
+                                    {{ row.decision.tier_meta.label }}
+                                </span>
+                                {% endif %}
+                                <div class="small text-dark mt-1">{{ row.decision.legal_justifications }}</div>
+                            </div>
+                            {% if row.certificate %}
+                            <div class="d-flex gap-2 d-print-none">
+                                <a href="{% url 'decisions:certificate_detail' row.certificate.pk %}" class="btn btn-sm btn-success fw-bold">
+                                    <i class="fa-solid fa-award me-1"></i> عرض الشهادة والختم الرسمي
+                                </a>
+                                <a href="{% url 'decisions:certificate_pdf_export' row.certificate.pk %}" target="_blank" class="btn btn-sm btn-outline-dark fw-bold">
+                                    <i class="fa-solid fa-file-pdf me-1"></i> PDF
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% elif can_issue_decisions and row.item.application and not row.item.registry_grievance_id %}
+                    <div class="p-3 rounded border border-primary bg-light d-print-none">
+                        <h6 class="fw-bold text-primary mb-2">
+                            <i class="fa-solid fa-gavel me-1"></i>
+                            إجراء اتخاذ القرار النهائي وإصدار الشهادة والختم الرسمي (صلاحية رئيس المجلس):
+                        </h6>
+                        <form method="POST" action="{% url 'decisions:phase3_issue_decision' row.item.application.pk %}" class="row g-2">
+                            {% csrf_token %}
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small">منطوق القرار النهائي:</label>
+                                <select name="decision_type" class="form-select form-select-sm" required>
+                                    <option value="FULL_ACCREDITATION" {% if an.suggested_decision_type == 'FULL_ACCREDITATION' %}selected{% endif %}>منح الاعتماد الكامل</option>
+                                    <option value="CONDITIONAL_ACCREDITATION" {% if an.suggested_decision_type == 'CONDITIONAL_ACCREDITATION' %}selected{% endif %}>منح الاعتماد المشروط</option>
+                                    <option value="POSTPONED">تأجيل البت</option>
+                                    <option value="DENIED" {% if an.suggested_decision_type == 'DENIED' %}selected{% endif %}>رفض منح الاعتماد</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small">درجة الشهادة والختم:</label>
+                                <select name="accreditation_tier" class="form-select form-select-sm fw-bold">
+                                    <option value="">— تلقائي حسب التصويت —</option>
+                                    {% for code, label in accreditation_tiers %}
+                                    <option value="{{ code }}" {% if an.winning_tier == code %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small">رقم القرار الرسمي:</label>
+                                <input type="text" name="decree_number" class="form-control form-control-sm" placeholder="قرار-مجلس-2026-...">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold small">مدة السريان (سنوات):</label>
+                                <input type="number" name="validity_years" class="form-control form-control-sm" value="5" min="0" max="10">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">الحيثيات والمسوغات:</label>
+                                <textarea name="legal_justifications" class="form-control form-control-sm" rows="2" placeholder="استناداً إلى نتائج التصويت المتدرج في الجلسة..."></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">التوصيات والاشتراطات لخطة التحسين:</label>
+                                <textarea name="corrective_requirements" class="form-control form-control-sm" rows="2" placeholder="توصيات الأعضاء التي تُرحّل تلقائياً لدورة التحسين..."></textarea>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <button type="submit" class="btn btn-success btn-sm fw-bold px-4 shadow-sm">
+                                    <i class="fa-solid fa-stamp me-1"></i> اعتماد القرار وإصدار الشهادة والختم وإدراجه تلقائياً بالسجل الوطني
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                    {% endif %}
+                    {% endwith %}
+                {% else %}
+                <div class="text-muted small">لم يُفتح أو يُفرز اقتراع لهذا البند بعد.</div>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="alert alert-light border text-center text-muted">لا توجد بنود مدرجة في هذه الجلسة.</div>
+        {% endfor %}
+
+        <!-- Official Signatures & Stamps Footer -->
+        <div class="row g-3 mt-4 pt-4 border-top">
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=meeting.secretary_user role_label="أمين سر الجلسة" fallback_name=meeting.secretary_name|default:"أمانة سر المجلس" compact=True %}
+            </div>
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=sec_general_user role_label="الأمين العام للمجلس" fallback_name="الأمانة العامة للمجلس" compact=True %}
+            </div>
+            <div class="col-md-4">
+                {% include 'includes/user_signature_stamp.html' with signer=chairman_user role_label="رئيس مجلس الاعتماد الأكاديمي" fallback_name=meeting.chairperson_name compact=True %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

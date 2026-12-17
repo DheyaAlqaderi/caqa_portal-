@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}التحقق الرسمي من شهادة ترخيص التعليم العالي | {{ lic.license_number }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card card-custom shadow-sm overflow-hidden">
+            <div class="card-header {% if lic.is_usable_for_academic_operations %}bg-success{% elif lic.is_initial %}bg-warning text-dark{% else %}bg-danger{% endif %} text-white py-3 text-center">
+                <h4 class="fw-bold mb-1">
+                    {% if lic.is_usable_for_academic_operations %}
+                    <i class="fa-solid fa-circle-check me-2"></i> ترخيص نهائي موثّق وسارٍ للقبول والدراسة
+                    {% elif lic.is_initial %}
+                    <i class="fa-solid fa-triangle-exclamation me-2 text-dark"></i> ترخيص أولي (مبدئي) للتجهيز فقط — محظور القبول
+                    {% else %}
+                    <i class="fa-solid fa-circle-xmark me-2"></i> ترخيص غير سارٍ ({{ lic.get_status_display }})
+                    {% endif %}
+                </h4>
+                <div class="small opacity-75">بوابة التحقق الرقمي الموحد — وزارة التعليم العالي ومجلس الاعتماد الأكاديمي بالجمهورية اليمنية</div>
+            </div>
+            <div class="card-body p-4">
+                {% if lic.is_initial %}
+                <div class="alert alert-danger fw-bold small">
+                    <i class="fa-solid fa-ban me-1"></i>
+                    تنبيه للطلاب وأولياء الأمور: هذا الترخيص «أولي للتجهيز فقط» ولا يخول المؤسسة فتح باب القبول أو تسجيل الطلاب حتى صدور الترخيص النهائي.
+                </div>
+                {% endif %}
+
+                <table class="table table-bordered align-middle">
+                    <tbody>
+                        <tr>
+                            <th class="bg-light w-35">رقم القرار / شهادة الترخيص</th>
+                            <td class="font-monospace fw-bold">{{ lic.license_number }}</td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">نوع الترخيص</th>
+                            <td><strong>{{ lic.get_license_type_display }}</strong></td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">الحالة التنظيمية الحالية</th>
+                            <td>
+                                <span class="badge {% if lic.status == 'ACTIVE' %}bg-success{% else %}bg-danger{% endif %} fs-6">
+                                    {{ lic.get_status_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">المؤسسة التعليمية (الجامعة)</th>
+                            <td class="fw-bold">{{ lic.institution.name }} ({{ lic.institution.get_institution_type_display }})</td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">الكيان المرخص</th>
+                            <td>{{ lic.get_entity_type_display }}: <strong>{{ lic.entity_name }}</strong></td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">تاريخ الصدور</th>
+                            <td>{{ lic.issue_date|date:"Y-m-d" }}</td>
+                        </tr>
+                        {% if lic.is_final %}
+                        <tr>
+                            <th class="bg-light">الطاقة الاستيعابية المعتمدة</th>
+                            <td class="fw-bold text-success">{{ lic.approved_seat_capacity|default:"غير محددة" }} مقعد</td>
+                        </tr>
+                        <tr>
+                            <th class="bg-light">رمز بوابة التنسيق الموحد</th>
+                            <td class="font-monospace">{{ lic.admissions_portal_code|default:"قيد التفعيل" }}</td>
+                        </tr>
+                        {% endif %}
+                        <tr>
+                            <th class="bg-light">التوثيق الإلكتروني</th>
+                            <td>
+                                {% if lic.is_verified_electronic %}
+                                <span class="text-success fw-bold"><i class="fa-solid fa-shield-check me-1"></i> موثّق إلكترونياً من وزارة التعليم العالي</span>
+                                {% else %}
+                                <span class="text-warning fw-bold"><i class="fa-solid fa-clock me-1"></i> أرشيف ورقي بانتظار المطابقة الإلكترونية</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

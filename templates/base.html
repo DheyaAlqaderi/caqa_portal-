@@ -276,6 +276,36 @@
             display: block;
         }
 
+        .caqa-global-back-bar {
+            padding-top: 0.75rem;
+            padding-bottom: 0.15rem;
+        }
+
+        .caqa-back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.42rem 1rem;
+            border-radius: 999px;
+            background: #ffffff;
+            color: var(--primary-navy);
+            border: 1px solid #cbd5e1;
+            font-weight: 700;
+            font-size: 0.85rem;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+            transition: all 0.18s ease;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .caqa-back-btn:hover {
+            background: var(--primary-navy);
+            color: #ffffff;
+            border-color: var(--primary-navy);
+            transform: translateX(2px);
+            box-shadow: 0 4px 10px rgba(15, 39, 68, 0.16);
+        }
+
         .footer {
             margin-top: auto;
             background-color: #0c1824;
@@ -328,6 +358,20 @@
                             <i class="fa-solid fa-scale-balanced me-1 text-info"></i> اللوائح والتعاميم
                         </a>
                     </li>
+                    {% if user.is_institution_rep %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'licenses-vault' in request.path %}active{% endif %} text-white fw-bold" href="{% url 'institutions:licenses_vault' %}" title="شهادات تراخيص التعليم العالي الأولية والنهائية">
+                            <i class="fa-solid fa-file-shield me-1 text-success"></i> شهادات التراخيص
+                        </a>
+                    </li>
+                    {% endif %}
+                    {% if user.role == 'UNIVERSITY_PRESIDENT' %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'university-management' in request.path %}active{% endif %} text-info fw-bold" href="{% url 'institutions:university_management' %}" title="إدارة الجامعة والموظفين والكليات والبرامج والأقسام">
+                            <i class="fa-solid fa-building-user me-1 text-info"></i> إدارة الجامعة والموظفين
+                        </a>
+                    </li>
+                    {% endif %}
                     {% endif %}
 
                     <!-- 3. مسارات الاعتماد الأكاديمي -->
@@ -365,12 +409,11 @@
                             <li><a class="dropdown-item py-2" href="{% url 'accreditation:board_applications_list' %}"><i class="fa-solid fa-list-check me-2 text-primary"></i> مراجعة الطلبات وتقارير المقارنة</a></li>
                             {% endif %}
                             {% if user.is_superuser or user|has_perm:'can_view_grievances_committee' %}
+                            {% if user.role != 'IT_DIRECTOR' %}
                             <li><a class="dropdown-item py-2 fw-bold text-info" href="{% url 'grievances:list' %}"><i class="fa-solid fa-scale-unbalanced me-2 text-danger"></i> لجنة التظلمات والطعون المستقلة</a></li>
-                            {% elif user.role == 'UNIVERSITY_PRESIDENT' or user.role == 'INSTITUTION_OFFICER' %}
-                            <li><a class="dropdown-item py-2 fw-bold text-danger" href="{% url 'grievances:list' %}"><i class="fa-solid fa-gavel me-2"></i> تظلمات مؤسستي وتقديم تظلم جديد</a></li>
                             {% endif %}
-                            {% if user.is_superuser or user|has_perm:'can_view_field_surveillance_audits' %}
-                            <li><a class="dropdown-item py-2" href="{% url 'surveillance:dashboard' %}"><i class="fa-solid fa-magnifying-glass-chart me-2 text-primary"></i> الرقابة الميدانية والتفتيش الدوري</a></li>
+                            {% elif user.role == 'UNIVERSITY_PRESIDENT' or user.role == 'INSTITUTION_OFFICER' or user.role == 'COLLEGE_QUALITY_OFFICER' %}
+                            <li><a class="dropdown-item py-2 fw-bold text-danger" href="{% url 'grievances:list' %}"><i class="fa-solid fa-gavel me-2"></i> تظلمات مؤسستي وتقديم تظلم جديد</a></li>
                             {% endif %}
                         </ul>
                     </li>
@@ -381,21 +424,33 @@
                             <i class="fa-solid fa-scale-balanced me-1"></i> الحوكمة والقرارات
                         </a>
                         <ul class="dropdown-menu border-0 shadow" aria-labelledby="governanceDropdown">
-                            {% if user.is_superuser or user|has_perm:'can_view_pm_office' %}
+                            {% if user.is_superuser or user.role == 'PRIME_MINISTER' %}
                             <li><a class="dropdown-item py-2 fw-bold text-success" href="{% url 'decisions:minister_nominations_list' %}"><i class="fa-solid fa-landmark me-2 text-success"></i> ديوان دولة رئيس الوزراء (اعتماد الترشيحات)</a></li>
                             {% endif %}
-                            {% if user.role == 'MINISTER' or user.is_minister or user.is_superuser %}
+                            {% if user.is_strict_minister or user.is_superuser %}
                             <li><a class="dropdown-item py-2 fw-bold text-warning" href="{% url 'decisions:minister_dashboard' %}"><i class="fa-solid fa-landmark-dome me-2 text-warning"></i> ديوان معالي الوزير</a></li>
                             {% endif %}
-                            {% if user.is_superuser or user|has_perm:'can_view_cabinet_nominations' %}
-                            <li><a class="dropdown-item py-2" href="{% url 'decisions:minister_nominations_list' %}"><i class="fa-solid fa-users-viewfinder me-2 text-primary"></i> مذكرات الترشيح لمجلس الوزراء</a></li>
+                            {% if user.is_mohe_educational_sector or user.is_supreme_council_he or user.is_mohe_admissions or user.is_superuser %}
+                            <li><a class="dropdown-item py-2 fw-bold text-primary" href="{% url 'decisions:mohe_stakeholder_hub' %}"><i class="fa-solid fa-building-columns me-2 text-primary"></i> بوابة قطاعات وزارة التعليم العالي والمجلس الأعلى</a></li>
                             {% endif %}
-                            {% if user.is_superuser or user|has_perm:'can_view_council_policies' %}
+                            {% if user.is_superuser or user.role == 'COUNCIL_CHAIRMAN' or user.role == 'COUNCIL_VICE_CHAIRMAN' or user.role == 'BOARD_MEMBER' or user.role == 'COUNCIL_SECRETARY_GENERAL' or user.role == 'MINISTER' or user.role == 'PRIME_MINISTER' %}
+                            <li><a class="dropdown-item py-2" href="{% url 'decisions:minister_nominations_list' %}"><i class="fa-solid fa-users-viewfinder me-2 text-primary"></i> مذكرات الترشيح لمجلس الوزراء</a></li>
                             <li><a class="dropdown-item py-2 fw-bold text-success" href="{% url 'decisions:minister_policies_list' %}"><i class="fa-solid fa-scroll me-2 text-success"></i> اللوائح والسياسات العامة للمجلس</a></li>
                             {% endif %}
                             {% if user.is_superuser or user|has_perm:'can_view_council_meetings' %}
                             <li><a class="dropdown-item py-2" href="{% url 'decisions:meetings_list' %}"><i class="fa-solid fa-scale-balanced me-2 text-dark"></i> جلسات وقرارات المجلس والشهادات</a></li>
                             {% endif %}
+                            {% if user.is_superuser or user.role == 'MEDIA_DIRECTOR' or user.role == 'ADMIN' %}
+                            <li><a class="dropdown-item py-2 fw-bold text-info" href="{% url 'decisions:media_hub' %}"><i class="fa-solid fa-bullhorn me-2 text-info"></i> بوابة الإعلام والبيانات الصحفية</a></li>
+                            {% endif %}
+                            {% if user.is_superuser or user.is_institution_rep or user.is_board or user.is_ministry_stakeholder or user.role == 'PRIME_MINISTER' or user.role == 'COUNCIL_SECRETARY_GENERAL' or user.role == 'COUNCIL_SECRETARY' or user.role == 'DG_ACCREDITATION' or user.role == 'DG_EVALUATION' or user.role == 'DG_FINANCE_ADMIN' or user.role == 'EXTERNAL_REVIEWER' %}
+                            <li><a class="dropdown-item py-2 fw-bold text-success" href="{% url 'institutions:opening_dashboard' %}"><i class="fa-solid fa-door-open me-2 text-success"></i> دورة طلبات افتتاح الكليات والأقسام والبرامج</a></li>
+                            {% endif %}
+                            {% if user.is_superuser or user.is_institution_rep or user.is_board or user.is_ministry_stakeholder or user.role == 'PRIME_MINISTER' or user.role == 'COUNCIL_SECRETARY_GENERAL' or user.role == 'COUNCIL_SECRETARY' or user.role == 'DG_ACCREDITATION' or user.role == 'DG_EVALUATION' or user.role == 'DG_QUALITY' or user.role == 'DG_FINANCE_ADMIN' or user.role == 'LEGAL_DIRECTOR' or user.role == 'ADMIN' %}
+                            <li><a class="dropdown-item py-2 fw-bold text-primary" href="{% url 'institutions:licenses_vault' %}"><i class="fa-solid fa-file-shield me-2 text-primary"></i> شهادات تراخيص التعليم العالي الأولية والنهائية</a></li>
+                            {% endif %}
+                            <li><a class="dropdown-item py-2" href="{% url 'decisions:public_press_releases' %}"><i class="fa-solid fa-newspaper me-2 text-primary"></i> المركز الإعلامي وأخبار الاعتماد</a></li>
+                            <li><a class="dropdown-item py-2 fw-bold text-success" href="{% url 'decisions:public_news_posts' %}"><i class="fa-solid fa-photo-film me-2 text-success"></i> المنشورات الإخبارية التفاعلية (إعجاب وتعليقات)</a></li>
                         </ul>
                     </li>
 
@@ -430,6 +485,7 @@
                             <i class="fa-solid fa-gear me-1"></i> إدارة النظام
                         </a>
                         <ul class="dropdown-menu border-0 shadow" aria-labelledby="adminDropdown">
+                            <li><a class="dropdown-item py-2 fw-bold text-info" href="{% url 'accounts:it_director_hub' %}"><i class="fa-solid fa-microchip me-2 text-info"></i> بوابة مدير نظم المعلومات (5 أقسام)</a></li>
                             <li><a class="dropdown-item py-2 fw-bold text-primary" href="{% url 'accounts:sysadmin_dashboard' %}"><i class="fa-solid fa-gauge-high me-2 text-primary"></i> 1. لوحة مدير النظام الشاملة</a></li>
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:admin_users_dashboard' %}"><i class="fa-solid fa-users-gear me-2 text-dark"></i> 2. إدارة المستخدمين والحسابات</a></li>
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:permission_matrix' %}"><i class="fa-solid fa-shield-halved me-2 text-info"></i> 3. الأدوار ومصفوفة الصلاحيات</a></li>
@@ -442,6 +498,10 @@
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:sysadmin_audit_logs' %}"><i class="fa-solid fa-list-check me-2 text-secondary"></i> 10. سجلات التدقيق الأمني</a></li>
                             {% if user.role == 'ADMIN' or user.is_superuser %}
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:sysadmin_backups' %}"><i class="fa-solid fa-database me-2 text-success"></i> 11. النسخ الاحتياطي والاستعادة</a></li>
+                            <li><a class="dropdown-item py-2 text-danger fw-bold" href="{% url 'decisions:admin_drafts_nominations_hub' %}"><i class="fa-solid fa-trash-can me-2 text-danger"></i> 14. حذف المسودات والترشيحات (شامل)</a></li>
+                            {% endif %}
+                            {% if user.role == 'ADMIN' or user.role == 'IT_DIRECTOR' or user.is_superuser %}
+                            <li><a class="dropdown-item py-2 text-success fw-bold" href="{% url 'assistant:kb_manage' %}"><i class="fa-solid fa-robot me-2 text-success"></i> 15. إدارة معرفة المساعد الذكي (CAQA AI)</a></li>
                             {% endif %}
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:sysadmin_system_health' %}"><i class="fa-solid fa-heart-pulse me-2 text-success"></i> 12. صحة النظام التقنية</a></li>
                             <li><a class="dropdown-item py-2" href="{% url 'accounts:admin_diagnostics' %}?diagnostic_reason=فحص_تقني"><i class="fa-solid fa-stethoscope me-2 text-warning"></i> 13. الصيانة والتشخيص الفني</a></li>
@@ -452,6 +512,30 @@
 
                 <ul class="navbar-nav align-items-center">
                     {% if user.is_authenticated %}
+                    <!-- Smart AI Assistant Robot Button (Next to Notifications) -->
+                    <li class="nav-item me-2">
+                        <button type="button"
+                                class="caqa-robot-nav-btn"
+                                data-bs-toggle="offcanvas"
+                                data-bs-target="#caqaAssistantDrawer"
+                                aria-controls="caqaAssistantDrawer"
+                                title="المساعد الذكي (CAQA AI) — اسألني عن أي شيء بالنظام">
+                            <svg viewBox="0 0 36 36" width="23" height="23" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                <line x1="18" y1="3" x2="18" y2="8" stroke="#facc15" stroke-width="2.4" stroke-linecap="round"/>
+                                <circle cx="18" cy="3" r="2.2" fill="#facc15"/>
+                                <rect x="6" y="8" width="24" height="20" rx="6" fill="#ffffff" stroke="#c49a45" stroke-width="1.8"/>
+                                <circle cx="13.5" cy="16.5" r="2.5" fill="#0b2447"/>
+                                <circle cx="22.5" cy="16.5" r="2.5" fill="#0b2447"/>
+                                <circle cx="14.2" cy="15.8" r="0.85" fill="#38bdf8"/>
+                                <circle cx="23.2" cy="15.8" r="0.85" fill="#38bdf8"/>
+                                <path d="M13 22.5C14.6 24.4 21.4 24.4 23 22.5" stroke="#148a60" stroke-width="2.1" stroke-linecap="round"/>
+                                <rect x="2.5" y="14" width="3.2" height="7" rx="1.6" fill="#c49a45"/>
+                                <rect x="30.3" y="14" width="3.2" height="7" rx="1.6" fill="#c49a45"/>
+                            </svg>
+                            <span class="caqa-robot-pulse"></span>
+                            <span class="visually-hidden">فتح المساعد الذكي</span>
+                        </button>
+                    </li>
                     <li class="nav-item me-2">
                         <a class="nav-link position-relative px-2" href="{% url 'accounts:notifications_list' %}" title="مركز الإشعارات">
                             <i class="fa-solid fa-bell fs-5 text-warning"></i>
@@ -477,7 +561,10 @@
                             <li><span class="dropdown-item-text small text-muted"><i class="fa-solid fa-building-columns me-1"></i> {{ user.institution.name }}</span></li>
                             {% endif %}
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="fa-solid fa-id-badge me-2 text-primary"></i> الملف الشخصي</a></li>
+                            <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="fa-solid fa-signature me-2 text-primary"></i> الملف الشخصي (التوقيع والختم)</a></li>
+                            {% if can_manage_branding_logos %}
+                            <li><a class="dropdown-item fw-bold text-success" href="{% url 'accounts:branding_logos_hub' %}"><i class="fa-solid fa-shield-halved me-2 text-success"></i> إدارة الشعارات الرسمية</a></li>
+                            {% endif %}
                             <li><a class="dropdown-item" href="{% url 'accounts:library_index' %}"><i class="fa-solid fa-folder-open me-2 text-warning"></i> مكتبتي الخاصة</a></li>
                             {% if user.is_staff %}
                             <li><a class="dropdown-item" href="/admin/" target="_blank"><i class="fa-solid fa-gear me-2 text-secondary"></i> لوحة الإدارة الفنية (Django Admin)</a></li>
@@ -498,8 +585,21 @@
         </div>
     </nav>
 
+    <!-- Global Back Navigation Bar (Available on Every Page, Hidden on Print) -->
+    <div class="caqa-shell-container caqa-global-back-bar d-print-none">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <button type="button"
+                    class="caqa-back-btn"
+                    onclick="caqaGoBack('{% if user.is_authenticated %}{% url 'core_dashboard' %}{% else %}/{% endif %}')"
+                    title="العودة إلى الصفحة السابقة">
+                <i class="fa-solid fa-arrow-right"></i>
+                <span>رجوع</span>
+            </button>
+        </div>
+    </div>
+
     <!-- Global Messages / Alerts -->
-    <div class="caqa-shell-container mt-3">
+    <div class="caqa-shell-container mt-2">
         {% if messages %}
             {% for message in messages %}
             <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
@@ -535,6 +635,21 @@
     <!-- Bootstrap 5 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        window.caqaGoBack = function (fallbackUrl) {
+            try {
+                var sameOriginRef = document.referrer && document.referrer.indexOf(window.location.origin) === 0;
+                if (sameOriginRef && document.referrer !== window.location.href && window.history.length > 1) {
+                    window.history.back();
+                    return;
+                }
+                if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) {
+                    window.history.back();
+                    return;
+                }
+            } catch (e) {}
+            window.location.href = fallbackUrl || '/';
+        };
+
         document.addEventListener("DOMContentLoaded", function () {
             function fitTextarea(el) {
                 if (!el || el.classList.contains('d-none')) return;
@@ -543,6 +658,7 @@
                 el.style.height = targetHeight + 'px';
             }
             document.querySelectorAll('textarea.form-control').forEach(function (ta) {
+                if (ta.id === 'caqaAiInput' || ta.id === 'fullAiInput') return;
                 if (ta.value && ta.value.trim().length > 0) {
                     fitTextarea(ta);
                 }
@@ -552,6 +668,10 @@
             });
         });
     </script>
+    {% if user.is_authenticated %}
+    {% include 'includes/smart_assistant_widget.html' %}
+    {% include 'includes/bottom_news_ticker.html' %}
+    {% endif %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

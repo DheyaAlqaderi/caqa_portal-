@@ -1,109 +1,357 @@
 {% extends 'base.html' %}
 
-{% block title %}الدليل الوطني لمعايير الاعتماد الأكاديمي وضمان الجودة{% endblock %}
+{% block title %}الدليل الوطني الموحّد لمعايير الاعتماد الأكاديمي والافتتاح | اليمن{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h3 class="fw-bold text-dark mb-1"><i class="fa-solid fa-book-bookmark text-success me-2"></i> الدليل الوطني لمعايير الاعتماد الأكاديمي وضمان الجودة</h3>
-        <p class="text-muted mb-0">المعايير المعتمدة من مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي في الجمهورية اليمنية</p>
-    </div>
-    <div>
-        <div class="btn-group shadow-sm">
-            <a href="?track=INSTITUTIONAL" class="btn {% if selected_track == 'INSTITUTIONAL' %}btn-success{% else %}btn-outline-success{% endif %} fw-bold px-3">
-                <i class="fa-solid fa-university me-1"></i> معايير الاعتماد المؤسسي
-            </a>
-            <a href="?track=PROGRAMMATIC" class="btn {% if selected_track == 'PROGRAMMATIC' %}btn-primary{% else %}btn-outline-primary{% endif %} fw-bold px-3">
-                <i class="fa-solid fa-graduation-cap me-1"></i> معايير الاعتماد البرامجي
-            </a>
-        </div>
-    </div>
-</div>
+<style>
+    .print-only-letterhead { display: none; }
+    @media print {
+        .no-print, nav, .sidebar, header, footer { display: none !important; }
+        .print-only-letterhead { display: block !important; }
+        .accordion-collapse { display: block !important; }
+        .card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+</style>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card card-custom p-3 border-start border-4 border-success">
-            <small class="text-muted fw-bold">إجمالي المعايير الرئيسية</small>
-            <div class="fs-2 fw-black text-dark">{{ total_categories }} معايير رئيسية</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-custom p-3 border-start border-4 border-primary">
-            <small class="text-muted fw-bold">المؤشرات الفرعية المنبثقة</small>
-            <div class="fs-2 fw-black text-primary">{{ total_indicators }} مؤشراً تشغيلياً</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-custom p-3 border-start border-4 border-danger">
-            <small class="text-muted fw-bold">المؤشرات الجوهرية الحاسمة (Core)</small>
-            <div class="fs-2 fw-black text-danger">{{ core_indicators }} مؤشراً حاسماً</div>
-        </div>
-    </div>
-</div>
+<div class="container-fluid px-lg-4 py-3">
 
-<!-- Standards List Accordion -->
-<div class="accordion" id="standardsAccordion">
-    {% for cat in categories %}
-    <div class="accordion-item card-custom mb-3 border overflow-hidden">
-        <h2 class="accordion-header" id="heading{{ cat.id }}">
-            <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} fw-bold fs-5 bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ cat.id }}">
-                <span class="badge bg-dark font-monospace me-2">{{ cat.code }}</span>
-                <span class="text-dark me-2">{{ cat.title }}</span>
-                <span class="badge bg-secondary ms-auto me-3 font-monospace">الوزن: {{ cat.weight_percentage }}%</span>
-                <span class="badge bg-light text-muted border me-2">{{ cat.indicators.count }} مؤشر</span>
-            </button>
-        </h2>
-        <div id="collapse{{ cat.id }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" data-bs-parent="#standardsAccordion">
-            <div class="accordion-body p-4">
-                {% if cat.description %}
-                <p class="text-muted mb-3">{{ cat.description }}</p>
-                {% endif %}
+    <!-- Printable Official Letterhead -->
+    <div class="print-only-letterhead">
+        {% include 'includes/report_header_logos.html' with show_council=True show_mohe=True report_title="الدليل الوطني لمعايير الاعتماد الأكاديمي وجاهزية الافتتاح" report_subtitle="مجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي — الجمهورية اليمنية" %}
+    </div>
 
-                <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-list-check me-1"></i> المؤشرات الفرعية والشواهد المطلوبة:</h6>
-
-                <div class="table-responsive">
-                    <table class="table table-bordered table-hover align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 120px;">رمز المؤشر</th>
-                                <th>نص المؤشر الفرعي وشرح المتطلب</th>
-                                <th>الشواهد والأدلة الإرشادية المطلوبة</th>
-                                <th style="width: 140px;" class="text-center">الأهمية</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for ind in cat.indicators.all %}
-                            <tr>
-                                <td class="font-monospace fw-bold text-primary">{{ ind.code }}</td>
-                                <td>
-                                    <div class="fw-bold">{{ ind.title }}</div>
-                                    {% if ind.explanation %}
-                                    <small class="text-muted">{{ ind.explanation }}</small>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <small class="text-secondary"><i class="fa-solid fa-paperclip me-1"></i> {{ ind.suggested_evidences|default:'الوثائق واللوائح والتقارير الثبوتية' }}</small>
-                                </td>
-                                <td class="text-center">
-                                    {% if ind.is_core_standard %}
-                                    <span class="badge bg-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i> معيار حاسم</span>
-                                    {% else %}
-                                    <span class="badge bg-light text-muted border">معياري عام</span>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="4" class="text-center text-muted">لا توجد مؤشرات مسجلة لهذا المعيار حالياً.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+    <!-- Hero Header with Council & MOHE Logos -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden no-print" style="background: linear-gradient(135deg, #0b192c 0%, #0b6848 60%, #15803d 100%); color: #fff;">
+        <div class="card-body p-4">
+            <div class="row align-items-center g-3">
+                <div class="col-lg-8">
+                    <div class="d-flex align-items-center gap-3 mb-2 flex-wrap">
+                        {% if council_logo_url %}
+                        <div class="bg-white rounded-3 p-1 shadow-sm d-flex align-items-center justify-content-center" style="width: 58px; height: 58px;">
+                            <img src="{{ council_logo_url }}" alt="شعار مجلس الاعتماد" style="max-width: 50px; max-height: 50px; object-fit: contain;">
+                        </div>
+                        {% endif %}
+                        {% if mohe_logo_url %}
+                        <div class="bg-white rounded-3 p-1 shadow-sm d-flex align-items-center justify-content-center" style="width: 58px; height: 58px;">
+                            <img src="{{ mohe_logo_url }}" alt="شعار وزارة التعليم العالي" style="max-width: 50px; max-height: 50px; object-fit: contain;">
+                        </div>
+                        {% endif %}
+                        <div>
+                            <span class="badge bg-warning text-dark fw-bold mb-1">
+                                <i class="fa-solid fa-book-bookmark me-1"></i> المرجع الوطني المعتمد — الجمهورية اليمنية
+                            </span>
+                            <h3 class="fw-bold mb-0 text-white">الدليل الوطني لمعايير الاعتماد الأكاديمي وجاهزية الافتتاح</h3>
+                        </div>
+                    </div>
+                    <p class="mb-0 text-white-50 small">
+                        الأدلة الوطنية السارية والمعتمدة من مجلس الاعتماد الأكاديمي ووزارة التعليم العالي: الاعتماد المؤسسي، البرامجي التخصصي (هندسي، إنساني، علوم صحية، دراسات عليا)، الطب البشري (WFME)، ومعايير جاهزية الافتتاح.
+                    </p>
                 </div>
-
+                <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                    <button type="button" onclick="window.print()" class="btn btn-light btn-sm fw-bold">
+                        <i class="fa-solid fa-print text-primary me-1"></i> طباعة الدليل الرسمي
+                    </button>
+                    {% if can_manage_standards %}
+                    <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-warning text-dark btn-sm fw-bold">
+                        <i class="fa-solid fa-sliders me-1"></i> لوحة إدارة المعايير والحوكمة
+                    </a>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
+
+    <!-- 4 Main Track Navigation Tabs (All Tracks Visible — Including Medical WFME & Opening!) -->
+    <div class="row g-2 mb-4 no-print">
+        <div class="col-6 col-lg-3">
+            <a href="?track=INSTITUTIONAL" class="btn w-100 py-3 fw-bold rounded-4 shadow-sm {% if selected_track == 'INSTITUTIONAL' %}btn-success{% else %}btn-white bg-white border text-dark{% endif %}">
+                <i class="fa-solid fa-university d-block fs-5 mb-1"></i>
+                الاعتماد المؤسسي
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?track=PROGRAMMATIC" class="btn w-100 py-3 fw-bold rounded-4 shadow-sm {% if selected_track == 'PROGRAMMATIC' %}btn-primary{% else %}btn-white bg-white border text-dark{% endif %}">
+                <i class="fa-solid fa-graduation-cap d-block fs-5 mb-1"></i>
+                البرامجي (هندسي / إنساني / صحي / عليا)
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?track=MEDICAL_PROGRAMMATIC" class="btn w-100 py-3 fw-bold rounded-4 shadow-sm {% if selected_track == 'MEDICAL_PROGRAMMATIC' %}btn-danger{% else %}btn-white bg-white border text-dark{% endif %}">
+                <i class="fa-solid fa-stethoscope d-block fs-5 mb-1"></i>
+                الطب البشري (WFME-Y)
+            </a>
+        </div>
+        <div class="col-6 col-lg-3">
+            <a href="?track=OPENING" class="btn w-100 py-3 fw-bold rounded-4 shadow-sm {% if selected_track == 'OPENING' %}btn-dark{% else %}btn-white bg-white border text-dark{% endif %}">
+                <i class="fa-solid fa-door-open d-block fs-5 mb-1"></i>
+                معايير جاهزية الافتتاح والترخيص
+            </a>
+        </div>
+    </div>
+
+    <!-- Disciplinary Sector Pills for PROGRAMMATIC Track -->
+    {% if selected_track == 'PROGRAMMATIC' and active_versions %}
+    <div class="card border-0 shadow-sm rounded-4 mb-4 no-print">
+        <div class="card-body p-3">
+            <div class="small fw-bold text-muted mb-2"><i class="fa-solid fa-layer-group text-primary me-1"></i> اختر الدليل البرامجي حسب القطاع التخصصي:</div>
+            <div class="d-flex flex-wrap gap-2">
+                {% for v in active_versions %}
+                <a href="?track=PROGRAMMATIC&sector={{ v.academic_sector }}"
+                   class="btn btn-sm fw-bold rounded-pill {% if selected_version and selected_version.pk == v.pk %}btn-primary{% else %}btn-outline-primary{% endif %}">
+                    {{ v.get_academic_sector_display }} (v{{ v.version_number }})
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Search & Filter Bar -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 no-print">
+        <div class="card-body p-3">
+            <form method="get" action="" class="row g-2 align-items-end">
+                <input type="hidden" name="track" value="{{ selected_track }}">
+                {% if selected_track != 'OPENING' and selected_sector %}
+                <input type="hidden" name="sector" value="{{ selected_sector }}">
+                {% endif %}
+                <div class="{% if selected_track == 'OPENING' %}col-md-4{% else %}col-md-9{% endif %}">
+                    <label class="form-label small fw-bold text-muted mb-1">بحث في المعايير والمؤشرات والشواهد:</label>
+                    <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="ابحث بالرمز أو الكلمة المفتاحية (مثلاً: مختبرات، OSCE، NARS، مستشفى، موازنة)...">
+                </div>
+                {% if selected_track == 'OPENING' %}
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted mb-1">القطاع التخصصي للافتتاح:</label>
+                    <select name="sector" class="form-select form-select-sm">
+                        <option value="">الكل (الأساسي + الطبي + الهندسي + الإنساني)</option>
+                        {% for s_code, s_lbl in sector_choices %}
+                        <option value="{{ s_code }}" {% if selected_sector == s_code %}selected{% endif %}>{{ s_lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted mb-1">مستوى الكيان المفتتح:</label>
+                    <select name="opening_scope" class="form-select form-select-sm">
+                        <option value="">جميع المستويات (كلية / قسم / برنامج)</option>
+                        {% for sc_code, sc_lbl in opening_scope_choices %}
+                        <option value="{{ sc_code }}" {% if opening_scope == sc_code %}selected{% endif %}>{{ sc_lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <div class="{% if selected_track == 'OPENING' %}col-md-2{% else %}col-md-3{% endif %} d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary fw-bold flex-fill"><i class="fa-solid fa-magnifying-glass me-1"></i> بحث</button>
+                    <a href="?track={{ selected_track }}" class="btn btn-sm btn-outline-secondary">مسح</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Official Selected Version Legal & Governance Reference Card (Accreditation Tracks) -->
+    {% if selected_track != 'OPENING' and selected_version %}
+    <div class="card border-0 shadow-sm rounded-4 mb-4 border-start border-5 border-success">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+                <div>
+                    <div class="d-flex flex-wrap gap-1 mb-2">
+                        <span class="badge bg-success">إصدار سارٍ ونافذ v{{ selected_version.version_number }}</span>
+                        <span class="badge bg-primary">{{ selected_version.get_academic_sector_display }}</span>
+                        {% if selected_version.is_weight_balanced %}
+                        <span class="badge bg-light text-success border border-success">مجموع الأوزان: 100.00%</span>
+                        {% endif %}
+                    </div>
+                    <h4 class="fw-bold text-dark mb-1">{{ selected_version.title }}</h4>
+                    {% if selected_version.governing_regulation_ref %}
+                    <div class="small text-dark mb-1"><i class="fa-solid fa-scale-balanced text-success me-1"></i> <strong>المرجعية القانونية والوطنية:</strong> {{ selected_version.governing_regulation_ref }}</div>
+                    {% endif %}
+                    {% if selected_version.adoption_decree %}
+                    <div class="small text-primary mb-1"><i class="fa-solid fa-file-signature me-1"></i> <strong>قرار الاعتماد الرسمي:</strong> {{ selected_version.adoption_decree }} {% if selected_version.effective_date %}(تاريخ النفاذ: {{ selected_version.effective_date }}){% endif %}</div>
+                    {% endif %}
+                    {% if governing_policies %}
+                    <div class="small mt-2">
+                        <strong class="text-muted">اللوائح الوزارية الحاكمة المرتبطة:</strong>
+                        {% for pol in governing_policies %}
+                        <span class="badge bg-info bg-opacity-10 text-dark border border-info ms-1">{{ pol.title }} ({{ pol.ministerial_decree_number|default:"معتمدة" }})</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="d-flex flex-column gap-2 text-end">
+                    <div class="small bg-light border rounded-3 p-2 px-3">
+                        <div><strong>عتبة الاعتماد الكامل:</strong> ≥ {{ selected_version.passing_score_threshold }}%</div>
+                        <div><strong>عتبة الاعتماد المشروط:</strong> ≥ {{ selected_version.conditional_score_threshold }}%</div>
+                        <div><strong>المؤشرات الجوهرية (Core):</strong> {% if selected_version.require_all_core_standards %}إلزامية 100%{% else %}مرنة{% endif %}</div>
+                    </div>
+                    {% if selected_version.reference_document %}
+                    <a href="{{ selected_version.reference_document.url }}" target="_blank" class="btn btn-sm btn-danger fw-bold no-print">
+                        <i class="fa-solid fa-file-pdf me-1"></i> تحميل الدليل الرسمي (PDF)
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- KPI Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card card-custom border-0 shadow-sm rounded-4 p-3 border-start border-4 border-success">
+                <small class="text-muted fw-bold">إجمالي المعايير الرئيسية</small>
+                <div class="fs-2 fw-bold text-dark">{{ total_categories }} معايير رئيسية</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom border-0 shadow-sm rounded-4 p-3 border-start border-4 border-primary">
+                <small class="text-muted fw-bold">المؤشرات الفرعية التشغيلية</small>
+                <div class="fs-2 fw-bold text-primary">{{ total_indicators }} مؤشراً</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom border-0 shadow-sm rounded-4 p-3 border-start border-4 border-danger">
+                <small class="text-muted fw-bold">{% if selected_track == 'OPENING' %}المؤشرات الإلزامية للجاهزية{% else %}المؤشرات الجوهرية الحاسمة (Core){% endif %}</small>
+                <div class="fs-2 fw-bold text-danger">{{ core_indicators }} مؤشراً حاسماً</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- CONTENT A: ACCREDITATION STANDARDS ACCORDION -->
+    <!-- ====================================================================== -->
+    {% if selected_track != 'OPENING' %}
+    <div class="accordion" id="standardsAccordion">
+        {% for item in categories_data %}
+        {% with cat=item.category %}
+        <div class="accordion-item card-custom mb-3 border rounded-4 overflow-hidden shadow-sm">
+            <h2 class="accordion-header" id="heading{{ cat.id }}">
+                <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} fw-bold fs-6 bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ cat.id }}">
+                    <span class="badge bg-dark font-monospace me-2">{{ cat.code }}</span>
+                    <span class="text-dark me-2">{{ cat.title }}</span>
+                    <span class="badge bg-success ms-auto me-2 font-monospace">الوزن: {{ cat.weight_percentage }}%</span>
+                    <span class="badge bg-light text-muted border me-2">{{ item.indicators|length }} مؤشر</span>
+                </button>
+            </h2>
+            <div id="collapse{{ cat.id }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" data-bs-parent="#standardsAccordion">
+                <div class="accordion-body p-4">
+                    {% if cat.description %}
+                    <p class="text-muted small mb-3">{{ cat.description }}</p>
+                    {% endif %}
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 115px;">رمز المؤشر</th>
+                                    <th>نص المؤشر الفرعي ومتطلبات تحققه</th>
+                                    <th>الشواهد والأدلة الإرشادية المطلوبة</th>
+                                    <th style="width: 130px;" class="text-center">الأهمية</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ind in item.indicators %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-primary">{{ ind.code }}</td>
+                                    <td>
+                                        <div class="fw-bold text-dark">{{ ind.title }}</div>
+                                        {% if ind.explanation %}
+                                        <div class="text-muted mt-1">{{ ind.explanation }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-secondary">
+                                        <i class="fa-solid fa-paperclip me-1 text-primary"></i>
+                                        {{ ind.suggested_evidences|default:'الوثائق واللوائح والتقارير الثبوتية المعتمدة' }}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if ind.is_core_standard %}
+                                        <span class="badge bg-danger"><i class="fa-solid fa-star me-1"></i> جوهري حاسم</span>
+                                        {% else %}
+                                        <span class="badge bg-light text-muted border">معياري عام</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">لا توجد مؤشرات مطابقة ضمن هذا المعيار.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endwith %}
+        {% empty %}
+        <div class="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
+            <i class="fa-solid fa-book-open fa-3x mb-3 opacity-50"></i>
+            <h5>لا توجد معايير سارية مطابقة لخيارات البحث الحالية</h5>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- CONTENT B: OPENING & LICENSING READINESS STANDARDS -->
+    <!-- ====================================================================== -->
+    {% else %}
+    <div class="alert alert-info border-0 shadow-sm rounded-4 mb-4 small">
+        <i class="fa-solid fa-scale-balanced me-1"></i>
+        <strong>الأساس القانوني لمعايير الافتتاح والترخيص:</strong>
+        تُطبّق هذه المعايير السبعة (الاعتماد العام للكلية والاعتماد الخاص للبرنامج/القسم) وفقاً لقانون الجامعات الأهلية رقم (13) لسنة 2005م وقانون التعليم العالي رقم (13) لسنة 2010م،
+        مع تفعيل مؤشرات تخصصية إضافية عند افتتاح كليات أو برامج في القطاعات **الطبي والصحي** أو **الهندسي والتقني** أو **الإنساني والإداري**.
+    </div>
+
+    {% for block in opening_data %}
+    {% with ostd=block.standard %}
+    <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+        <div class="card-header bg-light py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <span class="badge bg-dark font-monospace me-2">{{ ostd.code }}</span>
+                <strong class="text-dark">{{ ostd.title }}</strong>
+                {% if ostd.governing_policy %}
+                <span class="badge bg-info bg-opacity-10 text-dark border border-info ms-2">اللائحة الحاكمة: {{ ostd.governing_policy.title }}</span>
+                {% endif %}
+            </div>
+            <span class="badge bg-success">{{ block.indicators|length }} مؤشر جاهزية</span>
+        </div>
+        <div class="card-body p-3">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 110px;">الرمز</th>
+                            <th>نص مؤشر الجاهزية والشواهد المطلوبة</th>
+                            <th style="width: 190px;">نطاق الكيان</th>
+                            <th style="width: 170px;">القطاع التخصصي</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ind in block.indicators %}
+                        <tr>
+                            <td class="font-monospace fw-bold text-success">{{ ind.code }}</td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ ind.title }}</div>
+                                {% if ind.suggested_evidences %}
+                                <div class="text-muted mt-1"><i class="fa-solid fa-paperclip text-primary me-1"></i> {{ ind.suggested_evidences }}</div>
+                                {% endif %}
+                            </td>
+                            <td><span class="badge bg-light text-dark border">{{ ind.get_entity_scope_display }}</span></td>
+                            <td>
+                                <span class="badge {% if ind.academic_sector == 'MEDICAL_HEALTH' %}bg-danger{% elif ind.academic_sector == 'ENGINEERING_TECH' %}bg-primary{% elif ind.academic_sector == 'HUMANITIES_ADMIN' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ ind.get_academic_sector_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-2">لا توجد مؤشرات مطابقة للفلاتر المختارة.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endwith %}
+    {% empty %}
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
+        <h5>لا توجد مؤشرات جاهزية افتتاح مطابقة للبحث الحالي</h5>
+    </div>
     {% endfor %}
+    {% endif %}
+
 </div>
 {% endblock %}

@@ -93,7 +93,7 @@
             </div>
         </div>
 
-        {% if is_reviewer or is_council %}
+        {% if can_manage_visit_schedule %}
         <div class="text-end">
             <button type="submit" class="btn btn-warning fw-bold text-dark px-4">
                 <i class="fa-solid fa-floppy-disk me-1"></i> حفظ وتحديث بيانات الزيارة
@@ -101,7 +101,7 @@
         </div>
         {% else %}
         <div class="alert alert-light border small text-muted mb-0">
-            <i class="fa-solid fa-info-circle text-primary me-1"></i> جدول الزيارة الميدانية معتمد ومنسق بواسطة أمانة المجلس وفريق التقييم الخارجي.
+            <i class="fa-solid fa-info-circle text-primary me-1"></i> جدول الزيارة الميدانية معتمد ومنسق بواسطة أمانة المجلس ورئيس فريق التقييم الخارجي فقط.
         </div>
         {% endif %}
     </form>

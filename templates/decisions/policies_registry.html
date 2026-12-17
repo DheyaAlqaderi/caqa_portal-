@@ -114,6 +114,16 @@
                                 </button>
                             </form>
                             {% endif %}
+                            {% if user.role == 'ADMIN' or user.is_superuser %}
+                            <form method="post" action="{% url 'decisions:admin_delete_policy' p.pk %}"
+                                  onsubmit="return confirm('تحذير: حذف «{{ p.title|escapejs }}» نهائياً لدى جميع مستهدفي النظام؟');">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="/decisions/policies/registry/?tab=effective">
+                                <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" title="حذف نهائي (مدير النظام فقط)">
+                                    <i class="fa-solid fa-trash-can ms-1"></i> حذف نهائي
+                                </button>
+                            </form>
+                            {% endif %}
                         </div>
                     </div>
 
@@ -274,6 +284,16 @@
                                     <button class="btn btn-sm btn-primary fw-bold">إعادة الرفع للسكرتارية</button>
                                 </form>
                                 {% endif %}
+                            {% endif %}
+                            {% if user.role == 'ADMIN' or user.is_superuser %}
+                            <form method="post" action="{% url 'decisions:admin_delete_policy' p.pk %}"
+                                  onsubmit="return confirm('تحذير: حذف مسودة «{{ p.title|escapejs }}» نهائياً لدى جميع مستهدفي النظام؟');">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="/decisions/policies/registry/?tab=drafts">
+                                <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" title="حذف نهائي (مدير النظام فقط)">
+                                    <i class="fa-solid fa-trash-can ms-1"></i> حذف نهائي
+                                </button>
+                            </form>
                             {% endif %}
                         </div>
                     </div>

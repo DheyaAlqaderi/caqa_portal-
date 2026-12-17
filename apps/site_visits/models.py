@@ -14,6 +14,11 @@ class SiteVisitSchedule(models.Model):
         related_name='site_visit',
         verbose_name='طلب الاعتماد'
     )
+    plan_title = models.CharField(
+        max_length=255,
+        default='الزيارة الأولية ومطابقة التقييم الذاتي والشواهد',
+        verbose_name='مسمى / نوع خطة الزيارة'
+    )
     start_date = models.DateField(verbose_name='تاريخ بدء الزيارة الميدانية')
     end_date = models.DateField(verbose_name='تاريخ اختتام الزيارة الميدانية')
     visit_location = models.CharField(max_length=255, verbose_name='المقر الرئيسي والمنشآت المشمولة بالزيارة')

@@ -1,0 +1,604 @@
+{% extends 'base.html' %}
+
+{% block title %}ديوان معالي وزير التعليم العالي والبحث العلمي (5 أقسام) | CAQA{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3" dir="rtl">
+    <!-- Hero Banner -->
+    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #065f46 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark px-3 py-1 rounded-pill mb-2 fw-bold">
+                    <i class="fa-solid fa-building-columns me-1"></i> ديوان معالي وزير التعليم العالي والبحث العلمي — 5 أقسام سيادية
+                </span>
+                <h4 class="fw-bold mb-1">بوابة معالي وزير التعليم العالي والبحث العلمي</h4>
+                <div class="small text-white-50">
+                    المصادقة الوزارية على اللوائح والسياسات والنفاذ • ترشيحات مجلس الإدارة لرئاسة الوزراء • التعاميم الوزارية • الرقابة الاستراتيجية
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'decisions:national_quality_reports_list' %}" class="btn btn-sm btn-success fw-bold">
+                    <i class="fa-solid fa-chart-line me-1"></i> التقارير الوطنية لحالة الجودة (م41)
+                </a>
+                <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="btn btn-sm btn-info text-dark fw-bold">
+                    <i class="fa-solid fa-graduation-cap me-1"></i> التحقق التاريخي للمعادلة
+                </a>
+                <a href="{% url 'decisions:policies_registry' %}" class="btn btn-sm btn-warning fw-bold">
+                    <i class="fa-solid fa-scale-balanced me-1"></i> السجل الوطني للوائح والامتثال
+                </a>
+                <a href="{% url 'decisions:minister_nominations_list' %}" class="btn btn-sm btn-outline-light fw-bold">
+                    <i class="fa-solid fa-users-line me-1"></i> سجل الترشيحات التفصيلي
+                </a>
+                <span class="badge bg-danger fs-6 px-3 py-2">بانتظار إجراء معاليكم: {{ total_pending_all }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar Navigation -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm" style="border-radius: 14px;">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-layer-group me-2 text-warning"></i> أقسام ديوان معالي الوزير (5)
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'decisions:minister_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 {% if active_section == sec.num %}active fw-bold{% endif %}">
+                        <span class="small"><i class="fa-solid {{ sec.icon }} me-2"></i> {{ sec.title }}</span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}
+                            <span class="badge bg-danger rounded-pill">{{ sec.badge }}</span>
+                            {% endif %}
+                            <span class="badge {% if active_section == sec.num %}bg-light text-dark{% else %}bg-secondary bg-opacity-25 text-dark{% endif %} rounded-pill">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Workspace -->
+        <div class="col-lg-9">
+            {% if active_section == 1 %}
+            <!-- ============================================================== -->
+            <!-- القسم 1: المصادقة الوزارية على اللوائح والسياسات والنفاذ        -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-file-signature me-2"></i> القسم الأول: اللوائح والسياسات المعروضة للمصادقة الوزارية ({{ sec1_pending_policies|length }})</span>
+                    <span class="badge bg-white text-success">نسخة تلقائية للسكرتارية القسم 7 ورئيس المجلس</span>
+                </div>
+                <div class="card-body small">
+                    {% if sec1_pending_policies %}
+                    {% for p in sec1_pending_policies %}
+                    <div class="card border-success border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <strong>{{ p.title }}</strong>
+                                <span class="badge bg-secondary ms-1">v{{ p.version_number }}</span>
+                                <span class="badge bg-info text-dark ms-1">{{ p.get_policy_type_display }}</span>
+                                <span class="badge bg-primary-subtle text-primary border ms-1">{{ p.get_target_audience_display }}</span>
+                                {% if p.legal_review_status %}
+                                <span class="badge {% if p.legal_review_status == 'COMPLIANT' %}bg-success{% else %}bg-danger{% endif %} ms-1">
+                                    الرأي القانوني: {% if p.legal_review_status == 'COMPLIANT' %}مجازة قانونياً{% else %}ملاحظات قانونية{% endif %}
+                                </span>
+                                {% endif %}
+                            </div>
+                            {% if p.document_file %}
+                            <a href="{{ p.document_file.url }}" target="_blank" class="btn btn-sm btn-outline-primary py-0">عرض وثيقة اللائحة PDF</a>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            <p class="mb-2">{{ p.summary }}</p>
+                            <div class="text-muted mb-2">
+                                مرجع جلسة المجلس: <strong>{{ p.council_session_ref|default:"مقرّة من المجلس" }}</strong>
+                                {% if p.supersedes_policy %} | تستبدل: <strong class="text-danger">{{ p.supersedes_policy.title }} (v{{ p.supersedes_policy.version_number }})</strong>{% endif %}
+                                {% if p.legal_opinion_notes %} | مذكرة القانونية: <em>{{ p.legal_opinion_notes|truncatechars:120 }}</em>{% endif %}
+                            </div>
+                            <form method="POST" action="{% url 'decisions:minister_policy_ratify' p.pk %}" class="border-top pt-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-4">
+                                        <input type="text" name="ministerial_decree_number" class="form-control form-control-sm" placeholder="رقم القرار الوزاري (مطلوب للمصادقة)">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <input type="date" name="effective_date" value="{{ now_date|date:'Y-m-d' }}" class="form-control form-control-sm" title="تاريخ بدء النفاذ">
+                                    </div>
+                                    <div class="col-md-5">
+                                        <input type="text" name="minister_directive" class="form-control form-control-sm" placeholder="توجيهات وقرار معالي الوزير (أو الملاحظات عند الإعادة)...">
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="publish_immediately" value="1" id="pubNow{{ p.pk }}" checked>
+                                        <label class="form-check-label fw-bold text-success" for="pubNow{{ p.pk }}">نشر وتعميم ونفاذ فوري (EFFECTIVE) وإشعار الجامعات والجهات المستهدفة</label>
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="submit" name="action_decision" value="RATIFY" class="btn btn-sm btn-success fw-bold">
+                                            <i class="fa-solid fa-stamp me-1"></i> المصادقة وإصدار القرار الوزاري
+                                        </button>
+                                        <button type="submit" name="action_decision" value="RETURN_REVISION" class="btn btn-sm btn-outline-warning text-dark fw-bold">
+                                            إعادة بملاحظات للمجلس
+                                        </button>
+                                        <button type="submit" name="action_decision" value="REJECT" class="btn btn-sm btn-outline-danger">
+                                            عدم المصادقة
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد لوائح بانتظار المصادقة الوزارية حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold border-top pt-3 mb-2 text-primary"><i class="fa-solid fa-check-double me-1"></i> اللوائح المصادق عليها والنافذة ونسب إقرار الجامعات والإدارات</h6>
+                    {% if sec1_effective_policies %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>اللائحة والإصدار</th><th>القرار الوزاري</th><th>الحالة</th><th>المقرّون بالعلم</th><th>المطبقون بالكامل</th><th>إجراء</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for row in sec1_effective_policies %}
+                                {% with p=row.policy %}
+                                <tr>
+                                    <td><strong>{{ p.title }}</strong> <span class="badge bg-light text-dark border">v{{ p.version_number }}</span></td>
+                                    <td class="font-monospace">{{ p.ministerial_decree_number|default:"—" }}</td>
+                                    <td><span class="badge {% if p.status == 'EFFECTIVE' %}bg-success{% else %}bg-info text-dark{% endif %}">{{ p.get_status_display }}</span></td>
+                                    <td class="text-center fw-bold">{{ row.ack_count }}</td>
+                                    <td class="text-center fw-bold text-success">{{ row.impl_count }}</td>
+                                    <td>
+                                        {% if p.status == 'RATIFIED' %}
+                                        <form method="POST" action="{% url 'decisions:policy_publish_enforce' p.pk %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next_url" value="/decisions/minister-hub/?section=1">
+                                            <button class="btn btn-sm btn-success py-0 fw-bold">نشر وتعميم الآن</button>
+                                        </form>
+                                        {% else %}
+                                        <span class="text-success small fw-bold">منشورة ونافذة</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endwith %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-muted">لا توجد لوائح مصادق عليها بعد.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Phase 3: Ministerial Exclusive Ratification Queue for National Accreditation Standards (StandardVersion) -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-book-bookmark me-2"></i> أدلة المعايير الوطنية المقرّة من مجلس الاعتماد بانتظار المصادقة الوزارية ({{ sec1_pending_standards|length }})</span>
+                    <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-sm btn-light fw-bold py-0">إدارة المعايير والمؤشرات</a>
+                </div>
+                <div class="card-body small">
+                    {% if sec1_pending_standards %}
+                    {% for ver in sec1_pending_standards %}
+                    <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <strong>{{ ver.title }}</strong>
+                                <span class="badge bg-dark ms-1">v{{ ver.version_number }}</span>
+                                <span class="badge bg-info text-dark ms-1">{{ ver.get_track_display }}</span>
+                                <span class="badge bg-secondary ms-1">{{ ver.get_academic_sector_display }}</span>
+                                <span class="badge {% if ver.is_weight_balanced %}bg-success{% else %}bg-danger{% endif %} ms-1">مجموع الأوزان: {{ ver.total_weight }}%</span>
+                            </div>
+                            <a href="/standards/manage/?version_id={{ ver.pk }}" class="btn btn-sm btn-outline-primary py-0">فحص المعايير والمؤشرات</a>
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" action="{% url 'standards:version_transition' ver.pk %}" class="row g-2 align-items-end">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="activate">
+                                <input type="hidden" name="from_hub" value="minister">
+                                <input type="hidden" name="retire_previous" value="1">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold mb-1">رقم وتاريخ القرار الوزاري باعتماد وتفعيل دليل المعايير: <span class="text-danger">*</span></label>
+                                    <input type="text" name="adoption_decree" class="form-control form-control-sm" value="{{ ver.adoption_decree }}" required placeholder="قرار وزاري رقم (...) لسنة 2026">
+                                </div>
+                                <div class="col-md-6 d-flex gap-2">
+                                    <button type="submit" class="btn btn-sm btn-success fw-bold">
+                                        <i class="fa-solid fa-stamp me-1"></i> المصادقة الوزارية وتفعيل النفاذ (ACTIVE)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد أدلة معايير وطنية مقرّة بانتظار المصادقة الوزارية حالياً.</div>
+                    {% endif %}
+
+                    {% if sec1_active_standards %}
+                    <h6 class="fw-bold border-top pt-2 mb-2 text-success"><i class="fa-solid fa-circle-check me-1"></i> أدلة المعايير الوطنية السارية والنافذة حالياً ({{ sec1_active_standards|length }})</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>الدليل والإصدار</th><th>المسار</th><th>القطاع التخصصي</th><th>القرار الوزاري</th><th>تاريخ النفاذ</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for v in sec1_active_standards %}
+                                <tr>
+                                    <td><strong>{{ v.title }}</strong> <span class="badge bg-light text-dark border">v{{ v.version_number }}</span></td>
+                                    <td>{{ v.get_track_display }}</td>
+                                    <td>{{ v.get_academic_sector_display }}</td>
+                                    <td class="font-monospace">{{ v.adoption_decree|default:"—" }}</td>
+                                    <td>{{ v.effective_date|default:"—" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif active_section == 2 %}
+            <!-- ============================================================== -->
+            <!-- القسم 2: ترشيحات رئاسة وعضوية مجلس الإدارة (لرئاسة الوزراء)     -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="fa-solid fa-user-tie me-2"></i> القسم الثاني: ترشيحات رئاسة وعضوية مجلس إدارة الاعتماد (المرفوعة لدولة رئيس الوزراء)
+                </div>
+                <div class="card-body small">
+                    <!-- Create New Nomination Form -->
+                    <div class="card border-primary border-opacity-50 mb-4">
+                        <div class="card-header bg-light fw-bold text-primary">رفع مذكرة ترشيح جديدة لدولة رئيس مجلس الوزراء</div>
+                        <div class="card-body">
+                            <form method="POST" action="{% url 'decisions:minister_nomination_create' %}" enctype="multipart/form-data">
+                                {% csrf_token %}
+                                <input type="hidden" name="from_hub" value="1">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">اسم المرشح الرباعي: <span class="text-danger">*</span></label>
+                                        <input type="text" name="nominee_name" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">المنصب المرشح له:</label>
+                                        <select name="proposed_position" class="form-select form-select-sm">
+                                            {% for val, lbl in position_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">الرتبة العلمية:</label>
+                                        <input type="text" name="academic_rank" value="أستاذ دكتور (بروفيسور)" class="form-control form-control-sm">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">التخصص الدقيق: <span class="text-danger">*</span></label>
+                                        <input type="text" name="specialization" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">الجامعة / جهة العمل: <span class="text-danger">*</span></label>
+                                        <input type="text" name="current_institution" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">رقم مذكرة الترشيح (تلقائي إن تُرك فارغاً):</label>
+                                        <input type="text" name="nomination_letter_ref" class="form-control form-control-sm" placeholder="NOM-2026-001">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label fw-bold mb-1">نبذة السيرة الذاتية ومسوغات الترشيح:</label>
+                                        <textarea name="cv_summary" rows="2" class="form-control form-control-sm"></textarea>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-bold mb-1">مرفق مذكرة الترشيح والسيرة (PDF):</label>
+                                        <input type="file" name="nomination_document" class="form-control form-control-sm" accept=".pdf,.doc,.docx">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">
+                                    <i class="fa-solid fa-paper-plane me-1"></i> رفع مذكرة الترشيح لدولة رئيس الوزراء (مع نسخة للسكرتارية القسم 7)
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Nominations List & Decree Recording -->
+                    <h6 class="fw-bold mb-2">سجل مذكرات الترشيح المرفوعة ({{ sec2_nominations|length }})</h6>
+                    {% for n in sec2_nominations %}
+                    <div class="card border mb-2">
+                        <div class="card-body py-2">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <strong>{{ n.nominee_name }}</strong>
+                                    <span class="badge bg-info text-dark ms-1">{{ n.get_proposed_position_display }}</span>
+                                    <span class="badge {% if n.status == 'DECREE_ISSUED' %}bg-success{% elif n.status == 'RETURNED_FOR_COMPLETION' %}bg-danger{% else %}bg-warning text-dark{% endif %} ms-1">{{ n.get_status_display }}</span>
+                                    <div class="text-muted">مرجع: {{ n.nomination_letter_ref }} | {{ n.current_institution }} ({{ n.specialization }})</div>
+                                    {% if n.pm_notes %}<div class="text-danger mt-1"><strong>توجيهات رئاسة الوزراء:</strong> {{ n.pm_notes }}</div>{% endif %}
+                                    {% if n.republican_decree_number %}<div class="text-success mt-1"><strong>القرار الجمهوري:</strong> {{ n.republican_decree_number }} {% if n.appointed_user %}(حساب مفعّل: {{ n.appointed_user.username }}){% endif %}</div>{% endif %}
+                                </div>
+                                {% if n.status != 'DECREE_ISSUED' %}
+                                <form method="POST" action="{% url 'decisions:pm_nomination_decree' n.pk %}" class="d-flex gap-1 flex-wrap align-items-center">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="from_hub" value="1">
+                                    <input type="text" name="republican_decree_number" class="form-control form-control-sm" style="width:185px;" placeholder="توثيق رقم القرار الجمهوري...">
+                                    <select name="account_action" class="form-select form-select-sm" style="width:auto;">
+                                        <option value="NONE">توثيق فقط</option>
+                                        <option value="LINK_EXISTING">ربط مستخدم</option>
+                                    </select>
+                                    <select name="appointed_user_id" class="form-select form-select-sm" style="width:150px;">
+                                        <option value="">-- اختياري --</option>
+                                        {% for cu in candidate_users %}<option value="{{ cu.pk }}">{{ cu.get_full_name|default:cu.username }}</option>{% endfor %}
+                                    </select>
+                                    <button type="submit" name="action" value="issue_decree" class="btn btn-sm btn-outline-success fw-bold py-0">توثيق القرار</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-muted">لا توجد مذكرات ترشيح مسجلة حالياً.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% elif active_section == 3 %}
+            <!-- ============================================================== -->
+            <!-- القسم 3: التعاميم والتوجيهات الوزارية الرسمية                   -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-bullhorn me-2 text-warning"></i> القسم الثالث: إصدار ومتابعة التعاميم والتوجيهات الوزارية الرسمية
+                </div>
+                <div class="card-body small">
+                    <form method="POST" action="{% url 'decisions:circular_create' %}" enctype="multipart/form-data" class="p-3 bg-light border rounded mb-4">
+                        {% csrf_token %}
+                        <input type="hidden" name="next_url" value="/decisions/minister-hub/?section=3">
+                        <input type="hidden" name="circular_type" value="MINISTERIAL_CIRCULAR">
+                        <input type="hidden" name="publish_now" value="1">
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold mb-1">عنوان التعميم الوزاري: <span class="text-danger">*</span></label>
+                                <input type="text" name="title" class="form-control form-control-sm" required placeholder="تعميم وزاري بشأن معايير الجودة والاعتماد...">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">رقم التعميم (اختياري):</label>
+                                <input type="text" name="circular_number" class="form-control form-control-sm" placeholder="تلقائي">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">الفئة المستهدفة:</label>
+                                <select name="target_audience" class="form-select form-select-sm">
+                                    {% for val, lbl in audience_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-bold mb-1">نص التعميم والتوجيهات الوزارية: <span class="text-danger">*</span></label>
+                                <textarea name="body" rows="2" class="form-control form-control-sm" required></textarea>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">المرفق الرسمي (PDF):</label>
+                                <input type="file" name="attachment" class="form-control form-control-sm" accept=".pdf,.doc,.docx">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">
+                            <i class="fa-solid fa-paper-plane me-1"></i> إصدار ونشر التعميم الوزاري فوراً
+                        </button>
+                    </form>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>الرقم</th><th>العنوان</th><th>النطاق</th><th>تاريخ الإصدار</th><th>المقرّون بالعلم</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for row in sec3_circulars %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ row.circular.circular_number }}</td>
+                                    <td>{{ row.circular.title }}</td>
+                                    <td>{{ row.circular.get_target_audience_display }}</td>
+                                    <td>{{ row.circular.issue_date }}</td>
+                                    <td class="text-center fw-bold text-success">{{ row.ack_count }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد تعاميم صادرة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {% elif active_section == 4 %}
+            <!-- ============================================================== -->
+            <!-- القسم 4: الرقابة الاستراتيجية على التعليم العالي والاعتماد      -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-info text-dark fw-bold">
+                    <i class="fa-solid fa-chart-pie me-2"></i> القسم الرابع: الرقابة الاستراتيجية على قطاع التعليم العالي والاعتماد (للاطلاع فقط)
+                </div>
+                <div class="card-body small">
+                    <div class="row g-2 mb-4 text-center">
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-primary">{{ kpis.total_institutions }}</div><div>مؤسسات التعليم العالي</div><div class="text-muted">({{ kpis.public_universities }} حكومية • {{ kpis.private_universities }} أهلية)</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-success">{{ kpis.active_certs_count }}</div><div>شهادات اعتماد سارية</div><div class="text-muted">(معلقة/مسحوبة: {{ kpis.suspended_revoked_certs }})</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-warning">{{ kpis.cip_total }}</div><div>خطط التحسين المستمر</div><div class="text-muted">(تقارير متابعة سنوية: {{ kpis.amr_total }})</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-danger">{{ kpis.grievances_total }}</div><div>إجمالي التظلمات والطعون</div><div class="text-muted">(جلسات المجلس: {{ kpis.total_meetings }})</div></div></div>
+                    </div>
+
+                    <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <span class="small fw-bold"><i class="fa-solid fa-door-open me-1"></i> دورة طلبات افتتاح الكليات والأقسام والبرامج الجديدة (التراخيص الأولية والنهائية وتحديد الطاقة الاستيعابية)</span>
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-success fw-bold">بوابة طلبات الافتتاح والترخيص</a>
+                            <a href="{% url 'decisions:mohe_stakeholder_hub' %}" class="btn btn-sm btn-outline-success fw-bold">إدارة الطاقة الاستيعابية والتنسيق</a>
+                        </div>
+                    </div>
+
+                    {% if sec4_pending_openings %}
+                    <h6 class="fw-bold mb-2 text-success">
+                        <i class="fa-solid fa-file-contract me-1"></i>
+                        طلبات افتتاح بانتظار قرار معالي الوزير بالترخيص الأولي أو النهائي ({{ sec4_pending_openings|length }})
+                    </h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الطلب</th><th>المؤسسة</th><th>الكيان المقترح</th><th>المرحلة</th><th>إجراء</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for op in sec4_pending_openings %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ op.request_number }}</td>
+                                    <td>{{ op.institution.name }}</td>
+                                    <td class="fw-bold">{{ op.proposed_name }} <span class="badge bg-light text-dark border">{{ op.get_entity_type_display }}</span></td>
+                                    <td><span class="badge bg-warning text-dark">{{ op.get_stage_display }}</span></td>
+                                    <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-success py-0 fw-bold">فتح وإصدار القرار</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+
+                    <!-- Phase 3: Bidirectional Joint Enforcement Orders Queue (CAQA <-> Ministry) -->
+                    <h6 class="fw-bold mb-2 text-danger">
+                        <i class="fa-solid fa-gavel me-1"></i>
+                        أوامر التنفيذ والجزاءات المشتركة (تعليق/سحب الاعتماد ↔ إيقاف القبول والطاقة الاستيعابية) ({{ sec4_joint_orders|length }})
+                    </h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الأمر</th><th>المؤسسة / البرنامج</th><th>الإجراء والحالة</th><th>القرار والتوجيه الوزاري</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for ord in sec4_joint_orders %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">
+                                        {{ ord.order_number }}
+                                        <div class="text-muted fw-normal">{{ ord.source_decree_ref|default:"—" }}</div>
+                                    </td>
+                                    <td>
+                                        <strong>{{ ord.institution.name }}</strong>
+                                        {% if ord.program %}<div class="text-primary">{{ ord.program.name }}</div>{% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-danger mb-1">{{ ord.get_action_type_display }}</span>
+                                        <div><span class="badge {% if ord.status == 'EXECUTED' or ord.status == 'LIFTED' %}bg-success{% elif ord.status == 'PENDING_MINISTRY_APPROVAL' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">{{ ord.get_status_display }}</span></div>
+                                    </td>
+                                    <td>
+                                        <div class="text-muted mb-1">{{ ord.justification|truncatechars:140 }}</div>
+                                        {% if ord.status == 'PENDING_MINISTRY_APPROVAL' %}
+                                        <form method="post" action="{% url 'decisions:minister_act_joint_order' ord.pk %}" class="d-flex flex-wrap gap-1 align-items-center">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="/decisions/minister-hub/?section=4">
+                                            <input type="text" name="minister_directive" class="form-control form-control-sm" style="max-width:220px;" placeholder="توجيه معالي الوزير للقبول والتنسيق...">
+                                            <input type="number" name="recommended_seat_capacity" min="0" value="{{ ord.recommended_seat_capacity|default:0 }}" class="form-control form-control-sm" style="width:80px;" title="السعة المقترحة">
+                                            <button type="submit" name="order_action" value="approve_refer" class="btn btn-sm btn-danger fw-bold py-0">اعتماد وإحالة للقبول</button>
+                                            <button type="submit" name="order_action" value="execute_direct" class="btn btn-sm btn-outline-dark fw-bold py-0">تنفيذ مباشر</button>
+                                        </form>
+                                        {% else %}
+                                        <div class="text-success small fw-bold">{{ ord.minister_directive|default:ord.execution_notes }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-2">لا توجد أوامر تنفيذ مشترك مسجلة حالياً.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2 text-primary">
+                        <i class="fa-solid fa-envelope-circle-check me-1"></i>
+                        مذكرات الإخطار الرسمية بقرارات الاعتماد الواردة من رئيس المجلس (للإدراج في قوائم التعليم المعتمد والتنسيق والقبول)
+                    </h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم المذكرة</th><th>المؤسسة / البرنامج</th><th>رقم القرار والشهادة</th><th>الحالة والإجراء الوزاري</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for nt in sec4_ministry_notices %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ nt.notice_number }}</td>
+                                    <td>
+                                        <strong>{{ nt.decision.application.institution.name }}</strong>
+                                        {% if nt.decision.application.program %}<div class="text-muted">{{ nt.decision.application.program.name }}</div>{% endif %}
+                                    </td>
+                                    <td class="font-monospace">
+                                        {{ nt.decision.decree_number }}
+                                        {% if nt.certificate %}<div class="text-primary">{{ nt.certificate.national_registry_code }}</div>{% endif %}
+                                    </td>
+                                    <td>
+                                        {% if nt.status == 'ACKNOWLEDGED_BY_MINISTRY' %}
+                                        <span class="badge bg-success mb-1"><i class="fa-solid fa-check-double me-1"></i> تم الاستلام والإدراج</span>
+                                        <div class="text-muted" style="font-size: 0.75rem;">{{ nt.ministry_acknowledgment_notes }}</div>
+                                        {% else %}
+                                        <form method="post" action="{% url 'decisions:minister_acknowledge_notice' nt.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="/decisions/minister-hub/?section=4">
+                                            <input type="text" name="ministry_acknowledgment_notes" class="form-control form-control-sm" placeholder="ملاحظة التوجيه للتنسيق والقبول">
+                                            <button type="submit" class="btn btn-sm btn-success fw-bold text-nowrap">
+                                                <i class="fa-solid fa-check-double me-1"></i> تأكيد الاستلام والإدراج
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                        <a href="{% url 'decisions:notice_print' nt.pk %}" target="_blank" class="btn btn-link btn-sm p-0 mt-1">عرض صورة طبق الأصل للمذكرة والقرار</a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">لا توجد مذكرات إخطار باعتمادات واردة من رئيس المجلس حالياً.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">أحدث قرارات الاعتماد الصادرة عن مجلس الإدارة</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>رقم القرار</th><th>المؤسسة / البرنامج</th><th>نوع القرار</th><th>التاريخ</th></tr></thead>
+                            <tbody>
+                                {% for d in sec4_recent_decisions %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ d.decree_number }}</td>
+                                    <td>{{ d.application.institution.name }}{% if d.application.program %} — {{ d.application.program.name }}{% endif %}</td>
+                                    <td><span class="badge bg-success">{{ d.get_decision_type_display }}</span></td>
+                                    <td>{{ d.decision_date }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">لا توجد قرارات اعتماد مسجلة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {% elif active_section == 5 %}
+            <!-- ============================================================== -->
+            <!-- القسم 5: سجل القرارات والمعاملات السيادية المؤرشفة              -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-secondary text-white fw-bold">
+                    <i class="fa-solid fa-landmark me-2"></i> القسم الخامس: سجل القرارات الوزارية والمعاملات السيادية الموحدة
+                </div>
+                <div class="card-body small">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>رقم القيد</th><th>النوع</th><th>الموضوع</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+                            <tbody>
+                                {% for tx in sec5_transactions %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ tx.reference_number }}</td>
+                                    <td>{{ tx.get_transaction_type_display }}</td>
+                                    <td>{{ tx.subject }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ tx.get_status_display }}</span></td>
+                                    <td>{{ tx.submission_date|date:"Y-m-d" }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد معاملات سيادية مؤرشفة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

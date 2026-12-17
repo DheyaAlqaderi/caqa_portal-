@@ -1,6 +1,8 @@
 from django.urls import path
 from . import views
 from . import sysadmin_views
+from . import branding_views
+from . import it_director_hub_views
 
 app_name = 'accounts'
 
@@ -10,7 +12,18 @@ urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('select-role/', views.select_role_view, name='select_role'),
     path('pending-approval/', views.pending_approval_view, name='pending_approval'),
-    path('profile/', views.profile_view, name='profile'),
+    path('profile/', branding_views.profile_view, name='profile'),
+    path('profile/signature/save/', branding_views.profile_save_signature, name='profile_save_signature'),
+    path('profile/signature/delete/', branding_views.profile_delete_signature, name='profile_delete_signature'),
+    path('profile/stamp/save/', branding_views.profile_save_stamp, name='profile_save_stamp'),
+    path('profile/stamp/delete/', branding_views.profile_delete_stamp, name='profile_delete_stamp'),
+    path('branding/logos/', branding_views.branding_logos_hub, name='branding_logos_hub'),
+    path('branding/logo/save/', branding_views.save_entity_logo, name='save_entity_logo'),
+    path('branding/logo/delete/', branding_views.delete_entity_logo, name='delete_entity_logo'),
+
+    # Dedicated 5-Section Executive Hub for IT Director (مدير نظم المعلومات)
+    path('it-director-hub/', it_director_hub_views.it_director_hub_dashboard, name='it_director_hub'),
+    path('it-director-hub/ticket/<int:pk>/respond/', it_director_hub_views.it_director_respond_ticket, name='it_director_respond_ticket'),
     
     # System Administrator Centralized Dashboard & Technical Modules
     path('sysadmin/dashboard/', sysadmin_views.sysadmin_dashboard_view, name='sysadmin_dashboard'),

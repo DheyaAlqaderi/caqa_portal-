@@ -1,0 +1,468 @@
+{% extends 'base.html' %}
+
+{% block title %}بوابة مدير عام ضمان الجودة والتأهيل (5 أقسام) | CAQA{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3" dir="rtl">
+    <!-- Hero Banner -->
+    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #1e3a5f 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-warning text-dark px-3 py-1 rounded-pill mb-2 fw-bold">
+                    <i class="fa-solid fa-award me-1"></i> الإدارة العامة لضمان الجودة والتأهيل — 5 أقسام
+                </span>
+                <h4 class="fw-bold mb-1">بوابة مدير عام ضمان الجودة والتأهيل</h4>
+                <div class="small text-white-50">
+                    المراجعة الفنية لخطط التحسين وتقارير المتابعة • برامج التدريب والتأهيل والشهادات • المعايير الوطنية وسياسات الجودة • استفسارات وبلاغات الجودة
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+                <a href="{% url 'standards:guide' %}" class="btn btn-sm btn-light text-dark fw-bold">
+                    <i class="fa-solid fa-book-open me-1"></i> دليل المعايير الوطنية
+                </a>
+                <a href="{% url 'decisions:policies_registry' %}" class="btn btn-sm btn-warning fw-bold">
+                    <i class="fa-solid fa-scale-balanced me-1"></i> اللوائح والتعاميم
+                </a>
+                <span class="badge bg-danger fs-6 px-3 py-2">مهام بانتظار إجراء: {{ total_pending_all }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar Navigation -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm" style="border-radius: 14px;">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-layer-group me-2 text-warning"></i> أقسام ضمان الجودة والتأهيل (5)
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accreditation:dg_quality_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 {% if active_section == sec.num %}active fw-bold{% endif %}">
+                        <span class="small"><i class="fa-solid {{ sec.icon }} me-2"></i> {{ sec.title }}</span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}<span class="badge bg-danger rounded-pill">{{ sec.badge }}</span>{% endif %}
+                            <span class="badge {% if active_section == sec.num %}bg-light text-dark{% else %}bg-secondary bg-opacity-25 text-dark{% endif %} rounded-pill">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Workspace -->
+        <div class="col-lg-9">
+            {% if active_section == 1 %}
+            <!-- ============================================================== -->
+            <!-- القسم 1: المراجعة الفنية لخطط التحسين وتقارير المتابعة السنوية  -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-success text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-chart-line me-2"></i> القسم الأول: المراجعة الفنية لخطط التحسين وتقارير المتابعة السنوية</span>
+                    <span class="badge bg-white text-success">تُرفع بعد الإجازة للقسم 5 ببوابة رئيس المجلس</span>
+                </div>
+                <div class="card-body small">
+                    <!-- 1.1 خطط التحسين المستمر -->
+                    <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-list-check me-1"></i> أولاً: خطط التحسين المستمر بانتظار المراجعة الفنية ({{ sec1_pending_cips|length }})</h6>
+                    {% if sec1_pending_cips %}
+                    {% for plan in sec1_pending_cips %}
+                    <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <strong>{{ plan.plan_title }}</strong>
+                                <span class="badge bg-primary ms-1">{{ plan.decision.application.institution.name }}</span>
+                                <span class="badge bg-warning text-dark ms-1">{{ plan.get_status_display }}</span>
+                            </div>
+                            <a href="/surveillance/manage/{{ plan.decision.pk }}/" class="btn btn-sm btn-outline-primary py-0">عرض تفاصيل الخطة والإجراءات</a>
+                        </div>
+                        <div class="card-body">
+                            <div class="text-muted mb-2">الفترة الزمنية: <strong>{{ plan.implementation_timeframe }}</strong> | إجراءات تصحيحية: <strong>{{ plan.action_items.count }}</strong></div>
+                            <p class="mb-2 bg-light p-2 rounded border">{{ plan.corrective_actions_matrix|truncatechars:220 }}</p>
+                            <form method="POST" action="{% url 'accreditation:dg_quality_review_cip' plan.pk %}">
+                                {% csrf_token %}
+                                <div class="mb-2">
+                                    <input type="text" name="review_notes" class="form-control form-control-sm" placeholder="ملاحظات وتوصية المراجعة الفنية لمدير عام ضمان الجودة...">
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <button type="submit" name="review_decision" value="REFER_COUNCIL" class="btn btn-sm btn-success fw-bold">
+                                        <i class="fa-solid fa-check-double me-1"></i> إجازة فنية ورفع لمجلس الإدارة (القسم 5)
+                                    </button>
+                                    <button type="submit" name="review_decision" value="NEEDS_REVISION" class="btn btn-sm btn-outline-danger fw-bold">
+                                        <i class="fa-solid fa-rotate-left me-1"></i> إعادة للجامعة للتعديل واستكمال الشواهد
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد خطط تحسين مستمر بانتظار المراجعة الفنية حالياً.</div>
+                    {% endif %}
+
+                    <!-- 1.2 تقارير المتابعة السنوية -->
+                    <h6 class="fw-bold text-success border-top pt-3 mb-2"><i class="fa-solid fa-calendar-check me-1"></i> ثانياً: تقارير المتابعة السنوية بانتظار المراجعة الفنية ({{ sec1_pending_amrs|length }})</h6>
+                    {% if sec1_pending_amrs %}
+                    {% for rep in sec1_pending_amrs %}
+                    <div class="card border-success border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <strong>تقرير المتابعة السنوي — السنة {{ rep.year_number }} ({{ rep.reporting_period }})</strong>
+                                <span class="badge bg-info text-dark ms-1">{{ rep.decision.application.institution.name }}</span>
+                            </div>
+                            <a href="/surveillance/manage/{{ rep.decision.pk }}/" class="btn btn-sm btn-outline-success py-0">عرض التقرير</a>
+                        </div>
+                        <div class="card-body">
+                            <p class="mb-2">{{ rep.progress_summary|truncatechars:220 }}</p>
+                            <form method="POST" action="{% url 'accreditation:dg_quality_review_amr' rep.pk %}">
+                                {% csrf_token %}
+                                <div class="mb-2">
+                                    <input type="text" name="review_notes" class="form-control form-control-sm" placeholder="ملاحظات المراجعة الفنية على التقرير السنوي...">
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <button type="submit" name="review_decision" value="REFER_COUNCIL" class="btn btn-sm btn-success fw-bold">
+                                        <i class="fa-solid fa-paper-plane me-1"></i> قبول فني ورفع لمجلس الإدارة (القسم 5)
+                                    </button>
+                                    <button type="submit" name="review_decision" value="NEEDS_CORRECTION" class="btn btn-sm btn-outline-danger fw-bold">
+                                        إعادة للمؤسسة للتوضيح والتعديل
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد تقارير متابعة سنوية بانتظار المراجعة الفنية حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-success mt-3 mb-2">
+                        <i class="fa-solid fa-arrows-spin me-1"></i> دورات التحسين والمتابعة السداسية المفعّلة ({{ sec1_cycles_6stage|length }})
+                    </h6>
+                    {% if sec1_cycles_6stage %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الدورة</th><th>المؤسسة / البرنامج</th><th>المرحلة الحالية</th><th>الإجراء</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for cyc in sec1_cycles_6stage %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ cyc.cycle_number }}</td>
+                                    <td>{{ cyc.decision.application.institution.name }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ cyc.get_current_stage_display }}</span></td>
+                                    <td>
+                                        <a href="{% url 'surveillance:cycle_detail' cyc.decision_id %}" class="btn btn-sm btn-outline-success py-0 fw-bold">
+                                            إدارة ومتابعة الدورة (6 مراحل)
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-0">لا توجد دورات تحسين سداسية نشطة حالياً.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif active_section == 2 %}
+            <!-- ============================================================== -->
+            <!-- القسم 2: برامج التدريب والتأهيل والورش وشهادات المشاركة         -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="fa-solid fa-chalkboard-user me-2"></i> القسم الثاني: برامج التدريب والتأهيل والورش وإصدار شهادات المشاركة
+                </div>
+                <div class="card-body small">
+                    <!-- Create Training Program Form -->
+                    <form method="POST" action="{% url 'accreditation:dg_quality_create_training' %}" class="p-3 bg-light border rounded mb-4">
+                        {% csrf_token %}
+                        <div class="fw-bold text-primary mb-2"><i class="fa-solid fa-plus-circle me-1"></i> إنشاء ونشر برنامج تدريبي / ورشة تأهيل جديدة</div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold mb-1">عنوان البرنامج التدريبي: <span class="text-danger">*</span></label>
+                                <input type="text" name="title" class="form-control form-control-sm" required placeholder="مثال: ورشة إعداد تقارير التقييم الذاتي وبنك الشواهد">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold mb-1">المدرب / الخبير: <span class="text-danger">*</span></label>
+                                <input type="text" name="trainer_name" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">المسار المستهدف:</label>
+                                <select name="track" class="form-select form-select-sm">
+                                    <option value="">عام (كل المسارات)</option>
+                                    {% for val, lbl in track_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">تاريخ البدء:</label>
+                                <input type="date" name="start_date" value="{{ now_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">تاريخ الاختتام:</label>
+                                <input type="date" name="end_date" value="{{ now_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">مكان الانعقاد / الرابط:</label>
+                                <input type="text" name="location_or_online" value="مقر المجلس - قاعة التدريب" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold mb-1">الفئة المستهدفة:</label>
+                                <input type="text" name="target_audience" value="عمداء ومسؤولو الجودة والمقيمون" class="form-control form-control-sm">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">إنشاء ونشر البرنامج التدريبي</button>
+                    </form>
+
+                    <!-- Programs & Participants -->
+                    {% for prog in sec2_programs %}
+                    <div class="card border mb-3">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <strong>{{ prog.title }}</strong>
+                                <span class="badge bg-info text-dark ms-1">{{ prog.trainer_name }}</span>
+                                <span class="badge bg-secondary ms-1">{{ prog.start_date }} → {{ prog.end_date }}</span>
+                            </div>
+                            <span class="badge bg-primary">المشاركون: {{ prog.participants_count }}</span>
+                        </div>
+                        <div class="card-body py-2">
+                            {% if prog.participants.all %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light"><tr><th>المتدرب</th><th>نسبة الحضور</th><th>حالة الشهادة</th><th>إجراء</th></tr></thead>
+                                    <tbody>
+                                        {% for part in prog.participants.all %}
+                                        <tr>
+                                            <td>{{ part.user.get_full_name|default:part.user.username }}</td>
+                                            <td>{{ part.attendance_rate }}%</td>
+                                            <td>
+                                                {% if part.certificate_issued %}
+                                                <span class="badge bg-success">صدرت شهادة المشاركة</span>
+                                                {% else %}
+                                                <span class="badge bg-warning text-dark">بانتظار الاعتماد</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if not part.certificate_issued %}
+                                                <form method="POST" action="{% url 'accreditation:dg_quality_issue_training_cert' part.pk %}" class="d-flex gap-1">
+                                                    {% csrf_token %}
+                                                    <input type="number" name="attendance_rate" value="100" min="0" max="100" class="form-control form-control-sm" style="width:70px;">
+                                                    <button class="btn btn-sm btn-success py-0 fw-bold">إصدار شهادة</button>
+                                                </form>
+                                                {% else %}
+                                                <span class="text-success small">معتمدة</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <span class="text-muted">لا يوجد متدربون مسجلون في هذا البرنامج بعد.</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-center text-muted py-4">لا توجد برامج تدريبية مسجلة حالياً.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% elif active_section == 3 %}
+            <!-- ============================================================== -->
+            <!-- القسم 3: المعايير الوطنية ومسودات سياسات وأدلة الجودة          -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><i class="fa-solid fa-book-bookmark me-2 text-warning"></i> القسم الثالث: المعايير الوطنية ومعايير جاهزية الافتتاح وسياسات الجودة</span>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-sm btn-warning text-dark fw-bold"><i class="fa-solid fa-sliders me-1"></i> إدارة المعايير والمؤشرات الموحدة</a>
+                        <a href="{% url 'standards:guide' %}" class="btn btn-sm btn-outline-light fw-bold">الدليل العام</a>
+                    </div>
+                </div>
+                <div class="card-body small">
+                    <div class="row g-2 mb-3 text-center">
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-primary">{{ sec3_versions|length }}</div><div>إصدارات معايير الاعتماد</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-success">{{ sec3_total_categories }} / {{ sec3_total_indicators }}</div><div>معايير / مؤشرات الاعتماد</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-info">{{ sec3_opening_indicators_total }}</div><div>مؤشرات جاهزية الافتتاح ({{ sec3_opening_general_count }} عام + {{ sec3_opening_sector_count }} تخصصي)</div></div></div>
+                        <div class="col-md-3"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold {% if unbalanced_versions_count > 0 %}text-danger{% else %}text-success{% endif %}">{% if unbalanced_versions_count > 0 %}{{ unbalanced_versions_count }} غير متزن{% else %}100% متزنة{% endif %}</div><div>توازن أوزان المعايير</div></div></div>
+                    </div>
+
+                    <!-- جدول إصدارات معايير الاعتماد وتوازن أوزانها -->
+                    <h6 class="fw-bold text-primary mb-2"><i class="fa-solid fa-layer-group me-1"></i> إصدارات معايير الاعتماد المؤسسي والبرامجي وتوازن الأوزان (100%)</h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>الإصدار</th><th>المسار / القطاع</th><th>الحالة</th><th>المعايير</th><th>مجموع الأوزان</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for v in sec3_versions %}
+                                <tr>
+                                    <td class="fw-bold">{{ v.title }} <span class="badge bg-light text-dark border font-monospace">{{ v.version_code }}</span></td>
+                                    <td>{{ v.get_track_display }} — <span class="text-muted">{{ v.get_academic_sector_display }}</span></td>
+                                    <td><span class="badge {% if v.status == 'ACTIVE' %}bg-success{% elif v.status == 'RETIRED' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">{{ v.get_status_display }}</span></td>
+                                    <td class="text-center fw-bold">{{ v.categories_count }}</td>
+                                    <td class="text-center">
+                                        <span class="badge {% if v.is_weight_balanced %}bg-success{% else %}bg-danger{% endif %} font-monospace">{{ v.total_weight }}%</span>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- جدول معايير جاهزية الافتتاح (Opening Readiness Standards) -->
+                    <h6 class="fw-bold text-info-emphasis mb-2"><i class="fa-solid fa-door-open me-1"></i> معايير ومؤشرات جاهزية افتتاح الكليات والأقسام والبرامج ({{ sec3_opening_standards|length }} معيار / {{ sec3_opening_indicators_total }} مؤشر)</h6>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>الرمز</th><th>المعيار الافتتاحي</th><th>الوزن %</th><th>عدد المؤشرات</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for ost in sec3_opening_standards %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ ost.code }}</td>
+                                    <td class="fw-bold">{{ ost.name }}</td>
+                                    <td class="font-monospace">{{ ost.weight_percentage }}%</td>
+                                    <td class="text-center"><span class="badge bg-info text-dark">{{ ost.indicators_count }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-2">لا توجد معايير جاهزية افتتاح مسجلة بعد.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Propose Quality Policy / Standards Manual Draft -> Secretariat Section 7 -->
+                    <form method="POST" action="{% url 'decisions:policy_create_draft' %}" enctype="multipart/form-data" class="p-3 bg-light border rounded mb-4">
+                        {% csrf_token %}
+                        <input type="hidden" name="next_url" value="/accreditation/dg-quality-hub/?section=3">
+                        <div class="fw-bold text-primary mb-2"><i class="fa-solid fa-file-circle-plus me-1"></i> اقتراح مسودة سياسة وطنية للجودة أو دليل معايير (تُحال تلقائياً للسكرتارية القسم 7)</div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-5"><input type="text" name="title" class="form-control form-control-sm" required placeholder="عنوان السياسة أو دليل المعايير..."></div>
+                            <div class="col-md-3">
+                                <select name="policy_type" class="form-select form-select-sm">
+                                    <option value="NATIONAL_QUALITY_POLICY">سياسة وطنية لضمان الجودة</option>
+                                    <option value="ACCREDITATION_STANDARDS">دليل معايير اعتماد تخصصي</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2"><input type="text" name="version_number" value="1.0" class="form-control form-control-sm" placeholder="الإصدار"></div>
+                            <div class="col-md-2">
+                                <select name="target_audience" class="form-select form-select-sm">
+                                    {% for val, lbl in audience_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12"><textarea name="summary" rows="2" class="form-control form-control-sm" required placeholder="ملخص السياسة أو الدليل وأهدافه التنظيمية..."></textarea></div>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">رفع المسودة إلى سكرتارية الأمانة (القسم 7)</button>
+                    </form>
+
+                    <h6 class="fw-bold mb-2">سياسات وأدلة الجودة المسجلة ({{ sec3_quality_policies|length }})</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>المرجع</th><th>العنوان</th><th>الإصدار</th><th>الحالة</th></tr></thead>
+                            <tbody>
+                                {% for p in sec3_quality_policies %}
+                                <tr>
+                                    <td class="font-monospace">{{ p.reference_code|default:"—" }}</td>
+                                    <td class="fw-bold">{{ p.title }}</td>
+                                    <td>v{{ p.version_number }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ p.get_status_display }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">لا توجد مسودات سياسات جودة مسجلة حالياً.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {% elif active_section == 4 %}
+            <!-- ============================================================== -->
+            <!-- القسم 4: استفسارات المعايير وبلاغات الجودة والدعم الفني         -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-warning text-dark fw-bold">
+                    <i class="fa-solid fa-headset me-2"></i> القسم الرابع: استفسارات المعايير والدعم الفني وبلاغات الجودة ({{ sec4_open_tickets|length }} مفتوحة)
+                </div>
+                <div class="card-body small">
+                    {% for t in sec4_open_tickets %}
+                    <div class="card border mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                            <div>
+                                <span class="badge bg-dark font-monospace">{{ t.ticket_number }}</span>
+                                <strong class="ms-2">{{ t.subject }}</strong>
+                                <span class="badge bg-info text-dark ms-1">{{ t.get_category_display }}</span>
+                            </div>
+                            <span class="text-muted">{{ t.user.get_full_name|default:t.user.username }}</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="mb-2">{{ t.message }}</p>
+                            <form method="POST" action="{% url 'accreditation:dg_quality_reply_ticket' t.pk %}">
+                                {% csrf_token %}
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-md-7">
+                                        <input type="text" name="response_notes" class="form-control form-control-sm" required placeholder="اكتب الرد والتوجيه الفني لمدير عام ضمان الجودة...">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <select name="status" class="form-select form-select-sm">
+                                            <option value="RESOLVED">تم الرد والحل</option>
+                                            <option value="IN_PROGRESS">قيد المعالجة</option>
+                                            <option value="CLOSED">إغلاق التذكرة</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">إرسال الرد</button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد استفسارات أو بلاغات جودة مفتوحة حالياً.</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% elif active_section == 5 %}
+            <!-- ============================================================== -->
+            <!-- القسم 5: سجل المراجعات الفنية وأرشيف التأهيل                    -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-secondary text-white fw-bold">
+                    <i class="fa-solid fa-box-archive me-2"></i> القسم الخامس: أرشيف المراجعات الفنية وبرامج التأهيل
+                </div>
+                <div class="card-body small">
+                    <div class="row g-2 mb-4 text-center">
+                        <div class="col-md-4"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-success">{{ sec5_reviewed_cips|length }}</div><div>خطط تحسين مجازة / معتمدة</div></div></div>
+                        <div class="col-md-4"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-primary">{{ sec5_reviewed_amrs|length }}</div><div>تقارير متابعة مجازة</div></div></div>
+                        <div class="col-md-4"><div class="p-3 bg-light border rounded"><div class="fs-4 fw-bold text-warning">{{ total_certified_trainees }}</div><div>شهادات تدريب وتأهيل صادرة</div></div></div>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">أرشيف خطط التحسين المستمر المرفوعة والمعتمدة ({{ sec5_reviewed_cips|length }})</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light"><tr><th>الخطة</th><th>المؤسسة</th><th>الحالة</th><th>الملاحظات الفنية</th></tr></thead>
+                            <tbody>
+                                {% for plan in sec5_reviewed_cips %}
+                                <tr>
+                                    <td class="fw-bold">{{ plan.plan_title }}</td>
+                                    <td>{{ plan.decision.application.institution.name }}</td>
+                                    <td><span class="badge bg-success">{{ plan.get_status_display }}</span></td>
+                                    <td>{{ plan.secretariat_review_notes|default:"—"|truncatechars:80 }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-3">الأرشيف فارغ حالياً.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

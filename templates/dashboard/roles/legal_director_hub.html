@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}بوابة مدير الشؤون القانونية والطعون (3 أقسام){% endblock %}
+{% block title %}بوابة مدير الشؤون القانونية والطعون (4 أقسام){% endblock %}
 
 {% block content %}
 <div class="container-fluid py-3">
@@ -13,10 +13,10 @@
                 </div>
                 <h4 class="fw-bold mb-1">
                     <i class="fa-solid fa-scale-balanced me-2 text-warning"></i>
-                    بوابة مدير الشؤون القانونية والطعون (3 أقسام)
+                    بوابة مدير الشؤون القانونية والطعون (4 أقسام)
                 </h4>
                 <p class="mb-0 small text-white-75">
-                    الفحص القانوني الشكلي لعرائض التظلم (مهلة الـ 30 يوماً والصفة القانونية)، ومراجعة اللوائح والسياسات والترشيحات بالتنسيق مع القسمين 6 و7 بالسكرتارية.
+                    الفحص القانوني الشكلي لعرائض التظلم، ومراجعة اللوائح وإصدارات المعايير والترشيحات، والرقابة القانونية على تعليق/سحب الشهادات والضمان البنكي (قانون 13/2005).
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -137,6 +137,81 @@
                     </div>
                     {% endif %}
 
+                    {% if sec1_pending_committee_reports %}
+                    <div class="border-top pt-3 mt-4">
+                        <h6 class="fw-bold text-primary mb-3">
+                            <i class="fa-solid fa-file-signature me-1"></i>
+                            تقارير لجان التظلم بانتظار التوقيع القانوني قبل الرفع لرئيس المجلس ({{ sec1_pending_committee_reports|length }})
+                        </h6>
+                        {% for g in sec1_pending_committee_reports %}
+                        <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                                <div>
+                                    <span class="badge bg-primary font-monospace">{{ g.grievance_number }}</span>
+                                    <strong class="ms-2">{{ g.institution.name }}</strong>
+                                    <span class="badge bg-info text-dark ms-1">توصية اللجنة: {{ g.committee.get_committee_recommendation_display }}</span>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <a href="{% url 'grievances:workspace' g.pk %}" class="btn btn-sm btn-outline-primary py-0">معاينة التقرير الكامل</a>
+                                    <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-sm btn-outline-secondary py-0">تفاصيل التظلم</a>
+                                </div>
+                            </div>
+                            <div class="card-body small">
+                                <div class="mb-2"><strong>رئيس لجنة التظلم:</strong> {{ g.committee.chairperson.get_full_name|default:g.committee.chairperson.username }}</div>
+                                <div class="alert alert-light border py-2 px-3 mb-3" style="white-space:pre-line;">{{ g.committee.reasoned_opinion }}</div>
+                                <form method="POST" action="{% url 'grievances:legal_sign_committee_report' g.pk %}" class="d-flex gap-2 flex-wrap align-items-center">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="/accreditation/legal-hub/?section=1">
+                                    <input type="text" name="legal_signature_notes" class="form-control form-control-sm" style="max-width:420px;" placeholder="ملاحظة التوقيع القانوني على تقرير اللجنة (اختياري)...">
+                                    <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                                        <i class="fa-solid fa-signature me-1"></i> توقيع تقرير اللجنة ورفعه إلى رئيس المجلس
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {% if sec1_pending_final_rulings %}
+                    <div class="border-top pt-3 mt-4">
+                        <h6 class="fw-bold text-success mb-3">
+                            <i class="fa-solid fa-stamp me-1"></i>
+                            قرارات المجلس النهائية في التظلمات بانتظار التوقيع القانوني والإرسال الرسمي للجامعة ({{ sec1_pending_final_rulings|length }})
+                        </h6>
+                        {% for g in sec1_pending_final_rulings %}
+                        <div class="card border-success mb-3 shadow-sm">
+                            <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                                <div>
+                                    <span class="badge bg-success font-monospace">{{ g.grievance_number }}</span>
+                                    <strong class="ms-2">{{ g.institution.name }}</strong>
+                                    <span class="badge bg-dark font-monospace ms-1">قرار رقم: {{ g.final_decree_number }}</span>
+                                    {% if g.proposed_final_status == 'FINAL_UPHELD' %}
+                                    <span class="badge bg-danger ms-1">رفض التظلم وتأييد القرار السابق</span>
+                                    {% elif g.proposed_final_status == 'FINAL_OVERTURNED_GRANTED' %}
+                                    <span class="badge bg-success ms-1">قبول التظلم ومنح/تعديل الاعتماد + إرجاع الرسوم</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark ms-1">قبول التظلم وإعادة التقييم + إرجاع الرسوم</span>
+                                    {% endif %}
+                                </div>
+                                <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-sm btn-outline-success py-0">عرض ملف التظلم</a>
+                            </div>
+                            <div class="card-body small">
+                                <div class="alert alert-light border py-2 px-3 mb-3" style="white-space:pre-line;">{{ g.final_resolution_notes }}</div>
+                                <form method="POST" action="{% url 'grievances:legal_sign_final_ruling' g.pk %}" class="d-flex gap-2 flex-wrap align-items-center">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="/accreditation/legal-hub/?section=1">
+                                    <input type="text" name="ruling_legal_notes" class="form-control form-control-sm" style="max-width:420px;" placeholder="ملاحظة التوقيع القانوني النهائي والمصادقة (اختياري)...">
+                                    <button type="submit" class="btn btn-sm btn-success fw-bold px-3">
+                                        <i class="fa-solid fa-file-signature me-1"></i> التوقيع على قرار التظلم وإرساله للجامعة وتحديث السجل الوطني
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
                     {% if sec1_reviewed_grievances %}
                     <h6 class="fw-bold border-top pt-3 mt-3"><i class="fa-solid fa-history me-1 text-secondary"></i> أحدث التظلمات المفحوصة قانونياً</h6>
                     <div class="table-responsive">
@@ -233,6 +308,38 @@
                     {% else %}
                     <div class="alert alert-light border text-muted mb-0">لا توجد ترشيحات مسجلة حالياً.</div>
                     {% endif %}
+
+                    <!-- 3. إصدارات المعايير الوطنية قيد المراجعة الفنية والقانونية -->
+                    <div class="border-top pt-3 mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-primary mb-0">
+                                <i class="fa-solid fa-sliders me-1"></i>
+                                3. إصدارات المعايير الوطنية قيد المراجعة القانونية ({{ sec2_standards_under_review|length }})
+                            </h6>
+                            <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-sm btn-outline-primary py-0">إدارة المعايير والمؤشرات</a>
+                        </div>
+                        {% if sec2_standards_under_review %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr><th>الإصدار</th><th>المسار</th><th>المرجعية القانونية</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for sv in sec2_standards_under_review %}
+                                    <tr>
+                                        <td class="fw-bold">{{ sv.title }} <span class="badge bg-light text-dark border">{{ sv.version_code }}</span></td>
+                                        <td>{{ sv.get_track_display }}</td>
+                                        <td class="text-muted">{{ sv.legal_reference|default:"قانون إنشاء المجلس واللوائح الوزارية" }}</td>
+                                        <td><a href="{% url 'standards:manage_dashboard' %}" class="btn btn-sm btn-primary py-0 fw-bold">مراجعة الإصدار</a></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border text-muted mb-0">لا توجد إصدارات معايير قيد المراجعة القانونية حالياً.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
@@ -281,6 +388,97 @@
                         <div class="text-center text-muted py-2">لا توجد آراء قانونية مسجلة بعد.</div>
                         {% endfor %}
                     </div>
+                </div>
+            </div>
+
+            <!-- ============================================================== -->
+            <!-- القسم 4: الرقابة القانونية على تعليق/سحب الشهادات والضمان البنكي -->
+            <!-- ============================================================== -->
+            {% elif active_section == 4 %}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-gavel me-2 text-warning"></i> القسم الرابع: الرقابة القانونية على تعليق/سحب الشهادات والتراخيص والضمان البنكي</span>
+                    <span class="badge bg-light text-danger">قانون التعليم العالي الأهلي 13/2005 ولوائح المجلس</span>
+                </div>
+                <div class="card-body small">
+                    <!-- 4.1 الشهادات المعلقة أو المسحوبة -->
+                    <h6 class="fw-bold text-danger mb-2">1. شهادات الاعتماد المعلّقة أو المسحوبة نهائياً ({{ sec4_sanctioned_certs|length }})</h6>
+                    {% if sec4_sanctioned_certs %}
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>رمز السجل الوطني</th><th>المؤسسة / البرنامج</th><th>الحالة القانونية</th><th>عرض الشهادة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for cert in sec4_sanctioned_certs %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-danger">{{ cert.national_registry_code }}</td>
+                                    <td><strong>{{ cert.decision.application.institution.name }}</strong>{% if cert.decision.application.program %} — {{ cert.decision.application.program.name }}{% endif %}</td>
+                                    <td><span class="badge bg-danger">{{ cert.get_status_display }}</span></td>
+                                    <td><a href="{% url 'decisions:certificate_detail' cert.pk %}" class="btn btn-sm btn-outline-danger py-0">عرض القرار والشهادة</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد شهادات اعتماد معلّقة أو مسحوبة حالياً.</div>
+                    {% endif %}
+
+                    <!-- 4.2 التراخيص الوزارية الموقوف قبولها أو المسحوبة -->
+                    <h6 class="fw-bold text-warning-emphasis mb-2">2. التراخيص الوزارية الموقوف قبولها أو المسحوبة ({{ sec4_sanctioned_licenses|length }})</h6>
+                    {% if sec4_sanctioned_licenses %}
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>رقم الترخيص</th><th>الجامعة</th><th>النوع</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for lic in sec4_sanctioned_licenses %}
+                                <tr>
+                                    <td class="font-monospace fw-bold">{{ lic.license_number }}</td>
+                                    <td>{{ lic.institution.name }}</td>
+                                    <td>{{ lic.get_license_type_display }}</td>
+                                    <td><span class="badge bg-danger">{{ lic.get_status_display }}</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-4">لا توجد تراخيص وزارية موقوفة أو مسحوبة حالياً.</div>
+                    {% endif %}
+
+                    <!-- 4.3 مراجعة الضمانات البنكية والنظام الأساسي للجامعات الأهلية (القانون 13/2005) -->
+                    <h6 class="fw-bold text-dark border-top pt-3 mb-2">3. ملفات الضمان البنكي (10%) والنظام الأساسي لطلبات الافتتاح الأهلية ({{ sec4_bank_guarantee_requests|length }})</h6>
+                    {% if sec4_bank_guarantee_requests %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>رقم الطلب</th><th>الجامعة / الكيان</th><th>مبلغ الضمان البنكي</th><th>التحقق القانوني</th><th>عرض</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for op in sec4_bank_guarantee_requests %}
+                                <tr>
+                                    <td class="font-monospace fw-bold text-primary">{{ op.request_number }}</td>
+                                    <td><strong>{{ op.institution.name }}</strong> — {{ op.proposed_name }}</td>
+                                    <td class="font-monospace">{{ op.bank_guarantee_amount|default:"غير مدرج" }} {% if op.bank_guarantee_bank_name %}({{ op.bank_guarantee_bank_name }}){% endif %}</td>
+                                    <td>
+                                        {% if op.bank_guarantee_verified %}
+                                        <span class="badge bg-success">تم التحقق ✓</span>
+                                        {% else %}
+                                        <span class="badge bg-warning text-dark">بانتظار التحقق</span>
+                                        {% endif %}
+                                    </td>
+                                    <td><a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-outline-primary py-0">فحص الملف</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-0">لا توجد ملفات ضمان بنكي لطلبات افتتاح أهلية مسجلة حالياً.</div>
+                    {% endif %}
                 </div>
             </div>
             {% endif %}

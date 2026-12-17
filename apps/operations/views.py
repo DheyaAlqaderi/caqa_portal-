@@ -31,12 +31,17 @@ def training_list(request):
 
 @login_required
 def training_create(request):
-    if not (request.user.role in [User.Roles.DG_QUALITY, User.Roles.ADMIN] or request.user.is_superuser):
-        messages.error(request, "غير مصرح لك: إنشاء البرامج التدريبية اختصاص أصيل للإدارة العامة لضمان الجودة والتدريب.")
+    if not (request.user.role in [User.Roles.DG_QUALITY, User.Roles.MINISTER, User.Roles.COUNCIL_CHAIRMAN, User.Roles.ADMIN] or request.user.is_superuser):
+        messages.error(request, "غير مصرح لك: إنشاء البرامج التدريبية واتفاقيات التأهيل اختصاص الإدارة العامة للجودة والقيادة العليا.")
         return redirect('operations:training_list')
 
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
+        program_kind = request.POST.get('program_kind', TrainingProgram.ProgramKind.WORKSHOP).strip()
+        if program_kind not in dict(TrainingProgram.ProgramKind.choices):
+            program_kind = TrainingProgram.ProgramKind.WORKSHOP
+        is_ministry_sponsored = request.POST.get('is_ministry_sponsored') in ('1', 'on', 'true', 'True') or request.user.role == User.Roles.MINISTER
+        partner_inst_id = request.POST.get('partner_institution_id', '').strip()
         track = request.POST.get('track', '').strip() or None
         trainer = request.POST.get('trainer_name', '').strip()
         start_date = request.POST.get('start_date')
@@ -49,8 +54,16 @@ def training_create(request):
             messages.error(request, "يرجى تعبئة كافة الحقول الإلزامية للبرنامج التدريبي.")
             return redirect('operations:training_list')
 
+        partner_inst = None
+        if partner_inst_id.isdigit():
+            from apps.institutions.models import Institution
+            partner_inst = Institution.objects.filter(pk=int(partner_inst_id)).first()
+
         prog = TrainingProgram.objects.create(
             title=title,
+            program_kind=program_kind,
+            is_ministry_sponsored=is_ministry_sponsored,
+            partner_institution=partner_inst,
             track=track,
             trainer_name=trainer,
             start_date=start_date,
@@ -65,14 +78,29 @@ def training_create(request):
             action='TRAINING_PROGRAM_CREATED',
             target_model='TrainingProgram',
             target_id=prog.pk,
-            details=f"إنشاء برنامج تدريبي جديد: ({title}) بواسطة الإدارة العامة للجودة",
+            details=f"إنشاء فعالية/اتفاقية تأهيل ({prog.get_program_kind_display()}): {title} (رعاية وزارية: {is_ministry_sponsored})",
             request=request
         )
-        messages.success(request, f"تم إنشاء ونشر البرنامج التدريبي بنجاح: ({title}).")
+        if is_ministry_sponsored:
+            for min_u in User.objects.filter(role=User.Roles.MINISTER, is_active=True, approval_status=User.ApprovalStatus.APPROVED):
+                if min_u.pk != request.user.pk:
+                    send_notification(
+                        user=min_u,
+                        title=f"فعالية / اتفاقية تأهيل مشتركة برعاية الوزارة: {title}",
+                        message=f"تم تسجيل ({prog.get_program_kind_display()}): {title} بالتعاون بين مجلس الاعتماد ووزارة التعليم العالي.",
+                        url="/operations/training/",
+                    )
+        messages.success(request, f"تم إنشاء ونشر ({prog.get_program_kind_display()}) بنجاح: ({title}).")
     return redirect('operations:training_list')
 
 @login_required
 def training_register(request, pk):
+    from django.http import HttpResponseNotAllowed
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+    if request.user.role in [User.Roles.PUBLIC_VERIFIER, User.Roles.UNASSIGNED]:
+        return HttpResponseForbidden("غير مصرح لك بالتسجيل في برامج التدريب التخصصية قبل توصيف دورك في المنظومة.")
+
     program = get_object_or_404(TrainingProgram, pk=pk, is_active=True)
     participant, created = TrainingParticipant.objects.get_or_create(
         program=program,
@@ -86,7 +114,7 @@ def training_register(request, pk):
 
 @login_required
 def support_tickets(request):
-    if request.user.is_council or request.user.is_staff:
+    if request.user.is_council or request.user.is_board or request.user.is_staff or request.user.is_superuser:
         tickets = SupportTicket.objects.select_related('institution', 'user').order_by('-created_at')
     elif request.user.role == User.Roles.PUBLIC_VERIFIER or not request.user.institution:
         tickets = SupportTicket.objects.filter(user=request.user).order_by('-created_at')
@@ -115,6 +143,24 @@ def support_tickets(request):
             target_institution_name=target_inst,
             verification_code=verif_code,
         )
+        # XC-5: Notify the specialized Secretariat/IT directorate responsible for this ticket category
+        cat_role_map = {
+            SupportTicket.TicketCategory.STANDARDS: [User.Roles.DG_QUALITY],
+            SupportTicket.TicketCategory.PROCEDURAL: [User.Roles.DG_QUALITY, User.Roles.COUNCIL_SECRETARY],
+            SupportTicket.TicketCategory.QUALITY_COMPLAINT: [User.Roles.DG_QUALITY],
+            SupportTicket.TicketCategory.FINANCIAL: [User.Roles.DG_FINANCE_ADMIN],
+            SupportTicket.TicketCategory.TECHNICAL: [User.Roles.IT_DIRECTOR, User.Roles.ADMIN],
+            SupportTicket.TicketCategory.VERIFICATION_REQUEST: [User.Roles.COUNCIL_SECRETARY, User.Roles.DG_ACCREDITATION],
+        }
+        target_roles = cat_role_map.get(category, [User.Roles.COUNCIL_SECRETARY])
+        for staff_u in User.objects.filter(role__in=target_roles, is_active=True, approval_status=User.ApprovalStatus.APPROVED):
+            if staff_u.pk != request.user.pk:
+                send_notification(
+                    user=staff_u,
+                    title=f"تذكرة جديدة ({ticket.get_category_display()}): {ticket.ticket_number}",
+                    message=f"وردت تذكرة بعنوان ({ticket.subject}) من ({request.user.get_full_name() or request.user.username}).",
+                    url="/accreditation/dg-quality-hub/?section=4" if staff_u.role == User.Roles.DG_QUALITY else "/operations/support/",
+                )
         record_audit_log(
             user=request.user,
             action='SUPPORT_TICKET_CREATED',
@@ -142,7 +188,7 @@ def invoices_list(request):
         or request.user.is_superuser
     )
 
-    if request.user.is_council or request.user.is_staff or can_manage_finance:
+    if request.user.is_council or request.user.is_board or request.user.is_staff or can_manage_finance:
         invoices = Invoice.objects.select_related('application__institution', 'fee_schedule').order_by('-issued_at')
     else:
         invoices = Invoice.objects.filter(application__institution=request.user.institution).order_by('-issued_at')
@@ -246,23 +292,37 @@ def invoice_create(request):
 
 @login_required
 def invoice_detail(request, pk):
+    from apps.accreditation.views import _validate_uploaded_file
+
     invoice = get_object_or_404(Invoice.objects.select_related('application__institution', 'fee_schedule'), pk=pk)
 
-    # Tenant Isolation Guard
-    if request.user.role in [
-        User.Roles.INSTITUTION_OFFICER,
-        User.Roles.UNIVERSITY_PRESIDENT,
-        User.Roles.COLLEGE_DEAN,
-        User.Roles.COLLEGE_QUALITY_OFFICER,
-    ] and request.user.institution_id:
-        if invoice.application.institution_id != request.user.institution_id:
+    # Strict Fail-Closed Read Authorization Guard (GS-3: fixes IDOR)
+    user = request.user
+    allowed_internal_roles = {
+        User.Roles.ADMIN,
+        User.Roles.DG_FINANCE_ADMIN,
+        User.Roles.COUNCIL_SECRETARY,
+        User.Roles.COUNCIL_SECRETARY_GENERAL,
+        User.Roles.DG_ACCREDITATION,
+        User.Roles.COUNCIL_CHAIRMAN,
+        User.Roles.COUNCIL_VICE_CHAIRMAN,
+        User.Roles.BOARD_MEMBER,
+    }
+    if user.is_superuser or user.role in allowed_internal_roles:
+        pass
+    elif user.is_institution_rep:
+        if not user.institution_id or not invoice.application_id or invoice.application.institution_id != user.institution_id:
             return HttpResponseForbidden("غير مصرح لك بالاطلاع على مطالبات مالية لمؤسسة أخرى.")
+    else:
+        return HttpResponseForbidden("غير مصرح لك بالاطلاع على المطالبات والسندات المالية.")
 
     is_owner_president = (
-        request.user.role == User.Roles.UNIVERSITY_PRESIDENT and
-        request.user.institution_id == invoice.application.institution_id
+        user.role == User.Roles.UNIVERSITY_PRESIDENT and
+        bool(user.institution_id) and
+        invoice.application_id is not None and
+        user.institution_id == invoice.application.institution_id
     )
-    is_dg_finance = (request.user.role == User.Roles.DG_FINANCE_ADMIN)
+    is_dg_finance = (user.role == User.Roles.DG_FINANCE_ADMIN or user.is_superuser)
 
     if request.method == 'POST' and 'upload_proof' in request.POST:
         # Phase 2 Strict Rule: ONLY University President of the applicant institution can pay fees
@@ -276,6 +336,12 @@ def invoice_detail(request, pk):
         if not ref:
             messages.error(request, "يرجى إدخال رقم وتاريخ إشعار التوريد البنكي.")
             return redirect('operations:invoice_detail', pk=invoice.pk)
+
+        if proof_file:
+            ok_f, err_f = _validate_uploaded_file(proof_file)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect('operations:invoice_detail', pk=invoice.pk)
 
         with transaction.atomic():
             invoice.payment_reference = ref

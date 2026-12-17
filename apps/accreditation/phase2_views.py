@@ -81,11 +81,11 @@ def get_dg_evaluation_users():
 
 
 def is_authorized_council_secretary(user):
-    return bool(user and user.is_authenticated and user.role == User.Roles.COUNCIL_SECRETARY)
+    return bool(user and user.is_authenticated and (user.role == User.Roles.COUNCIL_SECRETARY or user.is_superuser))
 
 
 def is_authorized_dg_evaluation(user):
-    return bool(user and user.is_authenticated and user.role == User.Roles.DG_EVALUATION)
+    return bool(user and user.is_authenticated and (user.role == User.Roles.DG_EVALUATION or user.is_superuser))
 
 
 def is_assigned_chairperson(user, application):
@@ -113,13 +113,43 @@ def is_dossier_dispatched(application):
     return bool(team and team.dossier_dispatched_to_team)
 
 
+def is_initial_visit_plan_dispatched_to_chair(application):
+    """
+    القاعدة الصارمة: لا يُفتح تقييم الاستمارة المعيارية ومطابقة الشواهد لفريق المحكمين
+    إلا بعد إرسال أول خطة زيارة (الزيارة الأولية ومطابقة التقييم الذاتي والشواهد)
+    إلى رئيس فريق التقييم الخارجي عبر سكرتارية الأمانة العامة.
+    """
+    visit = SiteVisitSchedule.objects.filter(application=application).first()
+    if not visit:
+        return False
+    hub = getattr(application, 'secretariat_hub', None)
+    if hub:
+        from .models import SecretariatHubState
+        if hub.visit_plan_sent_to_chair_at is not None or hub.desk_status == SecretariatHubState.DeskReviewFlowStatus.VISIT_PLAN_SENT_TO_CHAIR:
+            return True
+        if hub.desk_status != SecretariatHubState.DeskReviewFlowStatus.NONE:
+            return False
+    return is_dossier_dispatched(application)
+
+
 def get_clean_team_users(application):
-    """Returns Chairperson + all Members of the application's ReviewTeam who signed clean COI (or all team if none yet)."""
+    """
+    GS-2: Strictly returns ONLY Chairperson & Members of the application's ReviewTeam
+    who have signed a CLEAN COI declaration (is_conflict_acknowledged=False).
+    Never notifies reviewers who declared conflict or have not signed COI.
+    """
     team = getattr(application, 'review_team', None)
     if not team:
         return []
-    users = [team.chairperson] + [m.user for m in team.members.select_related('user').all()]
-    return _dedupe_users(users)
+    candidates = [team.chairperson] + [m.user for m in team.members.select_related('user').all()]
+    clean_ids = set(
+        ConflictOfInterestDeclaration.objects.filter(
+            application=application,
+            reviewer_id__in=[u.pk for u in candidates if u],
+            is_conflict_acknowledged=False,
+        ).values_list('reviewer_id', flat=True)
+    )
+    return _dedupe_users([u for u in candidates if u and u.pk in clean_ids])
 
 
 # ==============================================================================
@@ -258,6 +288,7 @@ def dg_evaluation_dispatch_visit_plan(request, pk):
         return redirect('site_visits:console', app_pk=pk)
 
     if request.method == 'POST':
+        plan_title = request.POST.get('plan_title', '').strip() or 'الزيارة الأولية ومطابقة التقييم الذاتي والشواهد'
         start_date = request.POST.get('start_date') or timezone.now().date()
         end_date = request.POST.get('end_date') or (timezone.now().date() + timezone.timedelta(days=3))
         visit_location = request.POST.get('visit_location', '').strip() or f"المقر الرئيسي لـ {application.institution.name}"
@@ -273,6 +304,7 @@ def dg_evaluation_dispatch_visit_plan(request, pk):
                 visit, _ = SiteVisitSchedule.objects.update_or_create(
                     application=application,
                     defaults={
+                        'plan_title': plan_title,
                         'start_date': start_date,
                         'end_date': end_date,
                         'visit_location': visit_location,
@@ -361,21 +393,20 @@ def chairperson_preliminary_comparison_report(request, pk):
     user = request.user
     is_chair = is_assigned_chairperson(user, application)
     is_dg_eval = is_authorized_dg_evaluation(user)
+    is_sec_viewer = user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.COUNCIL_SECRETARY_GENERAL]
 
-    if not (is_chair or is_dg_eval):
+    if not (is_chair or is_dg_eval or is_sec_viewer):
         return HttpResponseForbidden(
-            "غير مصرح لك: إعداد وإرسال التقرير التحليلي المقارن (التقييم الخارجي الأولي) وإرسال ملاحظات عدم التطابق مخصص حصراً لرئيس فريق التقييم الخارجي (ولمدير عام التقييم للاطلاع)."
+            "غير مصرح لك: إعداد وإرسال التقرير التحليلي المقارن (التقييم الخارجي الأولي) وإرسال ملاحظات عدم التطابق مخصص حصراً لرئيس فريق التقييم الخارجي (ولمدير عام التقييم وسكرتارية الأمانة للاطلاع)."
         )
 
-    if is_chair and (not has_clean_coi(user, application) or not is_dossier_dispatched(application)):
+    if is_chair and (not has_clean_coi(user, application) or not is_dossier_dispatched(application) or not is_initial_visit_plan_dispatched_to_chair(application)):
         return HttpResponseForbidden(
-            "يجب توقيع إقرار النزاهة واستلام خطة الزيارة وملف التقييم الذاتي من مدير عام التقييم أولاً."
+            "يجب توقيع إقرار النزاهة واستلام ملف التقييم الذاتي والشواهد وخطة الزيارة الأولية من سكرتارية الأمانة العامة أولاً."
         )
 
     # Build automatic side-by-side comparison matrix (Self-Study vs External Rubrics)
-    indicators = StandardIndicator.objects.filter(
-        category__track=application.track
-    ).select_related('category').order_by('category__order', 'order')
+    indicators = application.get_applicable_indicators()
 
     ssr = getattr(application, 'self_study_report', None)
     ssr_map = {}
@@ -567,14 +598,16 @@ def team_tasks_manage(request, pk):
     is_chair = is_assigned_chairperson(user, application)
     is_member = is_assigned_team_member(user, application)
 
-    if not (team and is_member):
+    from .views import _verify_reviewer_access, _validate_uploaded_file
+
+    if not (team and is_member and _verify_reviewer_access(request, application)):
         return HttpResponseForbidden(
-            "غير مصرح لك: إدارة وتنفيذ تكليفات فريق التقييم الخارجي مخصصة حصراً لرئيس وأعضاء الفريق المكلف بهذا الطلب."
+            "غير مصرح لك: إدارة وتنفيذ تكليفات فريق التقييم الخارجي مخصصة حصراً لرئيس وأعضاء الفريق المكلف بهذا الطلب بعد توجيه التكليف من السكرتارية."
         )
 
-    if not has_clean_coi(user, application) or not is_dossier_dispatched(application):
+    if not has_clean_coi(user, application) or not is_dossier_dispatched(application) or not is_initial_visit_plan_dispatched_to_chair(application):
         return HttpResponseForbidden(
-            "يجب توقيع إقرار النزاهة واستلام خطة الزيارة والملفات من مدير عام التقييم أولاً."
+            "يجب توقيع إقرار النزاهة واستلام ملف التقييم الذاتي والشواهد وخطة الزيارة الأولية من سكرتارية الأمانة العامة أولاً."
         )
 
     if request.method == 'POST':
@@ -586,11 +619,17 @@ def team_tasks_manage(request, pk):
         assigned_to_id = request.POST.get('assigned_to', '').strip()
         title = request.POST.get('title', '').strip()
         instructions = request.POST.get('instructions', '').strip()
+        assigned_works = request.POST.get('assigned_works', '').strip()
         category_id = request.POST.get('standard_category', '').strip() or None
+        category_ids = [cid for cid in request.POST.getlist('standard_categories') if str(cid).isdigit()]
+        indicator_ids = [iid for iid in request.POST.getlist('assigned_indicators') if str(iid).isdigit()]
+        include_ssr = request.POST.get('include_ssr', '1') in ['1', 'on', 'true', 'True']
+        include_evidences = request.POST.get('include_evidences', '1') in ['1', 'on', 'true', 'True']
+        include_visit_plan = request.POST.get('include_visit_plan', '1') in ['1', 'on', 'true', 'True']
         due_date = request.POST.get('due_date', '').strip() or None
 
-        if not assigned_to_id or not title or not instructions:
-            messages.error(request, "يرجى اختيار عضو الفريق وتعبئة عنوان وتفاصيل التكليف.")
+        if not assigned_to_id or not assigned_to_id.isdigit() or not title or not instructions:
+            messages.error(request, "يرجى اختيار عضو الفريق الصحيح وتعبئة عنوان وتفاصيل التكليف.")
             return redirect('accreditation:team_tasks_manage', pk=pk)
 
         # Ensure assigned_to is actually a member of this review team
@@ -599,8 +638,20 @@ def team_tasks_manage(request, pk):
         if int(assigned_to_id) not in valid_member_ids:
             return HttpResponseForbidden("المستخدم المختار ليس عضواً في فريق التقييم الخارجي لهذا الطلب.")
 
-        member_user = get_object_or_404(User, pk=assigned_to_id)
+        member_user = get_object_or_404(User, pk=int(assigned_to_id))
+        if not has_clean_coi(member_user, application):
+            messages.error(
+                request,
+                f"لا يمكن إسناد مهمة أو إرسال ملفات التقييم الذاتي والشواهد إلى العضو ({member_user.get_full_name() or member_user.username}) قبل توقيعه إقرار النزاهة وخلو تعارض المصالح (COI)."
+            )
+            return redirect('accreditation:team_tasks_manage', pk=pk)
         category = StandardCategory.objects.filter(pk=category_id).first() if category_id else None
+        selected_cats = list(StandardCategory.objects.filter(pk__in=category_ids)) if category_ids else []
+        if category and category not in selected_cats:
+            selected_cats.append(category)
+        if not category and selected_cats:
+            category = selected_cats[0]
+        selected_inds = list(StandardIndicator.objects.filter(pk__in=indicator_ids)) if indicator_ids else []
 
         with transaction.atomic():
             task = ReviewerTaskAssignment.objects.create(
@@ -610,19 +661,39 @@ def team_tasks_manage(request, pk):
                 assigned_to=member_user,
                 standard_category=category,
                 title=title,
+                assigned_works=assigned_works,
                 instructions=instructions,
+                include_ssr=include_ssr,
+                include_evidences=include_evidences,
+                include_visit_plan=include_visit_plan,
                 due_date=due_date,
                 status=ReviewerTaskAssignment.TaskStatus.ASSIGNED,
             )
+            if selected_cats:
+                task.standard_categories.set(selected_cats)
+            if selected_inds:
+                task.assigned_indicators.set(selected_inds)
 
             record_audit_log(
                 user=user,
                 action='REVIEWER_TASK_ASSIGNED',
                 target_model='ReviewerTaskAssignment',
                 target_id=task.pk,
-                details=f"تكليف عضو الفريق ({member_user.get_full_name() or member_user.username}) بمهمة ({title}) للطلب ({application.application_number}).",
+                details=(
+                    f"تكليف عضو الفريق ({member_user.get_full_name() or member_user.username}) بمهمة ({title}) "
+                    f"({len(selected_cats)} معايير، {len(selected_inds)} مؤشرات محددة) للطلب ({application.application_number})."
+                ),
                 request=request,
             )
+
+            attached_parts = []
+            if include_ssr:
+                attached_parts.append("التقييم الذاتي (SSR)")
+            if include_evidences:
+                attached_parts.append(f"بنك الشواهد ({application.evidences.count()})")
+            if include_visit_plan:
+                attached_parts.append("خطة الزيارة الأولية")
+            attached_summary = " + ".join(attached_parts) if attached_parts else "ملف التكليف"
 
             # Notify EXCLUSIVELY that specific assigned Team Member ONLY
             send_notification(
@@ -631,22 +702,43 @@ def team_tasks_manage(request, pk):
                 message=(
                     f"كلّفكم رئيس فريق التقييم الخارجي ({user.get_full_name() or user.username}) "
                     f"في ملف ({application.institution.name}) رقم ({application.application_number}) بمهمة: ({title}). "
-                    f"تفاصيل التكليف: {instructions[:200]}. اضغط لتنفيذ التكليف وإرسال تقريركم إلى رئيس الفريق."
+                    f"المرفقات المرسلة: [{attached_summary}] | المعايير: ({len(selected_cats)}) | المؤشرات المحددة: ({len(selected_inds)}). "
+                    f"اضغط لتعبئة المعايير المكلف بها وإضافة الدليل وإرسال تقرير التكليف إلى رئيس الفريق."
                 ),
                 url=f"/accreditation/{application.pk}/team-tasks/",
             )
 
-        messages.success(request, f"تم إرسال التكليف ({title}) مع إشعار إلى عضو الفريق ({member_user.get_full_name() or member_user.username}) بنجاح.")
+        messages.success(
+            request,
+            f"تم إرسال التكليف ({title}) مع المعايير والمؤشرات والملفات المحددة إلى عضو الفريق ({member_user.get_full_name() or member_user.username}) بنجاح."
+        )
         return redirect('accreditation:team_tasks_manage', pk=pk)
 
     team_members_users = _dedupe_users([m.user for m in team.members.select_related('user').all()])
-    categories = StandardCategory.objects.filter(track=application.track).order_by('order')
+    categories = application.get_applicable_categories()
+    all_indicators = application.get_applicable_indicators()
 
     if is_chair:
-        tasks = application.reviewer_tasks.select_related('assigned_to', 'assigned_by', 'standard_category').order_by('-created_at')
+        tasks_qs = application.reviewer_tasks.select_related('assigned_to', 'assigned_by', 'standard_category').prefetch_related('standard_categories', 'assigned_indicators').order_by('-created_at')
     else:
         # Regular team member ONLY sees their own assigned tasks!
-        tasks = application.reviewer_tasks.filter(assigned_to=user).select_related('assigned_to', 'assigned_by', 'standard_category').order_by('-created_at')
+        tasks_qs = application.reviewer_tasks.filter(assigned_to=user).select_related('assigned_to', 'assigned_by', 'standard_category').prefetch_related('standard_categories', 'assigned_indicators').order_by('-created_at')
+
+    from apps.standards.models import RubricEvaluationLevel
+    existing_scores_map = {
+        s.indicator_id: s for s in IndicatorEvaluationScore.objects.filter(application=application, evaluator=user)
+    }
+    enriched_tasks = []
+    for t in tasks_qs:
+        target_inds = list(t.get_target_indicators())
+        enriched_tasks.append({
+            'task': t,
+            'works': t.get_works_list(),
+            'target_indicators': target_inds,
+            'categories': list(t.standard_categories.all()),
+        })
+
+    visit_schedule = SiteVisitSchedule.objects.filter(application=application).first()
 
     return render(request, 'accreditation/team_tasks.html', {
         'app': application,
@@ -654,39 +746,81 @@ def team_tasks_manage(request, pk):
         'is_chair': is_chair,
         'team_members_users': team_members_users,
         'categories': categories,
-        'tasks': tasks,
+        'all_indicators': all_indicators,
+        'tasks': tasks_qs,
+        'enriched_tasks': enriched_tasks,
+        'existing_scores_map': existing_scores_map,
+        'score_levels': RubricEvaluationLevel.choices,
+        'visit_schedule': visit_schedule,
     })
 
 
 @login_required
 def team_task_submit(request, task_pk):
     """
-    ONLY the specific assigned Team Member submits their completed task report back to the Team Chairperson.
+    ONLY the specific assigned Team Member evaluates their assigned indicators,
+    adds supporting evidence, and submits their completed task report back to the Team Chairperson.
     Sends notification EXCLUSIVELY to the Chairperson.
     """
     task = get_object_or_404(
-        ReviewerTaskAssignment.objects.select_related('application__institution', 'review_team__chairperson', 'assigned_to'),
+        ReviewerTaskAssignment.objects.select_related('application__institution', 'review_team__chairperson', 'assigned_to').prefetch_related('standard_categories', 'assigned_indicators'),
         pk=task_pk,
     )
     application = task.application
+
+    from .views import _validate_uploaded_file
 
     if request.user.id != task.assigned_to_id:
         return HttpResponseForbidden(
             "غير مصرح لك: تنفيذ وتسليم تقرير هذا التكليف مخصص حصراً لعضو الفريق المكلّف به فقط."
         )
 
+    if not has_clean_coi(request.user, application) or not is_dossier_dispatched(application):
+        return HttpResponseForbidden(
+            "يجب استيفاء إقرار النزاهة وخلو تعارض المصالح واستلام ملف التقييم الذاتي أولاً قبل تسليم تقرير التكليف."
+        )
+
+    if task.status == ReviewerTaskAssignment.TaskStatus.ACCEPTED:
+        return HttpResponseForbidden("تم قبول واعتماد تقرير هذا التكليف داخل التقرير النهائي ولا يمكن تعديله.")
+
     if request.method == 'POST':
         report_content = request.POST.get('member_report_content', '').strip()
         findings = request.POST.get('member_findings', '').strip()
+        evidence_title = request.POST.get('evidence_title', '').strip()
         attachment = request.FILES.get('member_attachment')
+
+        if attachment:
+            ok_f, err_f = _validate_uploaded_file(attachment)
+            if not ok_f:
+                messages.error(request, err_f)
+                return redirect('accreditation:team_tasks_manage', pk=application.pk)
 
         if not report_content:
             messages.error(request, "يرجى كتابة تقرير إنجاز التكليف قبل إرساله إلى رئيس الفريق.")
             return redirect('accreditation:team_tasks_manage', pk=application.pk)
 
         with transaction.atomic():
+            # Save indicator rubric scores filled by this assigned Team Member
+            scored_count = 0
+            for ind in task.get_target_indicators():
+                score_val = request.POST.get(f'score_ind_{ind.id}', '').strip()
+                notes_val = request.POST.get(f'notes_ind_{ind.id}', '').strip()
+                if score_val:
+                    IndicatorEvaluationScore.objects.update_or_create(
+                        application=application,
+                        indicator=ind,
+                        evaluator=request.user,
+                        defaults={
+                            'score_level': score_val,
+                            'evidence_verification_notes': notes_val,
+                        },
+                    )
+                    scored_count += 1
+
             task.member_report_content = report_content
             task.member_findings = findings
+            if evidence_title:
+                task.evidence_title = evidence_title
             if attachment:
                 task.member_attachment = attachment
             task.status = ReviewerTaskAssignment.TaskStatus.SUBMITTED
@@ -698,24 +832,31 @@ def team_task_submit(request, task_pk):
                 action='REVIEWER_TASK_SUBMITTED',
                 target_model='ReviewerTaskAssignment',
                 target_id=task.pk,
-                details=f"تسليم تقرير التكليف ({task.title}) من عضو الفريق إلى رئيس الفريق للطلب ({application.application_number}).",
+                details=(
+                    f"تسليم تقرير التكليف ({task.title}) وتقييم ({scored_count}) مؤشراً "
+                    f"من عضو الفريق إلى رئيس الفريق للطلب ({application.application_number})."
+                ),
                 request=request,
             )
 
             # Notify EXCLUSIVELY the Team Chairperson ONLY
             chair = task.review_team.chairperson
+            ev_note = f" | دليل مرفق: ({task.evidence_title or 'مستند داعم'})" if (task.member_attachment or task.evidence_title) else ""
             send_notification(
                 user=chair,
                 title=f"وصول تقرير تكليف من عضو الفريق: {task.title}",
                 message=(
                     f"أنجز عضو الفريق ({request.user.get_full_name() or request.user.username}) التكليف الموكل إليه "
                     f"({task.title}) في ملف ({application.institution.name}) رقم ({application.application_number}) "
-                    f"وأرسل تقريره إليكم لتجميعه ضمن التقرير النهائي للتقييم الخارجي."
+                    f"وقيّم ({scored_count}) مؤشراً{ev_note} وأرسل تقريره إليكم لتجميعه ضمن التقرير النهائي."
                 ),
                 url=f"/accreditation/{application.pk}/team-tasks/",
             )
 
-        messages.success(request, f"تم تسليم تقرير التكليف ({task.title}) وإرساله مع إشعار إلى رئيس فريق التقييم الخارجي بنجاح.")
+        messages.success(
+            request,
+            f"تم حفظ تقييم ({scored_count}) مؤشراً وتسليم تقرير التكليف ({task.title}) وإرساله مع إشعار إلى رئيس فريق التقييم الخارجي بنجاح."
+        )
 
     if request.POST.get('from_hub'):
         return redirect('/accreditation/reviewer-hub/?mode=member&section=3')

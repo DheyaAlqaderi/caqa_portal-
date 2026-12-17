@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 150" width="320" height="150">
+
+        <rect x="10" y="10" width="300" height="130" rx="10" fill="none" stroke="#0a2e6e" stroke-width="4.5"/>
+        <rect x="18" y="18" width="284" height="114" rx="6" fill="none" stroke="#0a2e6e" stroke-width="1.5"/>
+        <text x="160" y="46" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="12" font-weight="800" fill="#0a2e6e">جامعة صنعاء</text>
+        <line x1="30" y1="58" x2="290" y2="58" stroke="#0a2e6e" stroke-width="1.5"/>
+        <text x="160" y="84" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="15" font-weight="800" fill="#0a2e6e">عميد مركز ضمان الجودة بالمؤسسة</text>
+        <text x="160" y="108" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="12" font-weight="700" fill="#0a2e6e">أستاذ دكتور (بروفيسور) أ.د. ه…</text>
+        <text x="160" y="125" text-anchor="middle" font-family="Cairo, Tajawal, sans-serif" font-size="9.5" font-weight="700" fill="#0a2e6e">ختم رسمي معتمد — بوابة الاعتماد الأكاديمي</text>
+        
+</svg>

@@ -1,0 +1,584 @@
+{% extends 'base.html' %}
+
+{% block title %}بوابة مدير نظم المعلومات والتقنية (5 أقسام) | CAQA{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3" dir="rtl">
+    <!-- Hero Banner -->
+    <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #0c4a6e 100%); color: #fff; border-radius: 16px;">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-info text-dark px-3 py-1 rounded-pill mb-2 fw-bold">
+                    <i class="fa-solid fa-microchip me-1"></i> إدارة نظم المعلومات والبنية التقنية — 5 أقسام
+                </span>
+                <h4 class="fw-bold mb-1">بوابة مدير نظم المعلومات والتقنية (IT Director Hub)</h4>
+                <div class="small text-white-50">
+                    صحة البنية التحتية والتخزين والشعارات الرسمية • الحسابات والأمن السيبراني • بوابة SMS والإشعارات • الدعم الفني • سجلات التدقيق الأمني
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+                <a href="{% url 'accounts:branding_logos_hub' %}" class="btn btn-sm btn-warning text-dark fw-bold">
+                    <i class="fa-solid fa-image me-1"></i> شعار المجلس الرسمي
+                </a>
+                <a href="{% url 'accounts:sysadmin_settings' %}" class="btn btn-sm btn-light text-dark fw-bold">
+                    <i class="fa-solid fa-sliders me-1"></i> إعدادات النظام
+                </a>
+                <a href="{% url 'accounts:sysadmin_system_health' %}" class="btn btn-sm btn-outline-light fw-bold">
+                    <i class="fa-solid fa-heart-pulse me-1"></i> فحص الصحة التقنية
+                </a>
+                {% if total_attention > 0 %}
+                <span class="badge bg-danger fs-6 px-3 py-2">تنبيهات تقنية: {{ total_attention }}</span>
+                {% else %}
+                <span class="badge bg-success fs-6 px-3 py-2"><i class="fa-solid fa-circle-check me-1"></i> الأنظمة مستقرة</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Sidebar Navigation -->
+        <div class="col-lg-3">
+            <div class="card border-0 shadow-sm mb-3" style="border-radius: 14px;">
+                <div class="card-header bg-dark text-white fw-bold">
+                    <i class="fa-solid fa-layer-group me-2 text-info"></i> أقسام نظم المعلومات (5)
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for sec in sections_meta %}
+                    <a href="{% url 'accounts:it_director_hub' %}?section={{ sec.num }}"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 {% if active_section == sec.num %}active fw-bold{% endif %}">
+                        <span class="small"><i class="fa-solid {{ sec.icon }} me-2"></i> {{ sec.title }}</span>
+                        <span class="d-flex gap-1 align-items-center">
+                            {% if sec.badge > 0 %}<span class="badge bg-danger rounded-pill">{{ sec.badge }}</span>{% endif %}
+                            <span class="badge {% if active_section == sec.num %}bg-light text-dark{% else %}bg-secondary bg-opacity-25 text-dark{% endif %} rounded-pill">{{ sec.total }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Quick Technical Links -->
+            <div class="card border-0 shadow-sm" style="border-radius: 14px;">
+                <div class="card-header bg-light fw-bold small text-dark">
+                    <i class="fa-solid fa-toolbox me-1 text-primary"></i> أدوات التشغيل التقني السريع
+                </div>
+                <div class="list-group list-group-flush small">
+                    <a href="{% url 'accounts:admin_users_dashboard' %}" class="list-group-item list-group-item-action"><i class="fa-solid fa-users-gear me-2 text-dark"></i> إدارة المستخدمين والحسابات</a>
+                    <a href="{% url 'accounts:permission_matrix' %}" class="list-group-item list-group-item-action"><i class="fa-solid fa-shield-halved me-2 text-info"></i> مصفوفة الصلاحيات والأدوار</a>
+                    <a href="{% url 'accounts:sysadmin_files_storage' %}" class="list-group-item list-group-item-action"><i class="fa-solid fa-hard-drive me-2 text-primary"></i> فحص الملفات ومساحة التخزين</a>
+                    <a href="{% url 'accounts:sms_logs' %}" class="list-group-item list-group-item-action"><i class="fa-solid fa-comment-sms me-2 text-success"></i> سجل بوابة SMS الكامل</a>
+                    <a href="{% url 'accounts:sysadmin_workflow_monitor' %}" class="list-group-item list-group-item-action"><i class="fa-solid fa-diagram-project me-2 text-secondary"></i> مراقبة مسارات العمل (للقراءة)</a>
+                    <a href="{% url 'accounts:admin_diagnostics' %}?diagnostic_reason=فحص_تقني" class="list-group-item list-group-item-action"><i class="fa-solid fa-stethoscope me-2 text-warning"></i> وضع التشخيص الفني</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Workspace -->
+        <div class="col-lg-9">
+            {% if active_section == 1 %}
+            <!-- ============================================================== -->
+            <!-- القسم 1: صحة البنية التقنية والتخزين وإعدادات النظام والشعارات -->
+            <!-- ============================================================== -->
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm h-100 border-start border-4 {% if db_healthy %}border-success{% else %}border-danger{% endif %}">
+                        <div class="card-body">
+                            <div class="text-muted small">قاعدة البيانات ({{ storage_stats.db_engine }})</div>
+                            <h5 class="fw-bold mb-1 {% if db_healthy %}text-success{% else %}text-danger{% endif %}">
+                                {% if db_healthy %}متصلة وسليمة{% else %}خطأ اتصال{% endif %}
+                            </h5>
+                            <div class="small text-muted">الحجم: <strong class="font-monospace">{{ storage_stats.db_size_display }}</strong></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                        <div class="card-body">
+                            <div class="text-muted small">مستودع الوسائط والملفات</div>
+                            <h5 class="fw-bold mb-1 text-primary font-monospace">{{ storage_stats.media_size_display }}</h5>
+                            <div class="small text-muted">إجمالي الملفات: <strong>{{ storage_stats.media_files_count }}</strong></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                        <div class="card-body">
+                            <div class="text-muted small">بيئة التشغيل البرمجية</div>
+                            <h6 class="fw-bold mb-1 text-dark font-monospace">Django {{ django_version }}</h6>
+                            <div class="small text-muted font-monospace">Python {{ python_version }} • {{ os_platform }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm h-100 border-start border-4 {% if sys_config.email_enabled %}border-success{% else %}border-warning{% endif %}">
+                        <div class="card-body">
+                            <div class="text-muted small">الإعدادات والأمان والبريد</div>
+                            <h5 class="fw-bold mb-1 {% if sys_config.email_enabled %}text-success{% else %}text-warning{% endif %}">
+                                {% if sys_config.email_enabled %}البريد مفعّل{% else %}البريد معطّل{% endif %}
+                            </h5>
+                            <div class="small text-muted">حد المرفقات: <strong>{{ sys_config.max_upload_size_mb }} MB</strong> • الجلسة: <strong>{{ sys_config.session_timeout_minutes }} د</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Official Council Branding Card -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-stamp me-2"></i> الهوية الرقمية والشعار الرسمي لمجلس الاعتماد الأكاديمي</span>
+                    <a href="{% url 'accounts:branding_logos_hub' %}" class="btn btn-sm btn-warning text-dark fw-bold">
+                        <i class="fa-solid fa-pen-to-square me-1"></i> إدارة وتحديث شعار المجلس
+                    </a>
+                </div>
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex align-items-center gap-3">
+                        {% if sys_config.council_logo_url %}
+                        <img src="{{ sys_config.council_logo_url }}" alt="شعار مجلس الاعتماد" style="height: 64px; max-width: 140px; object-fit: contain;" class="border rounded p-1 bg-light">
+                        {% else %}
+                        <div class="bg-light border rounded d-flex align-items-center justify-content-center text-muted" style="width: 72px; height: 64px;">
+                            <i class="fa-solid fa-building-columns fs-3"></i>
+                        </div>
+                        {% endif %}
+                        <div>
+                            <h6 class="fw-bold mb-1">{{ sys_config.portal_name_ar }}</h6>
+                            <div class="small text-muted">
+                                {% if sys_config.council_logo_url %}
+                                الشعار الرسمي مفعّل ويظهر تلقائياً في كافة الشهادات وتقارير المجلس.
+                                {% if sys_config.council_logo_updated_at %}<span class="ms-1">(آخر تحديث: {{ sys_config.council_logo_updated_at|date:"Y-m-d H:i" }})</span>{% endif %}
+                                {% else %}
+                                لم يتم رفع شعار مخصص للمجلس بعد — يتم استخدام الشعار الوطني الافتراضي.
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'accounts:sysadmin_settings' %}" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-sliders me-1"></i> إعدادات البريد والأمان</a>
+                        <a href="{% url 'accounts:sysadmin_files_storage' %}" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-hard-drive me-1"></i> فحص الملفات</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Backup Freshness Monitor (Read-Only for IT_DIRECTOR) -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-database me-2 text-info"></i> متابعة حداثة النسخ الاحتياطية (مراقبة تقنية — الاستعادة محصورة بمدير النظام)</span>
+                    <span class="badge bg-secondary">{{ recent_backups|length }} سجل أخير</span>
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_backups %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>اسم النسخة</th>
+                                    <th>النوع</th>
+                                    <th>الحجم</th>
+                                    <th>الحالة</th>
+                                    <th>التاريخ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for bk in recent_backups %}
+                                <tr>
+                                    <td class="fw-bold font-monospace">{{ bk.backup_name }}</td>
+                                    <td>{{ bk.get_backup_type_display }}</td>
+                                    <td class="font-monospace">{{ bk.formatted_size }}</td>
+                                    <td>
+                                        <span class="badge {% if bk.status == 'FAILED' %}bg-danger{% else %}bg-success{% endif %}">{{ bk.get_status_display }}</span>
+                                    </td>
+                                    <td class="font-monospace text-muted">{{ bk.created_at|date:"Y-m-d H:i" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-muted small">لا توجد سجلات نسخ احتياطية مسجلة حتى الآن.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif active_section == 2 %}
+            <!-- ============================================================== -->
+            <!-- القسم 2: الحسابات والأمن السيبراني وحالة المستخدمين            -->
+            <!-- ============================================================== -->
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">إجمالي المستخدمين</div>
+                        <h3 class="fw-bold text-dark mb-0">{{ total_users }}</h3>
+                        <div class="small text-success">نشط: {{ active_users_count }}</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">بانتظار الاعتماد</div>
+                        <h3 class="fw-bold {% if pending_users_count > 0 %}text-warning{% else %}text-success{% endif %} mb-0">{{ pending_users_count }}</h3>
+                        <div class="small text-muted">حسابات جديدة</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">حسابات مقفلة أمنياً</div>
+                        <h3 class="fw-bold {% if locked_users_count > 0 %}text-danger{% else %}text-success{% endif %} mb-0">{{ locked_users_count }}</h3>
+                        <div class="small text-muted">تجاوز محاولات الدخول</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">دون دور محدد</div>
+                        <h3 class="fw-bold text-secondary mb-0">{{ unassigned_users_count }}</h3>
+                        <div class="small text-muted">UNASSIGNED</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-user-lock me-2 text-warning"></i> الحسابات المقفلة أو ذات المحاولات الفاشلة والحسابات بانتظار التفعيل</span>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'accounts:admin_users_dashboard' %}" class="btn btn-sm btn-warning text-dark fw-bold">إدارة المستخدمين</a>
+                        <a href="{% url 'accounts:sysadmin_security_center' %}" class="btn btn-sm btn-outline-light">مركز الأمان</a>
+                    </div>
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold text-danger mb-2">حسابات مقفلة / محاولات دخول متعثرة ({{ locked_users|length }})</h6>
+                    {% if locked_users %}
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>المستخدم</th><th>الدور</th><th>محاولات فاشلة</th><th>الحالة</th><th>إجراء</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for u in locked_users %}
+                                <tr>
+                                    <td><strong>{{ u.get_full_name|default:u.username }}</strong> <span class="text-muted font-monospace">({{ u.username }})</span></td>
+                                    <td>{{ u.get_role_display }}</td>
+                                    <td class="text-center fw-bold text-danger">{{ u.failed_login_attempts }}</td>
+                                    <td>{% if u.is_locked %}<span class="badge bg-danger">مقفل</span>{% else %}<span class="badge bg-warning text-dark">تنبيه</span>{% endif %}</td>
+                                    <td><a href="{% url 'accounts:admin_user_activity' u.pk %}" class="btn btn-xs btn-outline-primary py-0 px-2">مراجعة النشاط</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد حسابات مقفلة أمنياً حالياً.</div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-warning-emphasis mb-2">حسابات جديدة بانتظار الاعتماد ({{ pending_users_count }})</h6>
+                    {% if pending_users %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور المطلوب</th><th>الجهة</th><th>تاريخ التسجيل</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for u in pending_users %}
+                                <tr>
+                                    <td class="fw-bold">{{ u.get_full_name|default:u.username }}</td>
+                                    <td class="font-monospace">{{ u.username }}</td>
+                                    <td>{{ u.get_role_display }}</td>
+                                    <td>{{ u.institution.name|default:"—" }}</td>
+                                    <td class="font-monospace text-muted">{{ u.date_joined|date:"Y-m-d" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-0">لا توجد طلبات تسجيل معلقة بانتظار الاعتماد.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Role Distribution -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-light fw-bold small"><i class="fa-solid fa-chart-pie me-1 text-primary"></i> توزيع المستخدمين حسب الأدوار في المنظومة</div>
+                <div class="card-body">
+                    <div class="row g-2 small">
+                        {% for item in role_distribution %}
+                        <div class="col-md-4">
+                            <div class="border rounded p-2 d-flex justify-content-between align-items-center bg-light bg-opacity-50">
+                                <span class="text-truncate" title="{{ item.role_label }}">{{ item.role_label }}</span>
+                                <span class="badge bg-primary rounded-pill">{{ item.total }}</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            {% elif active_section == 3 %}
+            <!-- ============================================================== -->
+            <!-- القسم 3: بوابة الرسائل النصية SMS ومراقبة الإشعارات والتذكيرات -->
+            <!-- ============================================================== -->
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">إجمالي رسائل SMS</div>
+                        <h3 class="fw-bold text-primary mb-0">{{ sms_total }}</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">تم الإرسال / التسليم</div>
+                        <h3 class="fw-bold text-success mb-0">{{ sms_sent_count }}</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">رسائل SMS متعثرة</div>
+                        <h3 class="fw-bold {% if sms_failed_count > 0 %}text-danger{% else %}text-success{% endif %} mb-0">{{ sms_failed_count }}</h3>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-center p-3">
+                        <div class="text-muted small">الإشعارات (غير مقروءة)</div>
+                        <h3 class="fw-bold text-dark mb-0">{{ total_notifications }} <small class="fs-6 text-warning">({{ unread_notifications }})</small></h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-comment-sms me-2 text-info"></i> أحدث سجلات بوابة الرسائل النصية (SMS Gateway)</span>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'accounts:sms_logs' %}" class="btn btn-sm btn-info text-dark fw-bold">السجل الكامل لـ SMS</a>
+                        <a href="{% url 'accounts:sysadmin_notifications_monitor' %}" class="btn btn-sm btn-outline-light">مراقبة الإشعارات</a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_sms %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr><th>المستلم</th><th>رقم الهاتف</th><th>النوع</th><th>الحالة</th><th>النص</th><th>الوقت</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for sms in recent_sms %}
+                                <tr>
+                                    <td>{{ sms.recipient.get_full_name|default:sms.recipient.username|default:"—" }}</td>
+                                    <td class="font-monospace">{{ sms.phone_number }}</td>
+                                    <td>{{ sms.get_message_type_display }}</td>
+                                    <td>
+                                        <span class="badge {% if sms.status == 'FAILED' %}bg-danger{% elif sms.status == 'QUEUED' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ sms.get_status_display }}</span>
+                                    </td>
+                                    <td class="text-muted">{{ sms.message_body|truncatechars:65 }}</td>
+                                    <td class="font-monospace text-muted">{{ sms.created_at|date:"Y-m-d H:i" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-muted small">لا توجد رسائل SMS مسجلة حتى الآن.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-light fw-bold small"><i class="fa-solid fa-clock-rotate-left me-1 text-primary"></i> آخر التذكيرات التلقائية المجدولة ({{ recent_reminders|length }})</div>
+                <div class="card-body p-0">
+                    {% if recent_reminders %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 small">
+                            <thead class="table-light">
+                                <tr><th>نوع التذكير</th><th>المستلم</th><th>الكيان</th><th>تاريخ الإرسال</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for rem in recent_reminders %}
+                                <tr>
+                                    <td class="font-monospace">{{ rem.reminder_type }}</td>
+                                    <td>{{ rem.recipient.get_full_name|default:rem.recipient.username|default:"—" }}</td>
+                                    <td class="font-monospace">{{ rem.target_content_type }} #{{ rem.target_id }}</td>
+                                    <td class="font-monospace text-muted">{{ rem.sent_at|date:"Y-m-d H:i" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-muted small">لا توجد تذكيرات مجدولة منفذة حتى الآن.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif active_section == 4 %}
+            <!-- ============================================================== -->
+            <!-- القسم 4: تذاكر الدعم الفني والاستفسارات التقنية                -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-headset me-2"></i> تذاكر الدعم الفني المفتوحة وقيد المعالجة ({{ open_tech_count }} تقنية / {{ open_all_tickets_count }} إجمالاً)</span>
+                    <a href="{% url 'operations:support_tickets' %}" class="btn btn-sm btn-light text-dark fw-bold">عرض كافة التذاكر</a>
+                </div>
+                <div class="card-body small">
+                    <h6 class="fw-bold text-danger mb-2"><i class="fa-solid fa-wrench me-1"></i> أولاً: تذاكر الدعم الفني واستخدام المنصة ({{ sec4_open_technical|length }})</h6>
+                    {% if sec4_open_technical %}
+                    {% for t in sec4_open_technical %}
+                    <div class="card border-primary border-opacity-50 mb-3 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+                            <div>
+                                <span class="badge bg-dark font-monospace">{{ t.ticket_number }}</span>
+                                <strong class="ms-1">{{ t.subject }}</strong>
+                                <span class="badge bg-warning text-dark ms-1">{{ t.get_status_display }}</span>
+                            </div>
+                            <span class="text-muted">{{ t.user.get_full_name|default:t.user.username }} {% if t.institution %}— {{ t.institution.name }}{% endif %} ({{ t.created_at|date:"Y-m-d H:i" }})</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="mb-2 bg-light p-2 rounded border">{{ t.message }}</p>
+                            <form method="POST" action="{% url 'accounts:it_director_respond_ticket' t.pk %}">
+                                {% csrf_token %}
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-md-7">
+                                        <input type="text" name="response_notes" value="{{ t.response_notes }}" class="form-control form-control-sm" placeholder="اكتب الرد الفني والإجراء المنفذ للمستخدم..." required>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <select name="new_status" class="form-select form-select-sm">
+                                            <option value="RESOLVED" selected>تم الرد والحل</option>
+                                            <option value="IN_PROGRESS">قيد المعالجة الفنية</option>
+                                            <option value="CLOSED">إغلاق التذكرة</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2 d-grid">
+                                        <button type="submit" class="btn btn-sm btn-success fw-bold">
+                                            <i class="fa-solid fa-paper-plane me-1"></i> حفظ وإرسال
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <div class="alert alert-light border text-muted mb-3">لا توجد تذاكر دعم فني مفتوحة حالياً.</div>
+                    {% endif %}
+
+                    {% if sec4_open_other %}
+                    <h6 class="fw-bold text-secondary border-top pt-3 mb-2">ثانياً: تذاكر واستفسارات عامة مفتوحة أخرى ({{ sec4_open_other|length }})</h6>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>الرقم</th><th>التصنيف</th><th>الموضوع</th><th>المقدم</th><th>الحالة</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for t in sec4_open_other %}
+                                <tr>
+                                    <td class="font-monospace">{{ t.ticket_number }}</td>
+                                    <td>{{ t.get_category_display }}</td>
+                                    <td>{{ t.subject }}</td>
+                                    <td>{{ t.user.get_full_name|default:t.user.username }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ t.get_status_display }}</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+
+                    <h6 class="fw-bold text-success border-top pt-3 mb-2">أرشيف التذاكر المغلقة والمحلولة مؤخراً ({{ sec4_resolved_tickets|length }})</h6>
+                    {% if sec4_resolved_tickets %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>الرقم</th><th>الموضوع</th><th>الرد الفني</th><th>المجيب</th><th>تاريخ الحل</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for t in sec4_resolved_tickets %}
+                                <tr>
+                                    <td class="font-monospace">{{ t.ticket_number }}</td>
+                                    <td class="fw-bold">{{ t.subject }}</td>
+                                    <td class="text-muted">{{ t.response_notes|truncatechars:70 }}</td>
+                                    <td>{{ t.responded_by.get_full_name|default:t.responded_by.username|default:"—" }}</td>
+                                    <td class="font-monospace text-muted">{{ t.resolved_at|date:"Y-m-d H:i"|default:"—" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-muted">لا توجد تذاكر محلولة بعد.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% elif active_section == 5 %}
+            <!-- ============================================================== -->
+            <!-- القسم 5: سجلات التدقيق الأمني وسجل الصلاحيات ومراقبة المسارات  -->
+            <!-- ============================================================== -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-dark text-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><i class="fa-solid fa-list-check me-2 text-warning"></i> سجل التدقيق الأمني والعمليات (إجمالي: {{ total_audit_logs }})</span>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'accounts:sysadmin_audit_logs' %}" class="btn btn-sm btn-warning text-dark fw-bold">سجل التدقيق الكامل</a>
+                        <a href="{% url 'accounts:sysadmin_workflow_monitor' %}" class="btn btn-sm btn-outline-light">مراقبة المسارات (قراءة فقط)</a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <form method="GET" action="{% url 'accounts:it_director_hub' %}" class="row g-2 mb-3">
+                        <input type="hidden" name="section" value="5">
+                        <div class="col-md-9">
+                            <input type="text" name="audit_q" value="{{ audit_q }}" class="form-control form-control-sm" placeholder="بحث في سجلات التدقيق (اسم العملية، المستخدم، الكيان، التفاصيل)...">
+                        </div>
+                        <div class="col-md-3 d-grid">
+                            <button type="submit" class="btn btn-sm btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i> تصفية السجلات</button>
+                        </div>
+                    </form>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>الكيان</th><th>التفاصيل</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for log in recent_audit_logs %}
+                                <tr>
+                                    <td class="font-monospace text-muted text-nowrap">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+                                    <td class="fw-bold">{{ log.user.username|default:"النظام" }}</td>
+                                    <td><span class="badge bg-secondary font-monospace">{{ log.action }}</span></td>
+                                    <td class="font-monospace">{{ log.target_model }}{% if log.target_id %} #{{ log.target_id }}{% endif %}</td>
+                                    <td class="text-muted">{{ log.details|truncatechars:90 }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-3">لا توجد سجلات مطابقة.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-light fw-bold small d-flex justify-content-between align-items-center">
+                    <span><i class="fa-solid fa-shield-halved me-1 text-danger"></i> سجل تدقيق الصلاحيات السيادي غير القابل للتعديل (Append-Only)</span>
+                    <a href="{% url 'accounts:permission_audit' %}" class="btn btn-xs btn-outline-dark py-0 px-2">عرض الكل</a>
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_perm_audits %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr><th>الوقت</th><th>المنفذ</th><th>نوع العملية</th><th>الصلاحية / الدور</th><th>السبب</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for pa in recent_perm_audits %}
+                                <tr>
+                                    <td class="font-monospace text-muted">{{ pa.timestamp|date:"Y-m-d H:i" }}</td>
+                                    <td>{{ pa.actor.username|default:"النظام" }}</td>
+                                    <td>{{ pa.get_action_type_display }}</td>
+                                    <td class="font-monospace">{{ pa.permission_codename|default:pa.target_role }}</td>
+                                    <td class="text-muted">{{ pa.reason|truncatechars:70 }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="p-3 text-muted small">لا توجد تعديلات صلاحيات مسجلة بعد.</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

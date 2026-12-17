@@ -151,6 +151,72 @@
                         </table>
                     </div>
                     {% endif %}
+
+                    <!-- طلبات الافتتاح ودورات التحسين بانتظار اعتماد الأمين العام للرفع للمجلس -->
+                    <div class="border-top pt-3 mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-primary mb-0">
+                                <i class="fa-solid fa-door-open me-1"></i>
+                                طلبات الافتتاح الجاهزة لمراجعة واعتماد الأمين العام ({{ sec1_opening_for_secgen|length }})
+                            </h6>
+                            <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-outline-primary py-0">كافة طلبات الافتتاح</a>
+                        </div>
+                        {% if sec1_opening_for_secgen %}
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الطلب</th><th>الجامعة</th><th>الكيان المقترح</th><th>المرحلة</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for op in sec1_opening_for_secgen %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold">{{ op.request_number }}</td>
+                                        <td>{{ op.institution.name }}</td>
+                                        <td><strong>{{ op.proposed_name }}</strong> <span class="badge bg-secondary">{{ op.get_entity_type_display }}</span></td>
+                                        <td><span class="badge bg-warning text-dark">{{ op.get_stage_display }}</span></td>
+                                        <td>
+                                            <a href="{% url 'institutions:opening_detail' op.pk %}" class="btn btn-sm btn-primary fw-bold py-0">مراجعة ورفع للمجلس</a>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-3">لا توجد طلبات افتتاح بانتظار اعتماد الأمين العام حالياً.</div>
+                        {% endif %}
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-success mb-0">
+                                <i class="fa-solid fa-arrows-spin me-1"></i>
+                                دورات التحسين المستمر والمتابعة (المراحل 1 و5 — جاهزة للرفع للمجلس) ({{ sec1_cycles_for_secgen|length }})
+                            </h6>
+                            <a href="{% url 'surveillance:dashboard' %}" class="btn btn-sm btn-outline-success py-0">لوحة المتابعة والتحسين</a>
+                        </div>
+                        {% if sec1_cycles_for_secgen %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr><th>رقم الدورة</th><th>المؤسسة</th><th>المرحلة الحالية</th><th>إجراء</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for cyc in sec1_cycles_for_secgen %}
+                                    <tr>
+                                        <td class="font-monospace fw-bold">{{ cyc.cycle_number }}</td>
+                                        <td>{{ cyc.decision.application.institution.name }}</td>
+                                        <td><span class="badge bg-info text-dark">{{ cyc.get_current_stage_display }}</span></td>
+                                        <td>
+                                            <a href="{% url 'surveillance:cycle_detail' cyc.decision_id %}" class="btn btn-sm btn-success fw-bold py-0">فتح ملف التحسين</a>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light border small text-muted mb-0">لا توجد دورات تحسين بانتظار إجراء الأمين العام حالياً.</div>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 
@@ -177,11 +243,22 @@
                                     <td>{{ g.institution.name }}</td>
                                     <td><span class="badge bg-warning text-dark">{{ g.get_status_display }}</span></td>
                                     <td>
+                                        {% if g.status == 'COI_COMPLETED_AWAITING_DOSSIER' %}
+                                        <form method="POST" action="{% url 'grievances:dispatch_dossier' g.pk %}" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="/accreditation/secgen-hub/?section=2">
+                                            <input type="text" name="dispatch_notes" class="form-control form-control-sm" placeholder="ملاحظة إرسال ملفات التقييم (اختياري)...">
+                                            <button type="submit" class="btn btn-sm btn-success fw-bold text-nowrap">إرسال حزمة ملفات التقييم (4 ملفات) للجنة</button>
+                                        </form>
+                                        {% elif g.status == 'SENT_TO_SECGEN' or g.status == 'LEGAL_SIGNED_RETURNED_SEC' or g.status == 'FORMALLY_ACCEPTED' %}
                                         <form method="POST" action="{% url 'accreditation:secgen_elevate_grievance' g.pk %}" class="d-flex gap-1">
                                             {% csrf_token %}
                                             <input type="text" name="secgen_memo" class="form-control form-control-sm" placeholder="مذكرة الأمين العام...">
                                             <button type="submit" class="btn btn-sm btn-danger fw-bold text-nowrap">رفع لرئيس المجلس</button>
                                         </form>
+                                        {% else %}
+                                        <a href="{% url 'grievances:detail' g.pk %}" class="btn btn-sm btn-outline-secondary py-0">متابعة الملف</a>
+                                        {% endif %}
                                     </td>
                                 </tr>
                                 {% endfor %}
@@ -267,6 +344,71 @@
                 {% endfor %}
             </div>
 
+            <!-- روابط الإشراف السريع + خزينة التراخيص وإصدارات المعايير -->
+            <div class="row g-3 mb-3">
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center py-2">
+                            <span><i class="fa-solid fa-certificate me-1 text-warning"></i> أحدث شهادات التراخيص الوزارية</span>
+                            <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-xs btn-light text-dark fw-bold py-0 px-2">خزينة التراخيص</a>
+                        </div>
+                        <div class="card-body p-0 small">
+                            {% if sec3_recent_licenses %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>الرقم</th><th>الجامعة</th><th>النوع</th><th>الحالة</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for lic in sec3_recent_licenses %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold">{{ lic.license_number }}</td>
+                                            <td>{{ lic.institution.name }}</td>
+                                            <td><span class="badge {% if lic.license_type == 'FINAL' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ lic.get_license_type_display|truncatechars:18 }}</span></td>
+                                            <td><span class="badge bg-secondary">{{ lic.get_status_display }}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="p-3 text-muted">لا توجد تراخيص مسجلة في الخزينة بعد.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center py-2">
+                            <span><i class="fa-solid fa-sliders me-1 text-warning"></i> إصدارات المعايير قيد المراجعة والاعتماد</span>
+                            <a href="{% url 'standards:manage_dashboard' %}" class="btn btn-xs btn-warning text-dark fw-bold py-0 px-2">إدارة المعايير</a>
+                        </div>
+                        <div class="card-body p-0 small">
+                            {% if sec3_pending_standards %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>الإصدار</th><th>المسار</th><th>الحالة</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for sv in sec3_pending_standards %}
+                                        <tr>
+                                            <td class="fw-bold">{{ sv.title }} <span class="badge bg-light text-dark border">{{ sv.version_code }}</span></td>
+                                            <td>{{ sv.get_track_display }}</td>
+                                            <td><span class="badge bg-warning text-dark">{{ sv.get_status_display }}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="p-3 text-muted">جميع إصدارات المعايير الوطنية معتمدة ومفعّلة حالياً.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-header bg-dark text-white fw-bold">
                     <i class="fa-solid fa-gauge-high me-2 text-warning"></i> سجل المتابعة والرقابة الفورية عبر جميع إدارات الأمانة والسكرتارية
@@ -315,6 +457,11 @@
                                     <td>
                                         {% if dec.certificate %}
                                         <a href="{% url 'decisions:certificate_detail' dec.certificate.pk %}" class="btn btn-sm btn-outline-success py-0">عرض الشهادة QR</a>
+                                        {% if dec.certificate.is_published_in_registry %}
+                                        <span class="badge bg-success ms-1">منشورة بالسجل</span>
+                                        {% else %}
+                                        <span class="badge bg-warning text-dark ms-1">بانتظار النشر</span>
+                                        {% endif %}
                                         {% else %}—{% endif %}
                                     </td>
                                 </tr>
@@ -323,6 +470,143 @@
                                 {% endfor %}
                             </tbody>
                         </table>
+                    </div>
+
+                    <div class="alert alert-primary d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <span class="small fw-bold"><i class="fa-solid fa-door-open me-1"></i> قسم مستقل: طلبات افتتاح الكليات والأقسام والبرامج (الرسوم، الفحص المكتبي، تشكيل اللجان الفنية، والمذكرة النهائية)</span>
+                        <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-sm btn-primary fw-bold">فتح بوابة طلبات الافتتاح</a>
+                    </div>
+
+                    <!-- مرحلة التنفيذ والإشهار: أ. تفعيل النشر في السجل الوطني ورمز QR -->
+                    <div class="card border-warning mb-4">
+                        <div class="card-header bg-warning bg-opacity-25 fw-bold text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-qrcode me-1 text-primary"></i> أ. المسار الداخلي — شهادات موقّعة بانتظار مراجعة الأمانة وتفعيل النشر في السجل الوطني</span>
+                            <span class="badge bg-warning text-dark">{{ pending_registry_certs|length }}</span>
+                        </div>
+                        <div class="card-body p-2">
+                            {% if pending_registry_certs %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم الشهادة</th><th>المؤسسة / البرنامج</th><th>فترة السريان</th><th>ملاحظات المراجعة وتفعيل النشر</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for c in pending_registry_certs %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold text-primary">{{ c.national_registry_code }}</td>
+                                            <td>
+                                                <strong>{{ c.decision.application.institution.name }}</strong>
+                                                {% if c.decision.application.program %}<div class="small text-muted">{{ c.decision.application.program.name }}</div>{% endif %}
+                                            </td>
+                                            <td class="small">{{ c.decision.start_date }} — {{ c.decision.expiry_date }}</td>
+                                            <td>
+                                                <form method="post" action="{% url 'decisions:publish_certificate_to_registry' c.pk %}" class="d-flex gap-1">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next" value="/accreditation/secgen-hub/?section=4">
+                                                    <input type="text" name="registry_verification_notes" class="form-control form-control-sm" placeholder="ملاحظة تدقيق البيانات (اختياري)">
+                                                    <button type="submit" class="btn btn-sm btn-success fw-bold text-nowrap">
+                                                        <i class="fa-solid fa-globe me-1"></i> تفعيل النشر بالسجل + QR
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-muted text-center py-2 small">جميع الشهادات الصادرة مفعّلة ومنشورة في السجل الوطني العام.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- مرحلة التنفيذ والإشهار: ب. مذكرات الإخطار الخارجية للوزارة والجهات السيادية -->
+                    <div class="card border-primary mb-4">
+                        <div class="card-header bg-primary bg-opacity-10 fw-bold text-primary d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-envelope-open-text me-1"></i> ب. المسار الخارجي — مذكرات الإخطار لوزارة التعليم العالي والجهات السيادية والنقابات</span>
+                            <span class="badge bg-primary">{{ external_notices|length }}</span>
+                        </div>
+                        <div class="card-body p-3">
+                            {% if external_notices %}
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm table-bordered align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr><th>رقم المذكرة</th><th>الجهة المستلمة</th><th>المؤسسة / القرار</th><th>الحالة</th><th>الإجراء</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for nt in external_notices %}
+                                        <tr>
+                                            <td class="font-monospace fw-bold">{{ nt.notice_number }}</td>
+                                            <td>
+                                                <div class="fw-bold">{{ nt.target_authority_name }}</div>
+                                                <small class="text-muted">{{ nt.get_target_authority_type_display }}</small>
+                                            </td>
+                                            <td>
+                                                {{ nt.decision.application.institution.name }}
+                                                <div class="small text-muted font-monospace">{{ nt.decision.decree_number }}</div>
+                                            </td>
+                                            <td><span class="badge {% if nt.status == 'ACKNOWLEDGED_BY_MINISTRY' %}bg-success{% elif nt.status == 'SIGNED_AND_DISPATCHED' %}bg-info text-dark{% elif nt.status == 'SENT_FOR_CHAIRMAN_SIGN' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ nt.get_status_display }}</span></td>
+                                            <td>
+                                                {% if nt.status == 'DRAFT_BY_SECGEN' %}
+                                                <form method="post" action="{% url 'decisions:secgen_submit_notice_to_chairman' nt.pk %}" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next" value="/accreditation/secgen-hub/?section=4">
+                                                    <button type="submit" class="btn btn-sm btn-primary fw-bold py-0">
+                                                        <i class="fa-solid fa-signature me-1"></i> رفع لتوقيع رئيس المجلس
+                                                    </button>
+                                                </form>
+                                                {% endif %}
+                                                <a href="{% url 'decisions:notice_print' nt.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary py-0">
+                                                    <i class="fa-solid fa-print"></i> عرض/طباعة
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-muted text-center py-2 small mb-2">لا توجد مذكرات إخطار خارجية مسجلة بعد.</div>
+                            {% endif %}
+
+                            {% if recent_decisions %}
+                            <details class="border rounded p-2 bg-light">
+                                <summary class="fw-bold small text-primary" style="cursor:pointer;">
+                                    <i class="fa-solid fa-plus-circle me-1"></i> إعداد مذكرة إخطار إضافية لجهة سيادية أو نقابية (المجلس الطبي الأعلى / نقابة المهندسين / جهة أخرى)
+                                </summary>
+                                <form method="post" action="{% url 'decisions:secgen_create_external_notice' recent_decisions.0.pk %}" id="secgenExtraNoticeForm" class="row g-2 mt-2">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="/accreditation/secgen-hub/?section=4">
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">قرار الاعتماد</label>
+                                        <select class="form-select form-select-sm" onchange="document.getElementById('secgenExtraNoticeForm').action='/decisions/decisions/' + this.value + '/notices/create/'">
+                                            {% for d in recent_decisions %}
+                                            <option value="{{ d.pk }}">{{ d.decree_number }} — {{ d.application.institution.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">نوع الجهة المستلمة</label>
+                                        <select name="target_authority_type" class="form-select form-select-sm">
+                                            {% for code, label in authority_type_choices %}
+                                            <option value="{{ code }}">{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">اسم الجهة المستلمة</label>
+                                        <input type="text" name="target_authority_name" class="form-control form-control-sm" placeholder="مثال: نقيب المهندسين اليمنيين">
+                                    </div>
+                                    <div class="col-md-9">
+                                        <input type="text" name="memo_subject" class="form-control form-control-sm" placeholder="موضوع المذكرة (يُولّد تلقائياً إن تُرك فارغاً)">
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-center gap-2">
+                                        <button type="submit" name="send_to_chairman" value="1" class="btn btn-sm btn-primary w-100 fw-bold">إنشاء ورفع للرئيس</button>
+                                    </div>
+                                </form>
+                            </details>
+                            {% endif %}
+                        </div>
                     </div>
 
                     <h6 class="fw-bold mb-2">2. التكليفات والقرارات التنفيذية الصادرة عن جلسات المجلس ({{ recent_resolutions|length }})</h6>

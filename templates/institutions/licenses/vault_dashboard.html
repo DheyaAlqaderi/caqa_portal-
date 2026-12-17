@@ -1,0 +1,400 @@
+{% extends 'base.html' %}
+{% load account_tags %}
+
+{% block title %}شهادات تراخيص التعليم العالي الأولية والنهائية | بوابة مجلس الاعتماد{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <span class="badge bg-success px-3 py-1 fw-bold">
+                <i class="fa-solid fa-certificate me-1"></i> السجل الموثّق لتراخيص وزارة التعليم العالي
+            </span>
+            {% if not is_oversight and user.institution %}
+            <span class="badge bg-primary bg-opacity-10 text-primary border px-3 py-1 fw-bold">
+                <i class="fa-solid fa-building-columns me-1"></i> {{ user.institution.name }}
+                {% if user.college %} — {{ user.college.name }}{% endif %}
+            </span>
+            {% else %}
+            <span class="badge bg-dark px-3 py-1">نطاق الإشراف الوطني الشامل (كافة المؤسسات)</span>
+            {% endif %}
+        </div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-file-shield text-success me-2"></i>
+            شهادات تراخيص التعليم العالي الأولية والنهائية
+        </h3>
+        <p class="text-muted small mb-0">
+            خزنة مركزية موثّقة لكافة شهادات التراخيص <strong>الأولية (المبدئية للتجهيز)</strong> و<strong>النهائية (المعتمدة للقبول والدراسة)</strong> الصادرة عن معالي وزير التعليم العالي — جاهزة للطباعة والتحقق بـ QR والربط المباشر بجميع عمليات النظام.
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'institutions:opening_dashboard' %}" class="btn btn-outline-primary fw-bold shadow-sm">
+            <i class="fa-solid fa-door-open me-1"></i> دورة طلبات الافتتاح
+        </a>
+        {% if can_archive %}
+        <button type="button" class="btn btn-success fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#archiveLicenseModal">
+            <i class="fa-solid fa-box-archive me-1"></i> أرشفة ترخيص وزاري سابق (ورقي)
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Legal Distinction Notice (Initial vs Final per Law 13/2005) -->
+<div class="alert alert-info border-0 border-start border-4 border-info shadow-sm py-2 px-3 mb-4 small">
+    <div class="d-flex align-items-start gap-2">
+        <i class="fa-solid fa-scale-balanced fs-5 text-info mt-1"></i>
+        <div>
+            <strong>التفريق القانوني الإلزامي (قانون التعليم العالي الأهلي رقم 13 لسنة 2005م):</strong>
+            <span class="badge bg-success ms-1">الترخيص النهائي الساري</span> يُجيز بدء الدراسة وقبول الطلاب والربط المباشر بعمليات فتح الكليات والأقسام والبرامج وطلبات الاعتماد الأكاديمي.
+            أما <span class="badge bg-warning text-dark ms-1">الترخيص الأولي (المبدئي)</span> فهو لغرض التجهيز واستكمال البنية التحتية فقط، <strong>ويُحظر قانوناً وتقنياً</strong> استخدامه لقبول الطلاب أو إنشاء كيانات عاملة أو تقديم طلبات اعتماد.
+        </div>
+    </div>
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-primary h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="small text-muted fw-bold">إجمالي التراخيص في الخزنة</div>
+                    <div class="fs-2 fw-black text-primary">{{ stats.total }}</div>
+                </div>
+                <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-circle fs-4">
+                    <i class="fa-solid fa-folder-closed"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-success h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="small text-muted fw-bold">تراخيص نهائية سارية (متاحة للربط)</div>
+                    <div class="fs-2 fw-black text-success">{{ stats.final_active }}</div>
+                </div>
+                <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle fs-4">
+                    <i class="fa-solid fa-shield-check"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-warning h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="small text-muted fw-bold">تراخيص أولية (تجهيز — محظور القبول)</div>
+                    <div class="fs-2 fw-black text-warning">{{ stats.initial_active }}</div>
+                </div>
+                <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-circle fs-4">
+                    <i class="fa-solid fa-hourglass-half"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card card-custom p-3 border-start border-4 border-danger h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="small text-muted fw-bold">تراخيص موقوفة / مسحوبة / منتهية</div>
+                    <div class="fs-2 fw-black text-danger">{{ stats.suspended_or_revoked }}</div>
+                </div>
+                <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-circle fs-4">
+                    <i class="fa-solid fa-ban"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card card-custom p-3 mb-4">
+    <form method="GET" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-bold mb-1">بحث برقم الترخيص أو الاسم:</label>
+            <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="رقم القرار، اسم البرنامج/الكلية، رمز التنسيق...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold mb-1">نوع الترخيص:</label>
+            <select name="type" class="form-select form-select-sm">
+                <option value="">الكل (أولي ونهائي)</option>
+                {% for code, label in license_types %}
+                <option value="{{ code }}" {% if filters.type == code %}selected{% endif %}>
+                    {% if code == 'INITIAL' %}ترخيص أولي (مبدئي){% else %}ترخيص نهائي معتمد{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold mb-1">نوع الكيان:</label>
+            <select name="entity_type" class="form-select form-select-sm">
+                <option value="">كافة الكيانات</option>
+                {% for code, label in entity_scopes %}
+                <option value="{{ code }}" {% if filters.entity_type == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold mb-1">الحالة التنظيمية:</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">كافة الحالات</option>
+                {% for code, label in license_statuses %}
+                <option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% if is_oversight %}
+        <div class="col-md-2">
+            <label class="form-label small fw-bold mb-1">المؤسسة التعليمية:</label>
+            <select name="institution" class="form-select form-select-sm">
+                <option value="">كافة المؤسسات</option>
+                {% for inst in institutions_list %}
+                <option value="{{ inst.id }}" {% if filters.institution == inst.id|stringformat:"s" %}selected{% endif %}>{{ inst.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="col-md-auto">
+            <button type="submit" class="btn btn-primary btn-sm fw-bold px-3">
+                <i class="fa-solid fa-filter me-1"></i> تصفية
+            </button>
+            <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-outline-secondary btn-sm">إعادة ضبط</a>
+        </div>
+    </form>
+</div>
+
+<!-- Licenses Table -->
+<div class="card card-custom shadow-sm overflow-hidden">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h6 class="fw-bold text-dark mb-0">
+            <i class="fa-solid fa-list-check text-success me-2"></i>
+            سجل شهادات التراخيص الوزارية ({{ licenses|length }})
+        </h6>
+        <span class="small text-muted">انقر على «نسخ الرقم» أو «طباعة الشهادة» لاستخدامها في أي معاملة</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light small">
+                <tr>
+                    <th>رقم الترخيص ونوعه</th>
+                    <th>الكيان المرخص والمؤسسة</th>
+                    <th>التواريخ والسعة / التنسيق</th>
+                    <th>الحالة والتوثيق</th>
+                    <th class="text-center">الإجراءات والشهادة</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lic in licenses %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+                            <span class="font-monospace fw-bold text-dark">{{ lic.license_number }}</span>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-secondary" onclick="copyLicenseNumber('{{ lic.license_number|escapejs }}', this)" title="نسخ رقم الترخيص">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                        {% if lic.is_final %}
+                        <span class="badge bg-success">
+                            <i class="fa-solid fa-check-double me-1"></i> ترخيص نهائي معتمد
+                        </span>
+                        {% else %}
+                        <span class="badge bg-warning text-dark border border-danger">
+                            <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> ترخيص أولي — محظور القبول
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-bold text-dark">{{ lic.entity_name }}</div>
+                        <div class="small text-muted">
+                            <span class="badge bg-light text-dark border">{{ lic.get_entity_type_display }}</span>
+                            <span class="ms-1"><i class="fa-solid fa-university me-1"></i> {{ lic.institution.name }}</span>
+                            {% if lic.college %}<span class="ms-1 text-primary">• {{ lic.college.name }}</span>{% endif %}
+                        </div>
+                        {% if lic.opening_request %}
+                        <div class="small mt-1">
+                            <a href="{% url 'institutions:opening_detail' lic.opening_request.pk %}" class="text-decoration-none">
+                                <i class="fa-solid fa-link me-1"></i> طلب افتتاح: {{ lic.opening_request.request_number }}
+                            </a>
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        <div><strong>تاريخ الصدور:</strong> {{ lic.issue_date|date:"Y-m-d" }}</div>
+                        {% if lic.expiry_date %}
+                        <div class="text-danger"><strong>انتهاء المهلة:</strong> {{ lic.expiry_date|date:"Y-m-d" }}</div>
+                        {% endif %}
+                        {% if lic.approved_seat_capacity %}
+                        <div class="text-success fw-bold">
+                            <i class="fa-solid fa-users me-1"></i> السعة المعتمدة: {{ lic.approved_seat_capacity }} مقعد
+                        </div>
+                        {% endif %}
+                        {% if lic.admissions_portal_code %}
+                        <div class="font-monospace text-primary">
+                            <i class="fa-solid fa-laptop-code me-1"></i> رمز التنسيق: {{ lic.admissions_portal_code }}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if lic.status == 'ACTIVE' %}
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success d-inline-block mb-1">{{ lic.get_status_display }}</span>
+                        {% elif lic.status == 'SUPERSEDED_BY_FINAL' %}
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary border d-inline-block mb-1">{{ lic.get_status_display }}</span>
+                        {% elif lic.status == 'ADMISSIONS_SUSPENDED' %}
+                        <span class="badge bg-warning text-dark d-inline-block mb-1">{{ lic.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge bg-danger d-inline-block mb-1">{{ lic.get_status_display }}</span>
+                        {% endif %}
+                        <div class="small">
+                            {% if lic.is_verified_electronic %}
+                            <span class="text-success fw-bold"><i class="fa-solid fa-circle-check me-1"></i> موثّق إلكترونياً (QR)</span>
+                            {% else %}
+                            <span class="text-muted"><i class="fa-solid fa-box-archive me-1"></i> أرشيف ورقي (بانتظار المطابقة)</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        <div class="d-flex justify-content-center gap-1 flex-wrap">
+                            <a href="{% url 'institutions:license_certificate_print' lic.pk %}" target="_blank" class="btn btn-sm btn-outline-success fw-bold" title="عرض وطباعة الشهادة الرسمية مع QR">
+                                <i class="fa-solid fa-print me-1"></i> الشهادة / QR
+                            </a>
+                            {% if lic.license_document_file %}
+                            <a href="{% url 'institutions:license_document_download' lic.pk %}" target="_blank" class="btn btn-sm btn-outline-primary" title="عرض المرفق الأصلي">
+                                <i class="fa-solid fa-file-pdf"></i>
+                            </a>
+                            {% endif %}
+                            {% if can_verify and not lic.is_verified_electronic %}
+                            <form method="POST" action="{% url 'institutions:license_verify_electronic' lic.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-warning text-dark fw-bold" title="توثيق ومطابقة إلكترونية">
+                                    <i class="fa-solid fa-stamp me-1"></i> توثيق
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-file-shield fs-1 mb-2 d-block text-secondary opacity-50"></i>
+                        لا توجد شهادات تراخيص مسجلة في هذا النطاق حتى الآن.
+                        <div class="small mt-1">
+                            تُضاف الشهادات تلقائياً فور إصدار معالي الوزير لأي ترخيص أولي أو نهائي عبر «دورة طلبات الافتتاح»، أو يمكنك أرشفة التراخيص الورقية السابقة من الزر أعلاه.
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal: Archive Legacy Paper Ministry License -->
+{% if can_archive %}
+<div class="modal fade" id="archiveLicenseModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:license_archive_create' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-box-archive me-2"></i>
+                        أرشفة شهادة ترخيص تعليم عالي (أولي / نهائي) في الخزنة الموحدة
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="alert alert-light border small mb-3">
+                        <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                        تتيح هذه النافذة توثيق التراخيص الوزارية الورقية السابقة الصادرة عن وزارة التعليم العالي لكي تصبح قابلة للربط الفوري في عمليات فتح الكليات والأقسام والبرامج وطلبات الاعتماد الأكاديمي.
+                    </div>
+                    <div class="row g-3">
+                        {% if is_oversight %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">المؤسسة التعليمية (الجامعة): <span class="text-danger">*</span></label>
+                            <select name="institution_id" class="form-select form-select-sm" required>
+                                <option value="">-- اختر المؤسسة التعليمية --</option>
+                                {% for inst in institutions_list %}
+                                <option value="{{ inst.id }}">{{ inst.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% endif %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">نوع الترخيص: <span class="text-danger">*</span></label>
+                            <select name="license_type" class="form-select form-select-sm" required>
+                                <option value="FINAL">ترخيص نهائي معتمد لبدء الدراسة والقبول</option>
+                                <option value="INITIAL">ترخيص أولي (مبدئي) للتجهيز — محظور القبول</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">رقم القرار / شهادة الترخيص الوزاري: <span class="text-danger">*</span></label>
+                            <input type="text" name="license_number" class="form-control form-control-sm" placeholder="مثال: قرار وزاري رقم (145) لسنة 2022م" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">نوع الكيان المرخص: <span class="text-danger">*</span></label>
+                            <select name="entity_type" class="form-select form-select-sm" required>
+                                {% for code, label in entity_scopes %}
+                                <option value="{{ code }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">اسم الكيان المرخص: <span class="text-danger">*</span></label>
+                            <input type="text" name="entity_name" class="form-control form-control-sm" placeholder="مثال: كلية الهندسة / برنامج علوم الحاسوب" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">الكلية المرتبطة (اختياري):</label>
+                            <select name="college_id" class="form-select form-select-sm">
+                                <option value="">-- على مستوى الجامعة ككل / بدون كلية محددة --</option>
+                                {% for col in colleges_for_archive %}
+                                <option value="{{ col.id }}">{{ col.name }} {% if is_oversight %}({{ col.institution.name }}){% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">تاريخ صدور القرار:</label>
+                            <input type="date" name="issue_date" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">تاريخ انتهاء المهلة (للترخيص الأولي):</label>
+                            <input type="date" name="expiry_date" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">الطاقة الاستيعابية (للنهائي):</label>
+                            <input type="number" name="approved_seat_capacity" min="1" class="form-control form-control-sm" placeholder="مثال: 100">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small">نسخة وثيقة الترخيص الوزاري (PDF / صورة): {% if not is_oversight %}<span class="text-danger">*</span>{% endif %}</label>
+                            <input type="file" name="license_document_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" {% if not is_oversight %}required{% endif %}>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small">ملاحظات وتفاصيل القرار:</label>
+                            <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="أية تفاصيل إضافية حول القرار الوزاري..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success fw-bold">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> حفظ وأرشفة الشهادة في الخزنة
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+function copyLicenseNumber(val, btn) {
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(val).then(function() {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-check text-success"></i>';
+            setTimeout(function() { btn.innerHTML = orig; }, 1400);
+        });
+    }
+}
+</script>
+{% endblock %}

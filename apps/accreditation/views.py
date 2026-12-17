@@ -41,39 +41,70 @@ from apps.operations.models import Invoice, FeeSchedule
 from apps.operations.services import notify_invoice_issued
 
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'zip'}
-FORBIDDEN_EXTENSIONS = {'exe', 'bat', 'sh', 'cmd', 'js', 'php', 'py', 'vbs', 'msi', 'scr'}
+FORBIDDEN_EXTENSIONS = {'exe', 'bat', 'sh', 'cmd', 'js', 'php', 'py', 'vbs', 'msi', 'scr', 'html', 'htm', 'svg'}
+
+
+def _validate_uploaded_file(uploaded_file):
+    """Validates file extension against security whitelist/blacklist. Returns (is_ok, error_message)."""
+    if not uploaded_file:
+        return True, None
+    ext = uploaded_file.name.rsplit('.', 1)[-1].lower() if '.' in uploaded_file.name else ''
+    if ext in FORBIDDEN_EXTENSIONS or ext not in ALLOWED_EXTENSIONS:
+        return False, f"الملف المرفق بصيغة غير مقبولة أمنياً (.{ext}). الصيغ المسموحة: PDF, Word, Excel, PowerPoint, صور, ZIP."
+    return True, None
+
 
 def _verify_tenant_access(request, application):
-    """Prevents cross-institution and cross-college access (Horizontal privilege escalation)."""
+    """
+    Prevents cross-institution/cross-college access AND strictly isolates
+    GRIEVANCE_COMMITTEE_MEMBER (القاضي / رئيس لجنة التظلمات المستقلة) from the evaluation cycle.
+    """
+    if request.user.role == User.Roles.GRIEVANCE_COMMITTEE_MEMBER and not request.user.is_superuser:
+        return False
     if request.user.role in [
         User.Roles.INSTITUTION_OFFICER,
         User.Roles.UNIVERSITY_PRESIDENT,
         User.Roles.COLLEGE_DEAN,
         User.Roles.COLLEGE_QUALITY_OFFICER,
     ]:
-        if request.user.institution_id and application.institution_id != request.user.institution_id:
+        # Strict Fail-Closed: university roles with no institution assigned are denied!
+        if not request.user.institution_id or application.institution_id != request.user.institution_id:
             return False
         if request.user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
             eff_college = application.effective_college
-            if eff_college and request.user.college_id and eff_college.id != request.user.college_id:
+            if eff_college:
                 is_designated = (
+                    (request.user.college_id and eff_college.id == request.user.college_id) or
                     (request.user.role == User.Roles.COLLEGE_DEAN and eff_college.dean_user_id == request.user.id) or
                     (request.user.role == User.Roles.COLLEGE_QUALITY_OFFICER and eff_college.quality_officer_user_id == request.user.id) or
                     (application.applicant_user_id == request.user.id)
                 )
                 if not is_designated:
                     return False
+            else:
+                # Whole-university institutional application: only allowed for college roles if single-college or applicant
+                is_single = getattr(application.institution, 'is_single_college', False)
+                if not is_single and application.applicant_user_id != request.user.id:
+                    return False
     return True
 
+
 def _verify_reviewer_access(request, application):
-    """Ensures reviewer is explicitly assigned to this specific panel."""
+    """Ensures reviewer is explicitly assigned to this panel AND Secretariat has dispatched the assignment."""
     if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
         if not hasattr(application, 'review_team'):
             return False
         is_chair = application.review_team.chairperson_id == request.user.id
         is_member = application.review_team.members.filter(user=request.user).exists()
-        return is_chair or is_member
+        if not (is_chair or is_member):
+            return False
+        # Secretariat Central Broker Gate: hidden while TEAM_ASSIGNED_AT_SEC (before Secretariat dispatches)
+        hub = getattr(application, 'secretariat_hub', None)
+        if hub and hub.desk_status == SecretariatHubState.DeskReviewFlowStatus.TEAM_ASSIGNED_AT_SEC:
+            return False
+        return True
     return True
+
 
 def _verify_reviewer_coi_clean(request, application):
     """Ensures an external reviewer has signed a ConflictOfInterestDeclaration without conflict before accessing dossier/evidence."""
@@ -86,39 +117,74 @@ def _verify_reviewer_coi_clean(request, application):
             return False
     return True
 
+
+def _filter_apps_for_user(request, applications):
+    """Applies strict multi-tenant & reviewer-assignment filtering on application list views."""
+    from django.db.models import Q
+
+    user = request.user
+    if user.role == User.Roles.GRIEVANCE_COMMITTEE_MEMBER and not user.is_superuser:
+        return applications.none()
+    if user.is_institution_rep:
+        if not user.institution_id:
+            return applications.none()
+        applications = applications.filter(institution_id=user.institution_id)
+        if user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER]:
+            if user.college_id:
+                applications = applications.filter(
+                    Q(college_id=user.college_id) | Q(program__college_id=user.college_id) | Q(applicant_user_id=user.id)
+                ).distinct()
+            else:
+                applications = applications.filter(applicant_user_id=user.id)
+    elif user.role == User.Roles.EXTERNAL_REVIEWER and not user.is_staff:
+        applications = applications.filter(
+            Q(review_team__chairperson=user) | Q(review_team__members__user=user)
+        ).exclude(
+            secretariat_hub__desk_status=SecretariatHubState.DeskReviewFlowStatus.TEAM_ASSIGNED_AT_SEC
+        ).distinct()
+    return applications
+
+
 @login_required
 def institutional_list(request):
+    if request.user.role == User.Roles.GRIEVANCE_COMMITTEE_MEMBER and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح لك: رئيس وأعضاء لجنة التظلمات المستقلة (الهيئات المستقلة) معزولون تماماً عن دورة التقييم والاعتماد."
+        )
     applications = AccreditationApplication.objects.filter(
         track=AccreditationTrackType.INSTITUTIONAL
     ).select_related('institution', 'college', 'applicant_user').order_by('-created_at')
-    
-    if request.user.is_institution_rep and request.user.institution:
-        applications = applications.filter(institution=request.user.institution)
-        if request.user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] and request.user.college_id:
-            applications = applications.filter(college_id=request.user.college_id)
 
-    can_create_app = request.user.role in [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER]
+    applications = _filter_apps_for_user(request, applications)
+
+    can_create_app = (
+        request.user.role == User.Roles.INSTITUTION_OFFICER
+        or (
+            request.user.role == User.Roles.COLLEGE_QUALITY_OFFICER
+            and request.user.institution_id
+            and getattr(request.user.institution, 'is_single_college', False)
+        )
+    )
     context = {
         'applications': applications,
-        'track_title': 'طلبات الاعتماد المؤسسي للجامعات والكليات',
+        'track_title': 'طلبات الاعتماد المؤسسي للجامعات',
         'track_type': AccreditationTrackType.INSTITUTIONAL,
         'can_create_app': can_create_app,
     }
     return render(request, 'accreditation/application_list.html', context)
 
+
 @login_required
 def programmatic_list(request):
+    if request.user.role == User.Roles.GRIEVANCE_COMMITTEE_MEMBER and not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "غير مصرح لك: رئيس وأعضاء لجنة التظلمات المستقلة (الهيئات المستقلة) معزولون تماماً عن دورة التقييم والاعتماد."
+        )
     applications = AccreditationApplication.objects.filter(
         track__in=[AccreditationTrackType.PROGRAMMATIC, AccreditationTrackType.MEDICAL_PROGRAMMATIC]
     ).select_related('institution', 'college', 'program__college', 'applicant_user').order_by('-created_at')
 
-    if request.user.is_institution_rep and request.user.institution:
-        applications = applications.filter(institution=request.user.institution)
-        if request.user.role in [User.Roles.COLLEGE_DEAN, User.Roles.COLLEGE_QUALITY_OFFICER] and request.user.college_id:
-            from django.db.models import Q
-            applications = applications.filter(
-                Q(college_id=request.user.college_id) | Q(program__college_id=request.user.college_id)
-            )
+    applications = _filter_apps_for_user(request, applications)
 
     can_create_app = request.user.role in [User.Roles.COLLEGE_QUALITY_OFFICER, User.Roles.INSTITUTION_OFFICER]
     context = {
@@ -166,6 +232,34 @@ def application_create(request):
         contact_email = request.POST.get('contact_email', '').strip() or request.user.email
         notes = request.POST.get('notes', '').strip()
         license_file = request.FILES.get('initial_license_document')
+        selected_license_id = request.POST.get('selected_license_id', '').strip()
+
+        linked_license = None
+        if selected_license_id:
+            from apps.institutions.models import HigherEducationLicense
+            from apps.institutions.license_vault_views import get_scoped_licenses_queryset
+            if not selected_license_id.isdigit():
+                messages.error(request, "معرّف شهادة الترخيص المختارة غير صالح.")
+                return redirect('accreditation:application_create')
+            linked_license = get_scoped_licenses_queryset(request.user, institution=institution).filter(
+                pk=int(selected_license_id)
+            ).first()
+            if not linked_license:
+                messages.error(request, "شهادة الترخيص المختارة غير موجودة ضمن نطاق مؤسستك أو كليتك.")
+                return redirect('accreditation:application_create')
+            if linked_license.license_type == HigherEducationLicense.LicenseType.INITIAL:
+                messages.error(
+                    request,
+                    f"حظر نظامي (قانون 13/2005): الترخيص المختار ({linked_license.license_number}) هو «ترخيص أولي (مبدئي) للتجهيز فقط»، "
+                    "ولا يجوز تقديم طلب اعتماد أكاديمي بترخيص أولي؛ يُشترط اختيار «ترخيص نهائي ساري»."
+                )
+                return redirect('accreditation:application_create')
+            if linked_license.status != HigherEducationLicense.LicenseStatus.ACTIVE:
+                messages.error(
+                    request,
+                    f"لا يمكن ربط الترخيص ({linked_license.license_number}) بطلب الاعتماد لأن حالته الحالية هي ({linked_license.get_status_display()})."
+                )
+                return redirect('accreditation:application_create')
 
         if selected_track not in dict(AccreditationTrackType.choices):
             messages.error(request, "يرجى اختيار نوع ومسار اعتماد صحيح.")
@@ -183,17 +277,61 @@ def application_create(request):
                 return HttpResponseForbidden("غير مصرح لك بتقديم طلب لبرنامج يتبع جامعة أخرى.")
             if is_college_qo and user_college and program.college_id != user_college.id:
                 return HttpResponseForbidden("غير مصرح لك بتقديم طلب لبرنامج يتبع كلية أخرى.")
+            # Phase 2 Interoperability Gate 1: Block programs with suspended admissions or revoked license
+            if program.is_admissions_blocked:
+                messages.error(
+                    request,
+                    f"حظر نظامي (التكامل بين الوزارة والمجلس): لا يمكن التقدم للاعتماد البرامجي للبرنامج «{program.name}» "
+                    f"لأن حالته الحالية في بوابة القبول والتنسيق هي ({program.get_admissions_status_display()})."
+                )
+                return redirect('accreditation:application_create')
+            # Phase 2 Interoperability Gate 2: Validate program's linked Higher Education License
+            from apps.institutions.models import HigherEducationLicense
+            if program.linked_license_id:
+                prog_lic = program.linked_license
+                if prog_lic.license_type == HigherEducationLicense.LicenseType.INITIAL:
+                    messages.error(
+                        request,
+                        f"حظر نظامي (قانون 13/2005): البرنامج «{program.name}» مرتبط بترخيص أولي ({prog_lic.license_number}) للتجهيز فقط؛ "
+                        "يُشترط صدور ترخيص وزاري نهائي ساري قبل التقدم للاعتماد الأكاديمي."
+                    )
+                    return redirect('accreditation:application_create')
+                if prog_lic.status != HigherEducationLicense.LicenseStatus.ACTIVE:
+                    messages.error(
+                        request,
+                        f"حظر نظامي: الترخيص الوزاري للبرنامج «{program.name}» ({prog_lic.license_number}) غير ساري حالياً "
+                        f"({prog_lic.get_status_display()})، ولا يجوز التقدم للاعتماد قبل تسوية وضعه مع الوزارة."
+                    )
+                    return redirect('accreditation:application_create')
+                if not linked_license:
+                    linked_license = prog_lic
+            elif not linked_license:
+                # Check if vault licenses exist specifically for this program — if ALL are INITIAL or non-ACTIVE, block!
+                prog_vault_qs = HigherEducationLicense.objects.filter(program=program)
+                if prog_vault_qs.exists():
+                    active_final = prog_vault_qs.filter(
+                        license_type=HigherEducationLicense.LicenseType.FINAL,
+                        status=HigherEducationLicense.LicenseStatus.ACTIVE,
+                    ).first()
+                    if active_final:
+                        linked_license = active_final
+                    else:
+                        messages.error(
+                            request,
+                            f"حظر نظامي (قانون 13/2005): لا يملك البرنامج «{program.name}» ترخيصاً وزارياً نهائياً سارياً في خزنة التراخيص؛ "
+                            "يُشترط استكمال الترخيص النهائي الساري قبل التقدم للاعتماد الأكاديمي."
+                        )
+                        return redirect('accreditation:application_create')
             selected_college = program.college
         else:
-            # Institutional track
-            if is_college_qo and user_college:
-                selected_college = user_college
-            elif college_id:
-                cand_college = College.objects.filter(pk=college_id, institution=institution).first()
-                if cand_college:
-                    selected_college = cand_college
-            elif getattr(institution, 'is_single_college', False):
-                selected_college = institution.colleges.first()
+            # Institutional track: ALWAYS comprehensive for the entire University as a whole (شامل للجامعة ككل)
+            if is_college_qo and not getattr(institution, 'is_single_college', False):
+                return HttpResponseForbidden(
+                    "غير مصرح لك: طلب الاعتماد المؤسسي الشامل للجامعة ككل يقدمه مسؤول جودة الجامعة (مركز التطوير وضمان الجودة بالجامعة)؛ "
+                    "صلاحية مسؤول جودة الكلية تقتصر على البرامج الأكاديمية التابعة لكليته."
+                )
+            selected_college = None
+            program = None
 
         # Generate unique application number
         count = AccreditationApplication.objects.count() + 1
@@ -208,9 +346,19 @@ def application_create(request):
             count += 1
             app_number = f"CAQA-{prefix}-2026-{count:04d}"
 
-        active_version = StandardVersion.objects.filter(
-            track=selected_track, status=StandardVersion.VersionStatus.ACTIVE
-        ).first()
+        from apps.standards.models import AcademicSector
+        if selected_track == AccreditationTrackType.INSTITUTIONAL:
+            target_sector = AcademicSector.GENERAL
+        elif selected_track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
+            target_sector = AcademicSector.MEDICAL_HEALTH
+        elif program:
+            target_sector = getattr(program, 'academic_sector', AcademicSector.GENERAL)
+            if target_sector == AcademicSector.GENERAL and program.degree_level in ('MASTER', 'PHD'):
+                target_sector = AcademicSector.POSTGRADUATE
+        else:
+            target_sector = AcademicSector.GENERAL
+
+        active_version = StandardVersion.resolve_active_for(selected_track, target_sector)
 
         is_save_draft = 'save_draft' in request.POST
 
@@ -230,7 +378,8 @@ def application_create(request):
                 contact_phone=contact_phone,
                 contact_email=contact_email,
                 notes=notes,
-                initial_license_document=license_file,
+                initial_license_document=license_file or (linked_license.license_document_file if (linked_license and linked_license.license_document_file) else None),
+                linked_license=linked_license,
             )
 
             SelfStudyReport.objects.create(
@@ -267,6 +416,11 @@ def application_create(request):
         colleges = College.objects.filter(institution=institution)
         programs = AcademicProgram.objects.filter(college__institution=institution).select_related('college__institution')
 
+    from apps.institutions.license_vault_views import get_scoped_licenses_queryset
+    usable_final_licenses = get_scoped_licenses_queryset(
+        request.user, institution=institution, college=user_college, only_usable_final=True
+    )
+
     context = {
         'default_track': default_track,
         'preselected_program_id': preselected_program_id,
@@ -277,6 +431,7 @@ def application_create(request):
         'is_college_qo': is_college_qo,
         'is_single_college': getattr(institution, 'is_single_college', False),
         'programs': programs,
+        'usable_final_licenses': usable_final_licenses,
         'tracks': AccreditationTrackType.choices,
     }
     return render(request, 'accreditation/application_create.html', context)
@@ -320,34 +475,71 @@ def application_detail(request, pk):
     status_history = application.status_history.select_related('changed_by').all()[:8]
     grievances = application.grievances.all()
 
-    # Reviewer COI check for badge/warning (strictly hidden from institutions)
+    # Reviewer COI & Secretariat Dossier Dispatch check (strictly hidden from institutions)
+    from .phase1_views import is_authorized_quality_officer, is_authorized_university_president
+    from .phase2_views import (
+        is_assigned_chairperson,
+        is_assigned_team_member,
+        is_dossier_dispatched,
+        is_initial_visit_plan_dispatched_to_chair,
+    )
+
     reviewer_coi = None
-    if request.user.is_reviewer and not request.user.is_institution_rep:
+    is_panel_chair = is_assigned_chairperson(request.user, application)
+    is_panel_member = is_assigned_team_member(request.user, application) and not is_panel_chair
+    dossier_dispatched = is_dossier_dispatched(application)
+    visit_plan_ready = is_initial_visit_plan_dispatched_to_chair(application)
+    reviewer_can_view_dossier = True
+
+    if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
         reviewer_coi = ConflictOfInterestDeclaration.objects.filter(application=application, reviewer=request.user).first()
-        if reviewer_coi and reviewer_coi.is_conflict_acknowledged:
-            # Hide evaluation evidences and reports on application_detail when reviewer has declared a conflict
+        coi_is_clean = bool(reviewer_coi and not reviewer_coi.is_conflict_acknowledged)
+        reviewer_can_view_dossier = bool(coi_is_clean and dossier_dispatched)
+        if not reviewer_can_view_dossier:
+            # Strictly hide confidential SSR summary, evidences, and reports before clean COI + dossier dispatch
             evidences = application.evidences.none()
             external_report = None
+            desk_review = None
+
+    final_evaluation_report = getattr(application, 'final_evaluation_report', None)
+    improvement_cycle = None
+    if council_decision:
+        from apps.surveillance.models import ImprovementSurveillanceCycle
+        improvement_cycle = ImprovementSurveillanceCycle.objects.filter(decision=council_decision).first()
 
     from .guidance_engine import get_contextual_guidance
     guidance = get_contextual_guidance(request.user, application)
     latest_invoice = application.invoices.order_by('-issued_at').first()
 
+    is_quality_officer_for_app = is_authorized_quality_officer(request.user, application)
+    is_president_for_app = is_authorized_university_president(request.user, application)
+
     context = {
         'app': application,
-        'ssr': ssr,
+        'ssr': ssr if reviewer_can_view_dossier else None,
         'evidences_count': evidences.count(),
         'desk_review': desk_review,
         'review_team': review_team,
         'site_visit': site_visit,
         'external_report': external_report,
+        'final_evaluation_report': final_evaluation_report if reviewer_can_view_dossier else None,
         'council_decision': council_decision,
+        'improvement_cycle': improvement_cycle,
         'status_history': status_history,
         'grievances': grievances,
         'reviewer_coi': reviewer_coi,
         'stages': StageChoices.choices,
         'guidance': guidance,
         'latest_invoice': latest_invoice,
+        # Exact scoped RBAC flags for the 7-stage template
+        'is_institution_rep': request.user.is_institution_rep,
+        'is_quality_officer_for_app': is_quality_officer_for_app,
+        'is_president_for_app': is_president_for_app,
+        'is_panel_chair': is_panel_chair,
+        'is_panel_member': is_panel_member,
+        'dossier_dispatched': dossier_dispatched,
+        'visit_plan_ready': visit_plan_ready,
+        'reviewer_can_view_dossier': reviewer_can_view_dossier,
     }
     return render(request, 'accreditation/application_detail.html', context)
 
@@ -369,6 +561,21 @@ def self_study_edit(request, pk):
                 "غير مصرح لك: إنشاء وتعبئة وإرسال التقييم الذاتي مخصص حصراً لمسؤول جودة الكلية أو الجامعة."
             )
         return redirect('accreditation:self_study_report_view', pk=application.pk)
+
+    external_mod_statuses = [
+        ApplicationStatus.SITE_VISIT_SCHEDULED,
+        ApplicationStatus.SITE_VISIT_COMPLETED,
+        ApplicationStatus.DRAFT_REPORT_ISSUED,
+        ApplicationStatus.WAITING_INSTITUTION_RESPONSE,
+        ApplicationStatus.RESPONSE_SUBMITTED,
+    ]
+    if not application.can_start_self_study and application.status not in external_mod_statuses:
+        if request.method == 'POST':
+            return HttpResponseForbidden(
+                "لا يمكن تعديل أو تسليم التقييم الذاتي قبل موافقة مدير عام الاعتماد وتحديد التكلفة."
+            )
+        messages.warning(request, "لا يمكن البدء في إعداد التقييم الذاتي قبل موافقة مدير عام الاعتماد والتراخيص وتحديد التكلفة.")
+        return redirect('accreditation:application_detail', pk=application.pk)
 
     ssr, _ = SelfStudyReport.objects.get_or_create(application=application)
 
@@ -419,6 +626,17 @@ def self_study_edit(request, pk):
                     )
                 messages.success(request, "تم حفظ وإرسال التقييم الذاتي المعدّل إلى رئيس فريق التقييم الخارجي بنجاح.")
                 return redirect('accreditation:self_study_report_view', pk=application.pk)
+
+            # Require at least 1 evidence document OR completed indicator responses before official SSR submission
+            has_evidences = application.evidences.exists()
+            has_indicator_responses = SelfStudyIndicatorResponse.objects.filter(report=ssr).exists()
+            if not has_evidences and not has_indicator_responses:
+                ssr.save()
+                messages.warning(
+                    request,
+                    "تم حفظ المسودة، ولكن لا يمكن التسليم الرسمي للتقييم الذاتي قبل تعبئة المؤشرات أو رفع الشواهد الثبوتية."
+                )
+                return redirect('accreditation:self_study_indicators_edit', pk=application.pk)
 
             # Standard Phase 2 submission -> EXCLUSIVELY notifies DG_ACCREDITATION + COUNCIL_SECRETARY
             try:
@@ -498,12 +716,12 @@ def evidence_manage(request, pk):
         return HttpResponseForbidden("غير مصرح لك بالوصول لهذا الطلب.")
 
     # Reviewer guard before dossier dispatch
-    if request.user.role == User.Roles.EXTERNAL_REVIEWER:
+    if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
         from .phase2_views import is_assigned_team_member, has_clean_coi, is_dossier_dispatched
-        if not (is_assigned_team_member(request.user, application) and has_clean_coi(request.user, application) and is_dossier_dispatched(application)):
-            return HttpResponseForbidden("لا يمكن الاطلاع على الشواهد قبل توقيع إقرار النزاهة وإرسال خطة الزيارة والملفات من مدير عام التقييم.")
+        if not (_verify_reviewer_access(request, application) and is_assigned_team_member(request.user, application) and has_clean_coi(request.user, application) and is_dossier_dispatched(application)):
+            return HttpResponseForbidden("لا يمكن الاطلاع على الشواهد قبل توقيع إقرار النزاهة وإرسال خطة الزيارة والملفات من سكرتارية الأمانة العامة.")
 
-    indicators = StandardIndicator.objects.filter(category__track=application.track).select_related('category').order_by('category__order', 'order')
+    indicators = application.get_applicable_indicators()
 
     can_upload = is_authorized_quality_officer(request.user, application)
 
@@ -575,34 +793,131 @@ def evidence_manage(request, pk):
         except Exception:
             pass
 
-        # Notify Council Secretary / Desk Reviewer & DG Accreditation of uploaded evidence
-        desk_reviewers = User.objects.filter(
-            role__in=[
-                User.Roles.COUNCIL_SECRETARY,
-                User.Roles.DG_ACCREDITATION,
-                User.Roles.COUNCIL_SECRETARY_GENERAL,
-            ],
-            is_active=True,
-        )
-        for dr_u in desk_reviewers:
+        # Notify ONLY Unified Council Secretariat (المحور المركزي) when evidence is uploaded — no lateral bypass to DGs/SecGen
+        from .phase2_views import get_council_secretary_users
+        for sec_u in get_council_secretary_users():
             send_notification(
-                user=dr_u,
-                title=f"رفع شاهد جديد من المؤسسة لإجراء الفحص المكتبي: {application.application_number}",
-                message=f"قامت مؤسسة ({application.institution.name}) برفع وثيقة الشاهد ({evidence.code}: {evidence.title}) مرتبطة بالمؤشر ({indicator.code}) للطلب ({application.application_number}).",
-                url=f"/accreditation/{application.pk}/desk-review/"
+                user=sec_u,
+                title=f"رفع شاهد جديد من جامعة ({application.institution.name}): {application.application_number}",
+                message=(
+                    f"رفع مسؤول جودة ({application.institution.name}) وثيقة الشاهد ({evidence.code}: {evidence.title}) "
+                    f"المرتبطة بالمؤشر ({indicator.code}) للطلب ({application.application_number}). "
+                    f"إجمالي الشواهد المرفوعة: ({application.evidences.count()})."
+                ),
+                url="/accreditation/secretariat-hub/?section=2",
             )
 
         messages.success(request, f"تمت إضافة وثيقة الشاهد: ({title}) وربطها بالمؤشر ({indicator.code}) وحفظها بمكتبتك بنجاح.")
         return redirect('accreditation:evidence_manage', pk=application.pk)
 
+    from .phase2_views import (
+        is_assigned_chairperson,
+        is_assigned_team_member,
+        is_initial_visit_plan_dispatched_to_chair,
+    )
+    from apps.site_visits.models import SiteVisitSchedule
+    selected_indicator_id = request.GET.get('indicator', '').strip()
+    filter_indicator_id = request.GET.get('filter_indicator', '').strip()
     evidences = application.evidences.select_related('indicator__category').order_by('-uploaded_at')
+    if filter_indicator_id.isdigit():
+        evidences = evidences.filter(indicator_id=int(filter_indicator_id))
+    is_panel_chair = is_assigned_chairperson(request.user, application)
+    is_panel_member = is_assigned_team_member(request.user, application) and not is_panel_chair
+    visit_plan_ready = is_initial_visit_plan_dispatched_to_chair(application)
+    visit_schedule = SiteVisitSchedule.objects.filter(application=application).first()
+    my_assigned_tasks = application.reviewer_tasks.filter(assigned_to=request.user) if is_panel_member else []
     context = {
         'app': application,
         'indicators': indicators,
         'evidences': evidences,
+        'selected_indicator_id': selected_indicator_id,
+        'filter_indicator_id': filter_indicator_id,
         'can_upload_evidence': can_upload,
+        'is_panel_chair': is_panel_chair,
+        'is_panel_member': is_panel_member,
+        'visit_plan_ready': visit_plan_ready,
+        'visit_schedule': visit_schedule,
+        'my_assigned_tasks': my_assigned_tasks,
     }
     return render(request, 'accreditation/evidence_manage.html', context)
+
+
+@login_required
+def evidence_edit(request, pk):
+    """
+    Allows Quality Officers (INSTITUTION_OFFICER / COLLEGE_QUALITY_OFFICER), University President,
+    or Admin to EDIT an existing indicator evidence (title, code, description, indicator, external_url, or file).
+    """
+    evidence = get_object_or_404(EvidenceDocument.objects.select_related('application__institution', 'indicator'), pk=pk)
+    application = evidence.application
+
+    if not _verify_tenant_access(request, application):
+        return HttpResponseForbidden("غير مصرح لك بالوصول لهذا الطلب.")
+
+    is_owner_officer = (
+        request.user.role in [
+            User.Roles.INSTITUTION_OFFICER,
+            User.Roles.COLLEGE_QUALITY_OFFICER,
+            User.Roles.UNIVERSITY_PRESIDENT,
+        ]
+        and request.user.institution_id == application.institution_id
+    )
+    is_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
+    if not (is_owner_officer or is_admin):
+        return HttpResponseForbidden("غير مصرح لك بتعديل شواهد هذا الطلب.")
+
+    if hasattr(application, 'self_study_report') and application.self_study_report.is_locked and not is_admin:
+        messages.error(request, "لا يمكن تعديل الشواهد بعد تسليم وقفل تقرير التقييم الذاتي رسمياً.")
+        return redirect('accreditation:evidence_manage', pk=application.pk)
+
+    if request.method == 'POST':
+        indicator_id = request.POST.get('indicator', '').strip()
+        code = request.POST.get('code', '').strip()
+        title = request.POST.get('title', '').strip()
+        description = request.POST.get('description', '').strip()
+        external_url = request.POST.get('external_url', '').strip()
+        doc_file = request.FILES.get('document_file')
+
+        if not title:
+            messages.error(request, "عنوان الشاهد حقل إلزامي.")
+            return redirect('accreditation:evidence_manage', pk=application.pk)
+
+        if indicator_id.isdigit():
+            new_ind = get_object_or_404(StandardIndicator, pk=int(indicator_id))
+            allowed_tracks = [application.track]
+            if application.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
+                allowed_tracks.append(AccreditationTrackType.PROGRAMMATIC)
+            if new_ind.category.track in allowed_tracks:
+                evidence.indicator = new_ind
+
+        if code:
+            evidence.code = code
+        evidence.title = title
+        evidence.description = description
+        evidence.external_url = external_url
+        if doc_file:
+            is_valid_file, file_err = _validate_uploaded_file(doc_file)
+            if not is_valid_file:
+                messages.error(request, file_err)
+                return redirect('accreditation:evidence_manage', pk=application.pk)
+            hasher = hashlib.sha256()
+            for chunk in doc_file.chunks():
+                hasher.update(chunk)
+            evidence.sha256_hash = hasher.hexdigest()
+            evidence.document_file = doc_file
+        evidence.save()
+
+        record_audit_log(
+            user=request.user,
+            action='EVIDENCE_UPDATED',
+            target_model='EvidenceDocument',
+            target_id=evidence.pk,
+            details=f"تعديل وثيقة الشاهد ({evidence.code}: {evidence.title}) للمؤشر ({evidence.indicator.code})",
+            request=request,
+        )
+        messages.success(request, f"تم تعديل وتحديث وثيقة الشاهد ({evidence.title}) بنجاح.")
+
+    return redirect('accreditation:evidence_manage', pk=application.pk)
 
 
 @login_required
@@ -618,9 +933,14 @@ def evidence_delete(request, pk):
         messages.error(request, "غير مصرح لك بالوصول لهذا الطلب.")
         return redirect('core_dashboard')
 
+    from .phase1_views import is_authorized_quality_officer
     is_owner_officer = (
-        request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]
-        and request.user.institution_id == application.institution_id
+        is_authorized_quality_officer(request.user, application)
+        or (
+            request.user.role == User.Roles.UNIVERSITY_PRESIDENT
+            and request.user.institution_id
+            and request.user.institution_id == application.institution_id
+        )
     )
     is_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
     is_restricted = request.user.role in [User.Roles.COUNCIL_SECRETARY, User.Roles.BOARD_MEMBER, User.Roles.EXTERNAL_REVIEWER]
@@ -660,6 +980,10 @@ def evidence_download(request, pk):
         raise Http404("غير مصرح بالوصول إلى المستند.")
     if not _verify_reviewer_coi_clean(request, app):
         raise Http404("يجب توقيع إقرار الحيادية وخلو تضارب المصالح أولاً للوصول إلى وثائق الشواهد.")
+    if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
+        from .phase2_views import is_dossier_dispatched
+        if not is_dossier_dispatched(app):
+            return HttpResponseForbidden("لا يمكن تحميل أو عرض وثائق الشواهد قبل إرسال الملف من سكرتارية الأمانة العامة.")
 
     if not evidence.document_file or not os.path.exists(evidence.document_file.path):
         raise Http404("الملف غير متوفر على خادم التخزين.")
@@ -672,7 +996,12 @@ def evidence_download(request, pk):
         details=f"تنزيل وثيقة الشاهد: {evidence.title}",
         request=request
     )
-    return FileResponse(open(evidence.document_file.path, 'rb'), as_attachment=True, filename=os.path.basename(evidence.document_file.path))
+    as_attach = (request.GET.get('inline') != '1')
+    return FileResponse(
+        open(evidence.document_file.path, 'rb'),
+        as_attachment=as_attach,
+        filename=os.path.basename(evidence.document_file.path),
+    )
 
 @login_required
 def desk_review_process(request, pk):
@@ -715,14 +1044,28 @@ def desk_review_process(request, pk):
             )
 
     if request.method == 'POST':
-        decision = request.POST.get('decision')
-        completeness = request.POST.get('completeness_percentage', 80)
+        decision = request.POST.get('decision', '').strip()
+        valid_desk_decisions = {
+            'UNDER_REVIEW',
+            DeskReviewEvaluation.DeskDecision.ACCEPTED,
+            DeskReviewEvaluation.DeskDecision.NEEDS_COMPLETION,
+            DeskReviewEvaluation.DeskDecision.REJECTED,
+        }
+        if decision not in valid_desk_decisions:
+            messages.error(request, "يرجى اختيار قرار فحص مكتبي صحيح.")
+            return redirect('accreditation:desk_review_process', pk=application.pk)
+
+        completeness_raw = request.POST.get('completeness_percentage', '80')
+        try:
+            completeness_val = max(0, min(100, int(completeness_raw)))
+        except (ValueError, TypeError):
+            completeness_val = 80
         formal_met = 'formal_criteria_met' in request.POST
         technical_remarks = request.POST.get('technical_remarks', '')
         deficiencies = request.POST.get('deficiencies_requested', '')
 
         desk_review.decision = decision
-        desk_review.completeness_percentage = int(completeness)
+        desk_review.completeness_percentage = completeness_val
         desk_review.formal_criteria_met = formal_met
         desk_review.technical_remarks = technical_remarks
         desk_review.deficiencies_requested = deficiencies
@@ -848,6 +1191,15 @@ def assign_review_team(request, pk):
             if m_user and m_user.id != chair_user.id and m_user not in valid_members:
                 valid_members.append(m_user)
 
+        if not valid_members:
+            messages.error(
+                request,
+                "يجب اختيار رئيس الفريق وعضو واحد على الأقل من أعضاء فريق التقييم الخارجي (غير رئيس الفريق) قبل إرسال تقرير تعيين الفريق إلى سكرتارية الأمانة."
+            )
+            if request.POST.get('from_hub'):
+                return redirect('/accreditation/dg-evaluation-hub/?section=1')
+            return redirect('accreditation:assign_review_team', pk=application.pk)
+
         with transaction.atomic():
             team, _ = ReviewTeam.objects.get_or_create(
                 application=application,
@@ -967,15 +1319,16 @@ def coi_declare(request, pk):
 
     application = get_object_or_404(AccreditationApplication, pk=pk)
 
-    if not is_assigned_team_member(request.user, application):
+    if not is_assigned_team_member(request.user, application) or not _verify_reviewer_access(request, application):
         return HttpResponseForbidden(
-            "غير مصرح لك: إقرار النزاهة والموافقة مخصص حصراً لرئيس وأعضاء فريق التقييم الخارجي المكلفين بهذا الطلب."
+            "غير مصرح لك: إقرار النزاهة والموافقة مخصص حصراً لرئيس وأعضاء فريق التقييم الخارجي المكلفين بهذا الطلب بعد توجيه التكليف من سكرتارية الأمانة العامة."
         )
 
-    coi, _ = ConflictOfInterestDeclaration.objects.get_or_create(
+    # SECURITY: Never auto-create a clean COI declaration on GET! Only create/update on explicit POST.
+    coi = ConflictOfInterestDeclaration.objects.filter(
         application=application,
         reviewer=request.user
-    )
+    ).first()
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -1002,6 +1355,9 @@ def coi_declare(request, pk):
                 )
             messages.info(request, "تم تسجيل اعتذارك وإشعار مدير عام التقييم والمراجعة الخارجية.")
             return redirect('portal:reviewer_dashboard')
+
+        if coi is None:
+            coi = ConflictOfInterestDeclaration(application=application, reviewer=request.user)
 
         coi.has_taught_in_institution = 'has_taught' in request.POST
         coi.has_relatives_or_graduates = 'has_relatives' in request.POST
@@ -1077,7 +1433,12 @@ def external_rubrics_evaluation(request, pk):
     ONLY assigned Chairperson & Team Members with clean COI AND AFTER DG_EVALUATION has dispatched
     the Visit Plan + Self-Study Report & Evidences (`dossier_dispatched_to_team == True`).
     """
-    from .phase2_views import is_assigned_team_member, has_clean_coi, is_dossier_dispatched
+    from .phase2_views import (
+        is_assigned_team_member,
+        has_clean_coi,
+        is_dossier_dispatched,
+        is_initial_visit_plan_dispatched_to_chair,
+    )
 
     application = get_object_or_404(AccreditationApplication, pk=pk)
 
@@ -1093,10 +1454,15 @@ def external_rubrics_evaluation(request, pk):
 
     if not is_dossier_dispatched(application):
         return HttpResponseForbidden(
-            "بانتظار اعتماد خطة الزيارة وإرسال التقييم الذاتي والشواهد من قِبل مدير عام التقييم والمراجعة الخارجية أولاً."
+            "بانتظار إرسال التقييم الذاتي والشواهد من سكرتارية الأمانة العامة أولاً."
         )
 
-    indicators = StandardIndicator.objects.filter(category__track=application.track).select_related('category').order_by('category__order', 'order')
+    if not is_initial_visit_plan_dispatched_to_chair(application):
+        return HttpResponseForbidden(
+            "لا يمكن تعبئة استمارة التقييم المعياري ومطابقة الشواهد إلا بعد إرسال أول خطة زيارة (الزيارة الأولية ومطابقة التقييم الذاتي والشواهد) من سكرتارية الأمانة العامة."
+        )
+
+    indicators = application.get_applicable_indicators()
 
     if request.method == 'POST':
         for ind in indicators:
@@ -1151,13 +1517,16 @@ def external_report_manage(request, pk):
         return redirect('core_dashboard')
 
     # Only reviewers assigned to this panel may open the report, and only after
-    # a clean conflict-of-interest declaration.
+    # Secretariat dispatch + clean conflict-of-interest declaration + dossier dispatch.
     if not _verify_reviewer_access(request, application):
-        messages.error(request, "غير مصرح لك: لست عضواً في لجنة المحكمين المكلفة بهذا الطلب.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك: لست عضواً في لجنة المحكمين المكلفة بهذا الطلب أو لم يتم توجيه التكليف بعد.")
     if not _verify_reviewer_coi_clean(request, application):
         messages.warning(request, "يجب توقيع إقرار النزاهة وخلو تعارض المصالح قبل الاطلاع على تقرير المراجعة الخارجية.")
         return redirect('accreditation:coi_declare', pk=application.pk)
+    if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
+        from .phase2_views import is_dossier_dispatched
+        if not is_dossier_dispatched(application):
+            return HttpResponseForbidden("لا يمكن الوصول إلى تقرير المراجعة الخارجية قبل إرسال الملف والشواهد من سكرتارية الأمانة العامة.")
 
     review_team = getattr(application, 'review_team', None)
     is_report_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
@@ -1192,8 +1561,13 @@ def external_report_manage(request, pk):
         action = request.POST.get('action')
         
         if action in ['save_draft', 'send_modification_report']:
-            if not (is_panel_reviewer or is_report_admin):
-                return HttpResponseForbidden("صياغة مسودة التقرير وتقرير الملاحظات خاصة بأعضاء لجنة المحكمين المكلفة بهذا الطلب فقط.")
+            # STRICT CHAIR-ONLY: regular team members cannot unlock SSR or dispatch official modification reports!
+            if not (is_panel_chair or is_report_admin):
+                return HttpResponseForbidden("صياغة وإرسال مسودة التقرير وتقرير الملاحظات للمؤسسة محصور برئيس فريق التقييم الخارجي المكلف بهذا الطلب فقط.")
+            if is_panel_chair and not is_report_admin:
+                from .phase2_views import is_initial_visit_plan_dispatched_to_chair
+                if not is_initial_visit_plan_dispatched_to_chair(application):
+                    return HttpResponseForbidden("لا يمكن إصدار مسودة تقرير المراجعة قبل إرسال خطة الزيارة الأولية من سكرتارية الأمانة العامة.")
 
             report.draft_executive_summary = request.POST.get('draft_executive_summary', '')
             report.draft_findings_per_standard = request.POST.get('draft_findings_per_standard', '')
@@ -1282,27 +1656,17 @@ def external_report_manage(request, pk):
                 extra_recipients=extra_list
             )
 
-            # Also notify DG_EVALUATION & Secretariat users
-            secretariat_users = User.objects.filter(
-                role__in=[
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.ADMIN,
-                ],
-                is_active=True,
-                approval_status=User.ApprovalStatus.APPROVED
-            )
-            for sec in secretariat_users:
+            # Route Council notification strictly through Unified Secretariat Central Hub (Section 3)
+            from .phase2_views import get_council_secretary_users
+            for sec in get_council_secretary_users():
                 send_notification(
                     user=sec,
-                    title=f"إحالة تقرير ملاحظات المقيم الخارجي للمؤسسة: {application.application_number}",
+                    title=f"إحالة مسودة تقرير المقيم الخارجي للمؤسسة (المخرج 6): {application.application_number}",
                     message=(
-                        f"أحال المقيم الخارجي تقرير الملاحظات ومسودة المراجعة للطلب ({application.application_number}) "
-                        f"إلى مؤسسة ({application.institution.name}) لتعديل التقييم الذاتي وممارسة حق الرد حتى ({deadline_str})."
+                        f"أحال رئيس فريق التقييم الخارجي مسودة التقرير وطلب التعديل للطلب ({application.application_number}) "
+                        f"إلى مؤسسة ({application.institution.name}) لممارسة حق الرد حتى ({deadline_str})."
                     ),
-                    url=f"/accreditation/{application.pk}/external-report/"
+                    url="/accreditation/secretariat-hub/?section=3"
                 )
         
         elif action == 'submit_institution_reply':
@@ -1310,16 +1674,28 @@ def external_report_manage(request, pk):
                 return HttpResponseForbidden("غير مصرح لأعضاء المجلس أو الأمانة الفنية أو المحكمين بتقديم رد المؤسسة الرسمي.")
 
             is_owner_officer = (
-                request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT]
-                and request.user.institution_id == application.institution_id
+                request.user.role in [
+                    User.Roles.INSTITUTION_OFFICER,
+                    User.Roles.COLLEGE_QUALITY_OFFICER,
+                    User.Roles.COLLEGE_DEAN,
+                    User.Roles.UNIVERSITY_PRESIDENT,
+                ]
+                and _verify_tenant_access(request, application)
             )
             is_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
             if not (is_owner_officer or is_admin):
-                return HttpResponseForbidden("ممارسة حق الرد مخصص لممثل المؤسسة التعليمية فقط.")
+                return HttpResponseForbidden("ممارسة حق الرد مخصص لممثل المؤسسة أو الكلية التعليمية المعنية فقط.")
+
+            reply_file = request.FILES.get('institution_reply_file')
+            if reply_file:
+                is_valid_f, err_f = _validate_uploaded_file(reply_file)
+                if not is_valid_f:
+                    messages.error(request, err_f)
+                    return redirect('accreditation:external_report_manage', pk=application.pk)
 
             report.institution_reply_text = request.POST.get('institution_reply_text', '')
-            if request.FILES.get('institution_reply_file'):
-                report.institution_reply_file = request.FILES.get('institution_reply_file')
+            if reply_file:
+                report.institution_reply_file = reply_file
             report.institution_reply_date = timezone.now()
             report.save()
 
@@ -1374,26 +1750,22 @@ def external_report_manage(request, pk):
                     url=f"/accreditation/{application.pk}/external-report/"
                 )
 
-            secretariat_users = User.objects.filter(
-                role__in=[
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.ADMIN,
-                ],
-                is_active=True,
-                approval_status=User.ApprovalStatus.APPROVED
-            )
-            for sec in secretariat_users:
+            # Sync Institution Right-to-Reply into Unified Secretariat Central Hub (Section 2)
+            from .phase2_views import get_council_secretary_users
+            hub = SecretariatHubState.for_app(application)
+            hub.uni_reply_received_at = timezone.now()
+            hub.uni_reply_notes = f"[حق الرد الرسمي على مسودة التقرير]: {report.institution_reply_text[:400]}"
+            hub.save(update_fields=['uni_reply_received_at', 'uni_reply_notes', 'updated_at'])
+
+            for sec in get_council_secretary_users():
                 send_notification(
                     user=sec,
-                    title=f"استلام رد المؤسسة والتقييم الذاتي المعدل: {application.application_number}",
+                    title=f"استلام رد المؤسسة الرسمي (حق الرد): {application.application_number}",
                     message=(
                         f"قدمت مؤسسة ({application.institution.name}) ردها الرسمي والنسخة المعدلة من التقييم الذاتي "
-                        f"على ملاحظات المقيم الخارجي للطلب ({application.application_number}) وتم حفظها في مكتبتكم."
+                        f"على مسودة تقرير المقيم الخارجي للطلب ({application.application_number}). يُعرض في القسم الثاني بالسكرتارية."
                     ),
-                    url=f"/accreditation/{application.pk}/external-report/"
+                    url="/accreditation/secretariat-hub/?section=2"
                 )
         
         elif action in ['finalize_report', 'send_to_dg_evaluation']:
@@ -1405,54 +1777,87 @@ def external_report_manage(request, pk):
             report.final_recommendation = request.POST.get('final_recommendation', ExternalReviewReport.FinalRecommendation.FULL_ACCREDITATION)
             report.final_submitted_to_council_date = timezone.now()
             report.save()
-            
+
+            # Sync with Deliverable 7 (12-section FinalExternalEvaluationReport) & Unified Secretariat Hub (Section 3)
+            from .models import FinalExternalEvaluationReport
+            from .phase2_views import get_council_secretary_users
+            rec_map = {
+                ExternalReviewReport.FinalRecommendation.FULL_ACCREDITATION: FinalExternalEvaluationReport.RecommendationType.FULL_ACCREDITATION,
+                ExternalReviewReport.FinalRecommendation.CONDITIONAL_ACCREDITATION: FinalExternalEvaluationReport.RecommendationType.CONDITIONAL_ACCREDITATION,
+                ExternalReviewReport.FinalRecommendation.POSTPONE_OR_DENY: FinalExternalEvaluationReport.RecommendationType.DENIAL_OR_POSTPONEMENT,
+            }
+            final_12, _ = FinalExternalEvaluationReport.objects.get_or_create(
+                application=application,
+                defaults={
+                    'cover_title': f"التقرير النهائي للتقييم الخارجي — {application.institution.name} ({application.application_number})",
+                    'academic_year': application.academic_year or '2025/2026',
+                    'executive_summary': report.final_report_text or report.draft_executive_summary,
+                    'team_composition_and_expertise': 'فريق المراجعين الخارجيين المعتمد',
+                    'evaluation_methodology': 'المراجعة المكتبية، الزيارة الميدانية، وحق الرد المؤسسي.',
+                    'standards_evaluation_results': report.draft_findings_per_standard or 'مراجعة المعايير والمؤشرات المعتمدة.',
+                    'evidence_analysis': f"تم تدقيق ({application.evidences.count()}) شاهد.",
+                    'key_strengths': report.preliminary_strengths or 'نقاط القوة المرصودة في التقرير.',
+                    'deficiencies_and_gaps': report.preliminary_gaps or 'الفجوات المرصودة.',
+                    'actionable_recommendations': report.team_response_to_reply or 'التوصيات التحسينية.',
+                    'technical_opinion': report.final_report_text,
+                },
+            )
+            final_12.executive_summary = report.final_report_text or final_12.executive_summary
+            final_12.technical_opinion = report.final_report_text or final_12.technical_opinion
+            final_12.final_recommendation = rec_map.get(report.final_recommendation, final_12.final_recommendation)
+            final_12.is_signed_by_chair = True
+            final_12.chair_signature_date = timezone.now()
+            final_12.team_concurrence_confirmed = True
+            if final_12.workflow_stage == FinalExternalEvaluationReport.WorkflowStep.DRAFT:
+                final_12.workflow_stage = FinalExternalEvaluationReport.WorkflowStep.SUBMITTED_TO_DG
+                final_12.submitted_to_dg_at = timezone.now()
+            final_12.save()
+
+            hub = SecretariatHubState.for_app(application)
+            hub.final_report_status = SecretariatHubState.ExternalReportBrokerStatus.RECEIVED_FROM_CHAIR
+            hub.save(update_fields=['final_report_status', 'updated_at'])
+
             try:
                 WorkflowEngine.execute_transition(
                     application=application,
                     target_status=ApplicationStatus.FINAL_REPORT_READY,
                     user=request.user,
-                    reason=f"اعتماد وإرسال تقرير التقييم الخارجي النهائي لمدير عام التقييم والمراجعة الخارجية بتوصية: {report.get_final_recommendation_display()}",
+                    reason=f"اعتماد وإرسال تقرير التقييم الخارجي النهائي إلى سكرتارية الأمانة العامة (القسم 3) بتوصية: {report.get_final_recommendation_display()}",
                     request=request
                 )
-                messages.success(request, "تم حفظ وإرسال تقرير التقييم الخارجي النهائي رسمياً إلى مدير عام التقييم والمراجعة الخارجية وحفظه في المكتبة.")
+                messages.success(request, "تم حفظ وإرسال تقرير التقييم الخارجي النهائي ومزامنته مع الوثيقة ذات الـ 12 قسماً إلى سكرتارية الأمانة العامة (القسم الثالث).")
             except ValidationError as e:
                 messages.warning(request, f"{e.message}")
 
-            # Sync External Evaluation Report + Original SSR + Modified SSR into DG_EVALUATION's My Library
             try:
                 from apps.accounts.library_service import sync_system_assets_to_library
                 sync_system_assets_to_library()
             except Exception:
                 pass
 
-            # Notify DG_EVALUATION & Secretariat of Final External Evaluation Report Submission
-            secretariat_users = User.objects.filter(
-                role__in=[
-                    User.Roles.DG_EVALUATION,
-                    User.Roles.COUNCIL_SECRETARY_GENERAL,
-                    User.Roles.COUNCIL_SECRETARY,
-                    User.Roles.DG_ACCREDITATION,
-                    User.Roles.ADMIN,
-                ],
-                is_active=True,
-                approval_status=User.ApprovalStatus.APPROVED
-            )
-            for sec in secretariat_users:
+            # Route strictly through Unified Secretariat Central Hub (Section 3)
+            for sec in get_council_secretary_users():
                 send_notification(
                     user=sec,
-                    title=f"تم إرسال التقييم الخارجي النهائي من المقيم الخارجي: {application.application_number}",
+                    title=f"وصول التقرير النهائي للتقييم الخارجي (المخرج 7): {application.application_number}",
                     message=(
-                        f"قام المقيم الخارجي بحفظ وإرسال تقرير التقييم الخارجي النهائي للطلب "
-                        f"({application.application_number}) الخاص بـ ({application.institution.name}) "
-                        f"بتوصية ({report.get_final_recommendation_display()}). "
-                        f"تم حفظ تقرير التقييم الخارجي في مكتبتكم بجانب تقرير التقييم الذاتي (الأصلي والمعدل). اضغط لفتح تقرير التقييم الخارجي."
+                        f"اعتمد رئيس فريق التقييم الخارجي وأرسل التقرير النهائي للطلب ({application.application_number}) "
+                        f"الخاص بـ ({application.institution.name}) بتوصية ({report.get_final_recommendation_display()}). "
+                        f"يُعرض التقرير في القسم الثالث بسكرتارية الأمانة لحفظه أو إرساله لمدير عام التقييم."
                     ),
-                    url=f"/accreditation/{application.pk}/external-report/"
+                    url="/accreditation/secretariat-hub/?section=3"
                 )
 
         return redirect('accreditation:application_detail', pk=application.pk)
 
-    return render(request, 'accreditation/external_report.html', {'app': application, 'report': report, 'is_locked_final': is_locked_final})
+    return render(request, 'accreditation/external_report.html', {
+        'app': application,
+        'report': report,
+        'is_locked_final': is_locked_final,
+        'is_panel_chair': is_panel_chair,
+        'is_panel_reviewer': is_panel_reviewer,
+        'can_edit_external_report': bool(is_panel_chair or is_report_admin),
+    })
 
 @login_required
 def grievance_create(request, pk):
@@ -1467,14 +1872,27 @@ def grievance_create(request, pk):
         messages.error(request, "غير مصرح لك بتقديم تظلم على هذا الطلب.")
         return redirect('core_dashboard')
 
-    is_owner_officer = (request.user.role in [User.Roles.INSTITUTION_OFFICER, User.Roles.UNIVERSITY_PRESIDENT] and request.user.institution_id == application.institution_id)
+    is_owner_officer = (
+        request.user.role in [
+            User.Roles.INSTITUTION_OFFICER,
+            User.Roles.COLLEGE_QUALITY_OFFICER,
+            User.Roles.COLLEGE_DEAN,
+            User.Roles.UNIVERSITY_PRESIDENT,
+        ]
+        and _verify_tenant_access(request, application)
+    )
     is_admin = request.user.is_superuser or request.user.role == User.Roles.ADMIN
     if not (is_owner_officer or is_admin):
-        return HttpResponseForbidden("تقديم التظلمات الرسمية متاح فقط لرئيس الجامعة وممثل المؤسسة التعليمية المعتمد.")
+        return HttpResponseForbidden("تقديم التظلمات الرسمية متاح فقط لرئيس الجامعة أو عميد الكلية وممثل الجودة المعتمد للمؤسسة.")
 
     if request.method == 'POST':
         grounds = request.POST.get('grounds_of_appeal', '').strip()
         doc_file = request.FILES.get('supporting_document')
+        if doc_file:
+            is_valid_f, err_f = _validate_uploaded_file(doc_file)
+            if not is_valid_f:
+                messages.error(request, err_f)
+                return redirect('accreditation:grievance_create', pk=application.pk)
         appeal_num = f"GRV-2026-{GrievanceAppeal.objects.count()+1:03d}"
 
         with transaction.atomic():
@@ -1582,17 +2000,13 @@ def grievance_review(request, pk):
         request.user.role in [
             User.Roles.COUNCIL_CHAIRMAN,
             User.Roles.COUNCIL_VICE_CHAIRMAN,
-            User.Roles.BOARD_MEMBER,
-            User.Roles.GRIEVANCE_COMMITTEE_MEMBER,
             User.Roles.ADMIN
         ]
-        or request.user.has_perm_code('can_finalize_collective_decision')
         or request.user.is_superuser
     )
 
     if not (can_review_legal or can_resolve_board):
-        messages.error(request, "غير مصرح لك: فحص ونظر التظلمات مقتصر على لجنة التظلمات المستقلة ومجلس إدارة المجلس.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك: فحص ونظر التظلمات مقتصر على لجنة التظلمات المستقلة ورئاسة مجلس الاعتماد.")
 
     # Committee Independence Guard: Any reviewer who participated in the original evaluation cannot review/adjudicate the grievance
     if hasattr(grievance.application, 'review_team') and not request.user.is_superuser:
@@ -1600,13 +2014,29 @@ def grievance_review(request, pk):
         if rt.chairperson_id == request.user.id or rt.members.filter(user=request.user).exists():
             return HttpResponseForbidden("غير مصرح لك: يمتنع قانوناً على من شارك في تقييم الطلب الأصلي المشاركة في فحص أو البت في التظلم المرفوع ضده (مبدأ حياد واستقلالية لجنة التظلمات).")
 
+    # CB-2: Terminal lock on already resolved grievances
+    resolved_statuses = {
+        GrievanceAppeal.AppealStatus.ACCEPTED_RECONSIDERATION,
+        GrievanceAppeal.AppealStatus.DECISION_MODIFIED,
+        GrievanceAppeal.AppealStatus.REJECTED_DECISION_UPHELD,
+    }
+
     if request.method == 'POST':
+        if grievance.status in resolved_statuses and not request.user.is_superuser:
+            return HttpResponseForbidden("صدر قرار مجلس الإدارة النهائي في هذا التظلم ولا يمكن تعديله.")
+
         action = request.POST.get('action')
         from apps.decisions.models import SovereignTransaction
 
         if action == 'save_legal_report' and can_review_legal:
             legal_report = request.POST.get('committee_report', '').strip()
             chair_report_file = request.FILES.get('committee_chair_report')
+
+            if chair_report_file:
+                ok_f, err_f = _validate_uploaded_file(chair_report_file)
+                if not ok_f:
+                    messages.error(request, err_f)
+                    return redirect('accreditation:grievance_review', pk=grievance.pk)
 
             grievance.committee_report = legal_report
             if chair_report_file:
@@ -1791,8 +2221,9 @@ def application_timeline(request, pk):
     application = get_object_or_404(AccreditationApplication, pk=pk)
     
     if not _verify_tenant_access(request, application):
-        messages.error(request, "غير مصرح لك بالوصول لهذا السجل.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك بالوصول لهذا السجل.")
+    if not _verify_reviewer_access(request, application):
+        return HttpResponseForbidden("غير مصرح لك: لست عضواً في لجنة المحكمين المكلفة بهذا الملف.")
 
     history = application.status_history.select_related('changed_by').all().order_by('-created_at')
     return render(request, 'accreditation/timeline.html', {'app': application, 'history': history})
@@ -1952,17 +2383,18 @@ def board_applications_list(request):
 
     applications = AccreditationApplication.objects.select_related(
         'institution', 'program', 'applicant_user', 'standard_version'
-    ).all().order_by('-created_at')
+    ).exclude(status=ApplicationStatus.DRAFT).order_by('-created_at')
 
     if status_filter:
         applications = applications.filter(status=status_filter)
     if track_filter:
         applications = applications.filter(track=track_filter)
     if search_q:
+        from django.db.models import Q
         applications = applications.filter(
-            models.Q(application_number__icontains=search_q) |
-            models.Q(institution__name__icontains=search_q) |
-            models.Q(program__name__icontains=search_q)
+            Q(application_number__icontains=search_q) |
+            Q(institution__name__icontains=search_q) |
+            Q(program__name__icontains=search_q)
         )
 
     pending_review_count = AccreditationApplication.objects.filter(status=ApplicationStatus.PENDING_REVIEW).count()
@@ -2217,11 +2649,8 @@ def self_study_indicators_edit(request, pk):
 
     ssr, _ = SelfStudyReport.objects.get_or_create(application=application)
 
-    # Determine indicators by application track and standard version
-    track_to_query = application.track
-    categories = StandardCategory.objects.filter(track=track_to_query, is_active=True).prefetch_related('indicators').order_by('order')
-    if not categories.exists() and application.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
-        categories = StandardCategory.objects.filter(track=AccreditationTrackType.PROGRAMMATIC, is_active=True).prefetch_related('indicators').order_by('order')
+    # Determine indicators strictly by application's bound StandardVersion & academic sector
+    categories = application.get_applicable_categories()
 
     all_indicators = []
     for cat in categories:
@@ -2231,7 +2660,7 @@ def self_study_indicators_edit(request, pk):
     total_indicators_count = len(all_indicators)
 
     if request.method == 'POST':
-        if ssr.is_locked and not is_admin:
+        if ssr.is_locked and not request.user.is_superuser:
             messages.error(request, "تقرير التقييم الذاتي مغلق رسمياً بعد الإرسال ولا يمكن تعديله.")
             return redirect('accreditation:self_study_report_view', pk=application.pk)
 
@@ -2279,6 +2708,7 @@ def self_study_indicators_edit(request, pk):
             ssr.save()
 
             is_external_mod = application.status in [
+                ApplicationStatus.SITE_VISIT_SCHEDULED,
                 ApplicationStatus.DRAFT_REPORT_ISSUED,
                 ApplicationStatus.WAITING_INSTITUTION_RESPONSE,
                 ApplicationStatus.RESPONSE_SUBMITTED,
@@ -2303,25 +2733,28 @@ def self_study_indicators_edit(request, pk):
                 except Exception:
                     pass
 
-                from apps.site_visits.services import get_panel_reviewers
-                for rev in get_panel_reviewers(application):
+                # Route modified SSR through Unified Secretariat Hub (القسم 2: تقارير وردود الجامعات)
+                hub = SecretariatHubState.for_app(application)
+                hub.uni_reply_received_at = timezone.now()
+                hub.uni_reply_notes = f"تم تعديل وإعادة إرسال التقييم الذاتي استجابةً لملاحظات المقيم الخارجي ({application.evidences.count()} شاهد)."
+                hub.save(update_fields=['uni_reply_received_at', 'uni_reply_notes', 'updated_at'])
+
+                for sec in get_council_secretary_users():
                     send_notification(
-                        user=rev,
-                        title=f"تم تعديل وإرسال التقييم الذاتي بناءً على ملاحظاتكم: {application.application_number}",
-                        message=f"قامت مؤسسة ({application.institution.name}) بتعديل تقرير التقييم الذاتي للطلب ({application.application_number}) استجابةً لملاحظاتكم. اضغط لفتح تقرير التقييم الذاتي المعدل.",
-                        url=f"/accreditation/{application.pk}/self-study/report/"
+                        user=sec,
+                        title=f"وصول النسخة المعدلة للتقييم الذاتي والشواهد من جامعة ({application.institution.name})",
+                        message=(
+                            f"أرسل مسؤول جودة ({application.institution.name}) النسخة المعدلة من تقرير التقييم الذاتي "
+                            f"وبنك الشواهد ({application.evidences.count()} شاهد) للطلب ({application.application_number}) "
+                            f"استجابةً لملاحظات التقييم الخارجي. يُعرض في القسم الثاني (إدارة تقارير الجامعات)."
+                        ),
+                        url="/accreditation/secretariat-hub/?section=2",
                     )
-                for st in User.objects.filter(role__in=[User.Roles.DG_EVALUATION, User.Roles.DG_ACCREDITATION, User.Roles.COUNCIL_SECRETARY_GENERAL], is_active=True):
-                    send_notification(
-                        user=st,
-                        title=f"تم إرسال التقييم الذاتي المعدل بعد ملاحظات المقيم الخارجي: {application.application_number}",
-                        message=f"أرسلت مؤسسة ({application.institution.name}) النسخة المعدلة من تقرير التقييم الذاتي للطلب ({application.application_number}) وتم حفظها في مكتبتكم بجانب النسخة الأصلية.",
-                        url=f"/accreditation/{application.pk}/self-study/report/"
-                    )
-                messages.success(request, "تم بنجاح حفظ وإرسال النسخة المعدلة من تقرير التقييم الذاتي للمقيم الخارجي ومدير عام التقييم والمراجعة الخارجية.")
+                messages.success(request, "تم بنجاح حفظ وإرسال النسخة المعدلة من تقرير التقييم الذاتي والشواهد إلى سكرتارية الأمانة العامة (القسم الثاني).")
                 return redirect('accreditation:self_study_report_view', pk=application.pk)
 
             if application.status != ApplicationStatus.SELF_EVALUATION_SUBMITTED:
+                prev_status = application.status
                 application.status = ApplicationStatus.SELF_EVALUATION_SUBMITTED
                 application.current_stage = StageChoices.STAGE_2
                 application.save()
@@ -2330,10 +2763,10 @@ def self_study_indicators_edit(request, pk):
                     application=application,
                     from_stage=StageChoices.STAGE_1,
                     to_stage=StageChoices.STAGE_2,
-                    from_status=ApplicationStatus.SELF_EVALUATION_IN_PROGRESS,
+                    from_status=prev_status,
                     to_status=ApplicationStatus.SELF_EVALUATION_SUBMITTED,
                     changed_by=request.user,
-                    reason="تسليم التقييم الذاتي المكتمل رسمياً للمجلس وبدء الفحص المكتبي"
+                    reason="تسليم التقييم الذاتي المكتمل والأدلة والشواهد رسمياً إلى سكرتارية الأمانة العامة"
                 )
 
                 record_audit_log(
@@ -2341,7 +2774,7 @@ def self_study_indicators_edit(request, pk):
                     action='SELF_EVALUATION_SUBMITTED',
                     target_model='SelfStudyReport',
                     target_id=ssr.pk,
-                    details=f"تسليم تقرير الدراسة والتقييم الذاتي للطلب ({application.application_number})",
+                    details=f"تسليم تقرير الدراسة والتقييم الذاتي والشواهد للطلب ({application.application_number})",
                     request=request
                 )
 
@@ -2351,51 +2784,59 @@ def self_study_indicators_edit(request, pk):
                 except Exception:
                     pass
 
-                # Phase 2 Strict Notifications: EXCLUSIVELY to DG_ACCREDITATION + COUNCIL_SECRETARY ONLY
-                eff_college = application.effective_college
-                college_part = f" - {eff_college.name}" if eff_college else ""
-                for dg_acc in get_dg_accreditation_users():
-                    send_notification(
-                        user=dg_acc,
-                        title=f"وصول التقييم الذاتي والأدلة والشواهد: {application.institution.name}",
-                        message=(
-                            f"أرسل مسؤول جودة ({application.institution.name}){college_part} التقييم الذاتي (SSR) "
-                            f"وبنك الشواهد ({application.evidences.count()} شاهد) للطلب رقم ({application.application_number}). "
-                            f"اضغط للاطلاع وإحالة التقييم الذاتي والشواهد وتقرير الطلب إلى مدير عام التقييم والمراجعة الخارجية."
-                        ),
-                        url=f"/accreditation/{application.pk}/self-study/report/",
-                    )
-                for sec in get_council_secretary_users():
-                    send_notification(
-                        user=sec,
-                        title=f"إحالة تقييم ذاتي وشواهد للفحص المكتبي: {application.institution.name}",
-                        message=(
-                            f"وصل ملف التقييم الذاتي والشواهد ({application.evidences.count()} شاهد) "
-                            f"من ({application.institution.name}){college_part} للطلب رقم ({application.application_number}) "
-                            f"لإجراء الفحص المكتبي."
-                        ),
-                        url=f"/accreditation/{application.pk}/desk-review/",
-                    )
+            # ALWAYS Update Unified Secretariat Central Hub (القسم 2: إدارة تقارير الجامعات)
+            hub = SecretariatHubState.for_app(application)
+            hub.uni_report_status = SecretariatHubState.UniReportStatus.SSR_RECEIVED_FROM_UNI
+            hub.ssr_received_at = timezone.now()
+            hub.save(update_fields=['uni_report_status', 'ssr_received_at', 'updated_at'])
 
-                try:
-                    from apps.decisions.models import SovereignTransaction
-                    SovereignTransaction.record_lifecycle_movement(
-                        transaction_type=SovereignTransaction.TransactionType.SELF_STUDY_SUBMISSION,
-                        subject=f"تسليم تقرير التقييم الذاتي والشواهد ({application.application_number})",
-                        description=f"تسليم تقرير التقييم الذاتي المكتمل لطلب ({application.application_number}) من مؤسسة ({application.institution.name}).",
-                        sender=request.user,
-                        sending_authority=application.institution.name,
-                        receiving_authority="الإدارة العامة للاعتماد والتراخيص - الأمانة الفنية",
-                        status=SovereignTransaction.TransactionStatus.SUBMITTED,
-                        action_reason="تسليم رسمي لتقرير الدراسة الذاتية وبنك الشواهد",
-                        from_status=ApplicationStatus.SELF_EVALUATION_IN_PROGRESS,
-                        application=application,
-                        prefix='SSR',
-                    )
-                except Exception:
-                    pass
+            try:
+                from .secretariat_hub_views import _log_sec_action
+                _log_sec_action(
+                    section_number=2,
+                    action_code='UNI_SSR_SUBMITTED',
+                    title=f"وصول تقرير التقييم الذاتي والشواهد ({application.evidences.count()} شاهد) من ({application.institution.name})",
+                    actor=request.user,
+                    application=application,
+                    target_role=User.Roles.COUNCIL_SECRETARY,
+                )
+            except Exception:
+                pass
 
-            messages.success(request, "تم بنجاح إرسال تقرير التقييم الذاتي رسمياً إلى مجلس الاعتماد الأكاديمي، وتم قفل التعديل وبدء مرحلة الفحص المكتبي.")
+            # STRICT Hub & Spoke Notification: EXCLUSIVELY to Unified Council Secretariat (القسم 2) ONLY
+            eff_college = application.effective_college
+            college_part = f" - {eff_college.name}" if eff_college else ""
+            for sec in get_council_secretary_users():
+                send_notification(
+                    user=sec,
+                    title=f"وصول تقرير التقييم الذاتي والشواهد من جامعة: {application.institution.name}",
+                    message=(
+                        f"أرسل مسؤول جودة ({application.institution.name}){college_part} التقييم الذاتي (SSR) "
+                        f"وبنك الأدلة والشواهد ({application.evidences.count()} شاهد) للطلب رقم ({application.application_number}). "
+                        f"يُعرض التقرير والشواهد في القسم الثاني (إدارة تقارير الجامعات) لإحالته إلى الفحص المكتبي."
+                    ),
+                    url="/accreditation/secretariat-hub/?section=2",
+                )
+
+            try:
+                from apps.decisions.models import SovereignTransaction
+                SovereignTransaction.record_lifecycle_movement(
+                    transaction_type=SovereignTransaction.TransactionType.SELF_STUDY_SUBMISSION,
+                    subject=f"تسليم تقرير التقييم الذاتي والشواهد ({application.application_number})",
+                    description=f"تسليم تقرير التقييم الذاتي المكتمل وبنك الشواهد ({application.evidences.count()} شاهد) لطلب ({application.application_number}) من مؤسسة ({application.institution.name}).",
+                    sender=request.user,
+                    sending_authority=application.institution.name,
+                    receiving_authority="سكرتارية الأمانة العامة الموحدة - القسم الثاني",
+                    status=SovereignTransaction.TransactionStatus.SUBMITTED,
+                    action_reason="تسليم رسمي لتقرير الدراسة الذاتية وبنك الشواهد",
+                    from_status=ApplicationStatus.SELF_EVALUATION_IN_PROGRESS,
+                    application=application,
+                    prefix='SSR',
+                )
+            except Exception:
+                pass
+
+            messages.success(request, "تم بنجاح إرسال تقرير التقييم الذاتي والأدلة والشواهد رسمياً إلى سكرتارية الأمانة العامة (القسم الثاني: إدارة تقارير الجامعات)، وتم قفل التعديل.")
             return redirect('accreditation:self_study_report_view', pk=application.pk)
 
         else:
@@ -2460,9 +2901,7 @@ def self_study_report_view(request, pk):
             request=request
         )
 
-    categories = StandardCategory.objects.filter(track=application.track, is_active=True).prefetch_related('indicators').order_by('order')
-    if not categories.exists() and application.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
-        categories = StandardCategory.objects.filter(track=AccreditationTrackType.PROGRAMMATIC, is_active=True).prefetch_related('indicators').order_by('order')
+    categories = application.get_applicable_categories()
 
     responses = {
         r.indicator_id: r for r in SelfStudyIndicatorResponse.objects.filter(report=ssr).select_related('indicator')
@@ -2498,6 +2937,18 @@ def self_study_report_view(request, pk):
         ]
     )
 
+    from .phase2_views import (
+        is_assigned_chairperson,
+        is_assigned_team_member,
+        is_initial_visit_plan_dispatched_to_chair,
+    )
+    from apps.site_visits.models import SiteVisitSchedule
+    is_panel_chair = is_assigned_chairperson(request.user, application)
+    is_panel_member = is_assigned_team_member(request.user, application) and not is_panel_chair
+    visit_plan_ready = is_initial_visit_plan_dispatched_to_chair(application)
+    visit_schedule = SiteVisitSchedule.objects.filter(application=application).first()
+    my_assigned_tasks = application.reviewer_tasks.filter(assigned_to=request.user) if is_panel_member else []
+
     context = {
         'app': application,
         'ssr': ssr,
@@ -2507,6 +2958,11 @@ def self_study_report_view(request, pk):
         'can_dg_refer_to_evaluation': can_dg_refer_to_evaluation,
         'can_dg_assign_team': can_dg_assign_team,
         'can_sec_desk_review': can_sec_desk_review,
+        'is_panel_chair': is_panel_chair,
+        'is_panel_member': is_panel_member,
+        'visit_plan_ready': visit_plan_ready,
+        'visit_schedule': visit_schedule,
+        'my_assigned_tasks': my_assigned_tasks,
     }
     return render(request, 'accreditation/self_study_report_view.html', context)
 
@@ -2542,9 +2998,7 @@ def secretariat_comparison_dashboard(request, pk):
         return redirect('core_dashboard')
 
     ssr = getattr(application, 'self_study_report', None)
-    categories = StandardCategory.objects.filter(track=application.track, is_active=True).prefetch_related('indicators').order_by('order')
-    if not categories.exists() and application.track == AccreditationTrackType.MEDICAL_PROGRAMMATIC:
-        categories = StandardCategory.objects.filter(track=AccreditationTrackType.PROGRAMMATIC, is_active=True).prefetch_related('indicators').order_by('order')
+    categories = application.get_applicable_categories()
 
     ssr_responses = {}
     if ssr:
@@ -3053,8 +3507,15 @@ def ai_quality_analyzer_view(request, pk):
     )
 
     if not _verify_tenant_access(request, application):
-        messages.error(request, "غير مصرح لك بالوصول لتحليل هذا الطلب.")
-        return redirect('core_dashboard')
+        return HttpResponseForbidden("غير مصرح لك بالوصول لتحليل هذا الطلب.")
+    if not _verify_reviewer_access(request, application):
+        return HttpResponseForbidden("غير مصرح لك: لست عضواً في لجنة المحكمين المكلفة بهذا الملف.")
+    if not _verify_reviewer_coi_clean(request, application):
+        return HttpResponseForbidden("يجب توقيع إقرار النزاهة وخلو المصلحة أولاً قبل الوصول للمساعد الذكي لتحليل الفجوات.")
+    if request.user.role == User.Roles.EXTERNAL_REVIEWER and not request.user.is_staff:
+        from .phase2_views import is_dossier_dispatched
+        if not is_dossier_dispatched(application):
+            return HttpResponseForbidden("لا يمكن الاطلاع على تحليل الفجوات قبل إرسال الملف والشواهد من سكرتارية الأمانة العامة.")
 
     from apps.accreditation.ai_analyzer import AIQualityAnalyzer
     ai_analysis = AIQualityAnalyzer.analyze_application(application)

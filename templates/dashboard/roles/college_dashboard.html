@@ -6,7 +6,13 @@
 {% block content %}
 <!-- Top Header for College Dean & Quality Officer -->
 <div class="row mb-4 align-items-center">
-    <div class="col-lg-8">
+    <div class="col-lg-8 d-flex align-items-center gap-3">
+        {% if college.logo_url or institution.logo_url %}
+        <div class="bg-white border rounded-3 p-2 shadow-sm flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 70px; height: 70px;">
+            <img src="{{ college.logo_url|default:institution.logo_url }}" alt="شعار {{ college.name }}" style="max-width: 58px; max-height: 58px; object-fit: contain;">
+        </div>
+        {% endif %}
+        <div>
         <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
             <span class="badge bg-primary text-white px-3 py-1 fw-bold fs-6 shadow-sm">
                 <i class="fa-solid fa-landmark me-1"></i> {{ college.name }}
@@ -35,6 +41,7 @@
         <p class="text-muted mb-0 small">
             إدارة البرامج والأقسام الأكاديمية بالكلية، الإشراف على إعداد الشواهد والدراسات الذاتية البرامجية، ومتابعة جاهزية البرامج للاعتماد الأكاديمي الوطني.
         </p>
+        </div>
     </div>
     <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
         <div class="d-flex gap-2 justify-content-lg-end flex-wrap">
@@ -51,10 +58,25 @@
                 </ul>
             </div>
             {% endif %}
+            <a href="{% url 'institutions:licenses_vault' %}" class="btn btn-outline-success btn-sm fw-bold shadow-sm" title="شهادات تراخيص التعليم العالي الأولية والنهائية">
+                <i class="fa-solid fa-file-shield me-1"></i> شهادات التراخيص
+                <span class="badge bg-success ms-1">{{ vault_licenses_count|default:0 }}</span>
+            </a>
             {% if can_create_app %}
             <a href="{% url 'accreditation:application_create' %}?track=PROGRAMMATIC" class="btn btn-success btn-sm fw-bold shadow-sm">
                 <i class="fa-solid fa-file-circle-plus me-1"></i> إنشاء طلب اعتماد جديد
             </a>
+            {% endif %}
+            {% if can_manage_college_dean_ops %}
+            <a href="{% url 'accounts:branding_logos_hub' %}?scope=COLLEGE&id={{ college.pk }}" class="btn btn-outline-success btn-sm shadow-sm fw-bold">
+                <i class="fa-solid fa-shield-halved me-1"></i> شعار الكلية
+            </a>
+            <button type="button" class="btn btn-outline-dark btn-sm shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#editCollegeInfoModal">
+                <i class="fa-solid fa-pen-to-square me-1"></i> تعديل بيانات الكلية
+            </button>
+            <button type="button" class="btn btn-warning btn-sm shadow-sm fw-bold text-dark" data-bs-toggle="modal" data-bs-target="#assignCollegeQoModal">
+                <i class="fa-solid fa-user-check me-1"></i> تعيين مسؤول الجودة
+            </button>
             {% endif %}
             {% if can_edit %}
             <button type="button" class="btn btn-primary btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#addCollegeProgramModal">
@@ -109,12 +131,25 @@
         <div class="col-md-4">
             <i class="fa-solid fa-award text-warning me-2 fs-5"></i>
             مسؤول وحدة الجودة: <strong>{{ college.effective_quality_officer_name }}</strong>
-            {% if college.quality_officer_user %}<span class="badge bg-success ms-1">حساب مرتبط</span>{% endif %}
+            {% if college.quality_officer_user %}
+            <span class="badge bg-success ms-1">حساب مرتبط</span>
+            {% else %}
+            <span class="badge bg-warning text-dark ms-1">غير معيّن</span>
+            {% endif %}
+            {% if can_manage_college_dean_ops %}
+            <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-bold ms-2 py-0 px-2" data-bs-toggle="modal" data-bs-target="#assignCollegeQoModal">
+                <i class="fa-solid fa-user-gear me-1"></i> {% if college.quality_officer_user %}تغيير{% else %}تعيين{% endif %}
+            </button>
+            {% endif %}
         </div>
         <div class="col-md-4 text-md-end text-muted">
             <i class="fa-solid fa-envelope me-1"></i> {{ college.email|default:institution.official_email }}
             <span class="mx-2">•</span>
             <i class="fa-solid fa-phone me-1"></i> {{ college.phone|default:institution.official_phone }}
+            {% if college.establishment_year %}
+            <span class="mx-2">•</span>
+            <i class="fa-solid fa-calendar me-1"></i> {{ college.establishment_year }}
+            {% endif %}
         </div>
     </div>
 </div>
@@ -296,6 +331,11 @@
                     </td>
                     <td class="text-center">
                         <div class="btn-group">
+                            {% if can_edit %}
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editCollegeProgModal{{ item.program.pk }}" title="تعديل بيانات البرنامج">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            {% endif %}
                             {% if item.app %}
                             <a href="{% url 'accreditation:application_report' item.app.pk %}" class="btn btn-sm btn-primary" title="تقرير الطلب الرسمي">
                                 <i class="fa-solid fa-file-invoice me-1"></i> تقرير الطلب
@@ -308,7 +348,7 @@
                                 <i class="fa-solid fa-plus me-1"></i> طلب اعتماد
                             </a>
                             {% else %}
-                            <span class="text-muted small">ينشئه مسؤول الجودة</span>
+                            <span class="btn btn-sm btn-light disabled text-muted small">الاعتماد: مسؤول الجودة</span>
                             {% endif %}
                         </div>
                     </td>
@@ -349,9 +389,16 @@
                     <h6 class="fw-bold text-dark mb-0">
                         <i class="fa-solid fa-folder text-warning me-1"></i> قسم {{ dept.name }}
                     </h6>
-                    <span class="badge bg-light text-muted border">
-                        {{ dept.programs.count }} برامج
-                    </span>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="badge bg-light text-muted border">
+                            {{ dept.programs.count }} برامج
+                        </span>
+                        {% if can_edit %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-bs-toggle="modal" data-bs-target="#editCollegeDeptModal{{ dept.pk }}" title="تعديل بيانات القسم">
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        {% endif %}
+                    </div>
                 </div>
                 <div class="small text-muted mb-2">
                     <i class="fa-solid fa-user-tie me-1"></i> رئيس القسم: <strong>{{ dept.head_name|default:"غير محدد" }}</strong>
@@ -452,26 +499,57 @@
 <!-- Modal: Add Department to College -->
 {% if can_edit %}
 <div class="modal fade" id="addCollegeDeptModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form method="POST" action="{% url 'institutions:department_create' college.pk %}">
+            <form method="POST" action="{% url 'institutions:department_create' college.pk %}" enctype="multipart/form-data">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab=departments">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-folder-plus me-2"></i> إضافة قسم أكاديمي جديد - {{ college.name }}</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body text-start">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">اسم القسم الأكاديمي: <span class="text-danger">*</span></label>
-                        <input type="text" name="name" class="form-control" placeholder="مثال: قسم العلوم السريرية / قسم الهندسة المعمارية" required>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">اسم القسم الأكاديمي: <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control form-control-sm" placeholder="مثال: قسم العلوم السريرية / قسم الهندسة المعمارية" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">رئيس القسم:</label>
+                            <input type="text" name="head_name" class="form-control form-control-sm" placeholder="د. اسم رئيس القسم">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold small">سنة التأسيس:</label>
+                            <input type="number" name="establishment_year" class="form-control form-control-sm" placeholder="2026">
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">رئيس القسم:</label>
-                        <input type="text" name="head_name" class="form-control" placeholder="د. اسم رئيس القسم">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">سنة التأسيس:</label>
-                        <input type="number" name="establishment_year" class="form-control" placeholder="2018">
+                    <div class="card border-success bg-success bg-opacity-10 p-3">
+                        <h6 class="fw-bold text-success small mb-2">
+                            <i class="fa-solid fa-file-shield me-1"></i>
+                            الترخيص الوزاري النهائي لافتتاح القسم (إلزامي — اختر من خزنة التراخيص أو أرفق يدوياً)
+                        </h6>
+                        <div class="mb-2">
+                            <select name="selected_license_id" class="form-select form-select-sm" onchange="toggleCollegeManualLic('colDeptLic', this.value)">
+                                <option value="">-- اختيار من خزنة التراخيص النهائية السارية (أو أدخل يدوياً أدناه) --</option>
+                                {% for vlic in usable_final_licenses %}
+                                <option value="{{ vlic.id }}">[ترخيص نهائي] {{ vlic.license_number }} — {{ vlic.entity_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div id="colDeptLic_manual" class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">رقم الترخيص الوزاري</label>
+                                <input type="text" name="ministry_license_number" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold">تاريخ الترخيص</label>
+                                <input type="date" name="ministry_license_date" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold">وثيقة الترخيص (PDF/صورة)</label>
+                                <input type="file" name="ministry_license_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg" required>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -485,27 +563,52 @@
 
 <!-- Modal: Add Academic Program to College -->
 <div class="modal fade" id="addCollegeProgramModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form method="POST" action="{% url 'institutions:program_create' college.pk %}">
+            <form method="POST" action="{% url 'institutions:program_create' college.pk %}" enctype="multipart/form-data">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab=programs">
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-graduation-cap me-2"></i> إضافة برنامج أكاديمي جديد - {{ college.name }}</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body text-start">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">اسم البرنامج الأكاديمي: <span class="text-danger">*</span></label>
-                        <input type="text" name="name" class="form-control" placeholder="مثال: دكتور في الصيدلة (Pharm D)" required>
-                    </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">رمز البرنامج (الكود):</label>
-                            <input type="text" name="code" class="form-control font-monospace" placeholder="مثال: PROG-PHARM-01">
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold small">اسم البرنامج الأكاديمي: <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control form-control-sm" placeholder="مثال: دكتور في الصيدلة (Pharm D)" required>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">قرار فتح البرنامج (الوزارة):</label>
-                            <input type="text" name="ministry_approval_decree" class="form-control" placeholder="قرار وزاري رقم (15)...">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">رمز البرنامج (الكود):</label>
+                            <input type="text" name="code" class="form-control form-control-sm font-monospace" placeholder="PROG-PHARM-01">
+                        </div>
+                    </div>
+                    <div class="card border-success bg-success bg-opacity-10 p-3 mb-3">
+                        <h6 class="fw-bold text-success small mb-2">
+                            <i class="fa-solid fa-file-shield me-1"></i>
+                            الترخيص الوزاري النهائي لافتتاح البرنامج (إلزامي — اختر من خزنة التراخيص أو أرفق يدوياً)
+                        </h6>
+                        <div class="mb-2">
+                            <select name="selected_license_id" class="form-select form-select-sm" onchange="toggleCollegeManualLic('colProgLic', this.value)">
+                                <option value="">-- اختيار من خزنة التراخيص النهائية السارية (أو أدخل يدوياً أدناه) --</option>
+                                {% for vlic in usable_final_licenses %}
+                                <option value="{{ vlic.id }}">[ترخيص نهائي] {{ vlic.license_number }} — {{ vlic.entity_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div id="colProgLic_manual" class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">رقم قرار فتح البرنامج</label>
+                                <input type="text" name="ministry_approval_decree" class="form-control form-control-sm" placeholder="قرار وزاري رقم (15)..." required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold">تاريخ الترخيص</label>
+                                <input type="date" name="ministry_license_date" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-bold">وثيقة الترخيص (PDF/صورة)</label>
+                                <input type="file" name="ministry_license_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg" required>
+                            </div>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -555,6 +658,282 @@
         </div>
     </div>
 </div>
+<!-- Edit Modals for Departments (College Dean / QO / President) -->
+{% for dept in departments %}
+<div class="modal fade" id="editCollegeDeptModal{{ dept.pk }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:department_update' dept.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab=departments">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i> تعديل القسم الأكاديمي — {{ dept.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">اسم القسم الأكاديمي <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" value="{{ dept.name }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">رئيس القسم</label>
+                        <input type="text" name="head_name" class="form-control" value="{{ dept.head_name|default:'' }}" placeholder="أ.د / د. اسم رئيس القسم">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small">سنة التأسيس</label>
+                        <input type="number" name="establishment_year" class="form-control" value="{{ dept.establishment_year|default:'' }}" placeholder="2020">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-info text-white fw-bold">حفظ تعديلات القسم</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Edit Modals for Academic Programs (College Dean / QO / President) -->
+{% for prog in programs %}
+<div class="modal fade" id="editCollegeProgModal{{ prog.pk }}" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:program_update' prog.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab=programs">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i> تعديل بيانات البرنامج الأكاديمي — {{ prog.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-bold small">اسم البرنامج الأكاديمي <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control" value="{{ prog.name }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">رمز البرنامج (الكود)</label>
+                            <input type="text" name="code" class="form-control font-monospace" value="{{ prog.code|default:'' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">القسم الأكاديمي</label>
+                            <select name="department_id" class="form-select">
+                                <option value="">-- يتبع الكلية مباشرة --</option>
+                                {% for d in departments %}
+                                <option value="{{ d.pk }}" {% if prog.department_id == d.pk %}selected{% endif %}>قسم {{ d.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">رئيس القسم / منسق البرنامج</label>
+                            <input type="text" name="department_head" class="form-control" value="{{ prog.department_head|default:'' }}">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">الدرجة العلمية</label>
+                            <select name="degree_level" class="form-select">
+                                {% for val, lbl in degree_levels %}
+                                <option value="{{ val }}" {% if prog.degree_level == val %}selected{% endif %}>{{ lbl }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">نظام الدراسة</label>
+                            <select name="study_system" class="form-select">
+                                {% for val, lbl in study_systems %}
+                                <option value="{{ val }}" {% if prog.study_system == val %}selected{% endif %}>{{ lbl }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">مدة الدراسة (سنوات)</label>
+                            <input type="number" step="0.5" name="study_duration_years" class="form-control" value="{{ prog.study_duration_years|default:'4.0' }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">الساعات المعتمدة</label>
+                            <input type="number" name="total_credit_hours" class="form-control" value="{{ prog.total_credit_hours|default:'132' }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">الطلاب المقيدون</label>
+                            <input type="number" name="active_students_count" class="form-control" value="{{ prog.active_students_count|default:'0' }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">خريجو العام الماضي</label>
+                            <input type="number" name="graduates_count_last_year" class="form-control" value="{{ prog.graduates_count_last_year|default:'0' }}">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary fw-bold">حفظ تعديلات البرنامج</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+{% if can_manage_college_dean_ops %}
+<!-- Modal: Edit College Info (College Dean / University President / Admin ONLY) -->
+<div class="modal fade" id="editCollegeInfoModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:college_update' college.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab={{ active_tab }}">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-landmark me-2"></i> تعديل بيانات الكلية — {{ college.name }}</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">اسم الكلية <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" value="{{ college.name }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">البريد الإلكتروني الرسمي للكلية</label>
+                        <input type="email" name="email" class="form-control" value="{{ college.email|default:'' }}" placeholder="college@university.edu.ye">
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold small">هاتف الكلية</label>
+                            <input type="text" name="phone" class="form-control" value="{{ college.phone|default:'' }}" placeholder="+967-1-xxxxxx">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-bold small">سنة التأسيس</label>
+                            <input type="number" name="establishment_year" class="form-control" value="{{ college.establishment_year|default:'' }}" placeholder="2015">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-dark fw-bold">حفظ بيانات الكلية</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Appoint / Replace College Quality Officer (College Dean / University President / Admin ONLY) -->
+<div class="modal fade" id="assignCollegeQoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{% url 'institutions:college_dean_assign_qo' college.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'portal:college_dashboard' %}?college_id={{ college.pk }}&tab={{ active_tab }}">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fa-solid fa-award me-2"></i>
+                        تعيين / تغيير مسؤول وحدة ضمان الجودة — {{ college.name }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-start">
+                    <div class="alert alert-light border small mb-3">
+                        <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                        مسؤول الجودة الحالي:
+                        <strong>{{ college.effective_quality_officer_name }}</strong>
+                        {% if college.quality_officer_user %}
+                        <span class="font-monospace text-muted">(@{{ college.quality_officer_user.username }})</span>
+                        — عند تعيين بديل سيتم فك ارتباط المسؤول السابق تلقائياً.
+                        {% endif %}
+                    </div>
+
+                    <div class="btn-group w-100 mb-3" role="group">
+                        <input type="radio" class="btn-check" name="qo_mode" id="deanQoModeExisting" value="EXISTING" checked onchange="toggleDeanQoMode('EXISTING')">
+                        <label class="btn btn-outline-primary fw-bold" for="deanQoModeExisting">
+                            <i class="fa-solid fa-users me-1"></i> اختيار مستخدم مسجّل (غير معيّن الدور أو مسؤول جودة)
+                        </label>
+                        <input type="radio" class="btn-check" name="qo_mode" id="deanQoModeNew" value="CREATE_NEW" onchange="toggleDeanQoMode('CREATE_NEW')">
+                        <label class="btn btn-outline-success fw-bold" for="deanQoModeNew">
+                            <i class="fa-solid fa-user-plus me-1"></i> إنشاء وتفعيل حساب جديد لمسؤول الجودة
+                        </label>
+                    </div>
+
+                    <div id="deanQoExistingBox">
+                        <label class="form-label fw-bold small">اختر المستخدم المؤهل لتولي مسؤولية جودة الكلية:</label>
+                        <select name="quality_officer_user_id" class="form-select">
+                            <option value="">-- اختر من المستخدمين غير المعيّنين أو مسؤولي الجودة المسجلين --</option>
+                            {% for cand in assignable_qo_users %}
+                            <option value="{{ cand.pk }}" {% if college.quality_officer_user_id == cand.pk %}selected{% endif %}>
+                                {{ cand.get_full_name|default:cand.username }} (@{{ cand.username }}) — {{ cand.get_role_display }}{% if cand.approval_status == 'PENDING_APPROVAL' %} [بانتظار الاعتماد - سيُفعّل تلقائياً]{% endif %}{% if cand.college %} • كلية: {{ cand.college.name }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">
+                            تشمل القائمة المستخدمين المسجلين بدون دور في النظام (`غير معيّن`) أو مسؤولي جودة الكليات غير المرتبطين بجامعة أخرى؛ وفي حال كان الحساب بانتظار الاعتماد يتم تفعيله فور التعيين.
+                        </div>
+                    </div>
+
+                    <div id="deanQoNewBox" class="d-none border rounded p-3 bg-light">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">الاسم الكامل <span class="text-danger">*</span></label>
+                                <input type="text" name="qo_new_full_name" class="form-control form-control-sm" placeholder="د. اسم مسؤول الجودة">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">اسم المستخدم (إنجليزي) <span class="text-danger">*</span></label>
+                                <input type="text" name="qo_new_username" class="form-control form-control-sm font-monospace" placeholder="qo_college_name">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small">البريد الإلكتروني</label>
+                                <input type="email" name="qo_new_email" class="form-control form-control-sm" placeholder="qo@university.edu.ye">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small">كلمة المرور (8 خانات فأكثر)</label>
+                                <input type="text" name="qo_new_password" class="form-control form-control-sm font-monospace" value="password123">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small">رقم الهاتف</label>
+                                <input type="text" name="qo_new_phone" class="form-control form-control-sm" placeholder="77xxxxxxx">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-bold">
+                        <i class="fa-solid fa-check-double me-1"></i> اعتماد التعيين والربط بالكلية
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+function toggleCollegeManualLic(prefix, selectedId) {
+    const box = document.getElementById(prefix + '_manual');
+    if (!box) return;
+    const inputs = box.querySelectorAll('input[type="text"], input[type="file"]');
+    if (selectedId) {
+        box.classList.add('opacity-50');
+        inputs.forEach(function(el) { el.required = false; });
+    } else {
+        box.classList.remove('opacity-50');
+        inputs.forEach(function(el) { el.required = true; });
+    }
+}
+function toggleDeanQoMode(mode) {
+    const exBox = document.getElementById('deanQoExistingBox');
+    const newBox = document.getElementById('deanQoNewBox');
+    if (!exBox || !newBox) return;
+    if (mode === 'CREATE_NEW') {
+        exBox.classList.add('d-none');
+        newBox.classList.remove('d-none');
+    } else {
+        newBox.classList.add('d-none');
+        exBox.classList.remove('d-none');
+    }
+}
+</script>
 {% endif %}
 
 {% endblock %}

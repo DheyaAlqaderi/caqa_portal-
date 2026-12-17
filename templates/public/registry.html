@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}السجل الوطني للاعتماد ودليل استعلام الطلاب والجمهور | مجلس الاعتماد الأكاديمي - اليمن{% endblock %}
+{% block title %}السجل الوطني للاعتماد والتراخيص والتحقق الموحد | مجلس الاعتماد الأكاديمي - اليمن{% endblock %}
 
 {% block extra_css %}
 <style>
     .registry-hero {
         background: linear-gradient(135deg, #091a29 0%, #0b6848 60%, #148a60 100%);
         color: #ffffff;
-        border-radius: 16px;
-        padding: 3rem 2rem;
+        border-radius: 18px;
+        padding: 2.5rem 2rem;
         position: relative;
         overflow: hidden;
         box-shadow: 0 10px 30px rgba(11, 104, 72, 0.25);
@@ -29,7 +29,7 @@
         backdrop-filter: blur(8px);
         border: 1px solid rgba(255, 255, 255, 0.2);
         border-radius: 12px;
-        padding: 1.25rem 1rem;
+        padding: 1rem 0.75rem;
         text-align: center;
         transition: transform 0.2s, background 0.2s;
     }
@@ -38,26 +38,26 @@
         background: rgba(255, 255, 255, 0.18);
     }
     .stat-number {
-        font-size: 2.2rem;
+        font-size: 1.9rem;
         font-weight: 800;
         color: #f7d070;
         line-height: 1;
-        margin-bottom: 0.35rem;
+        margin-bottom: 0.3rem;
     }
     .stat-label {
-        font-size: 0.85rem;
-        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.8rem;
+        color: rgba(255, 255, 255, 0.92);
         font-weight: 600;
         margin-bottom: 0;
     }
     .nav-pills-registry .nav-link {
-        font-size: 1.05rem;
+        font-size: 0.98rem;
         font-weight: 700;
         color: #334155 !important;
         border: 2px solid #e2e8f0;
         border-radius: 10px;
-        padding: 0.75rem 1.5rem;
-        margin-inline-end: 0.75rem;
+        padding: 0.7rem 1.25rem;
+        margin-inline-end: 0.6rem;
         margin-bottom: 0.5rem;
         background: #ffffff;
         transition: all 0.2s;
@@ -87,20 +87,31 @@
     .verified-badge {
         background: linear-gradient(135deg, #059669 0%, #10b981 100%);
         color: #fff;
-        font-size: 0.78rem;
-        padding: 0.35rem 0.75rem;
+        font-size: 0.76rem;
+        padding: 0.32rem 0.7rem;
         border-radius: 30px;
         font-weight: 700;
         display: inline-flex;
         align-items: center;
         gap: 0.35rem;
-        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+        box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28);
     }
     .conditional-badge {
         background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
         color: #fff;
-        font-size: 0.78rem;
-        padding: 0.35rem 0.75rem;
+        font-size: 0.76rem;
+        padding: 0.32rem 0.7rem;
+        border-radius: 30px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .danger-badge {
+        background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+        color: #fff;
+        font-size: 0.76rem;
+        padding: 0.32rem 0.7rem;
         border-radius: 30px;
         font-weight: 700;
         display: inline-flex;
@@ -111,8 +122,8 @@
         background: #f1f5f9;
         color: #475569;
         border: 1px solid #cbd5e1;
-        font-size: 0.78rem;
-        padding: 0.35rem 0.75rem;
+        font-size: 0.76rem;
+        padding: 0.32rem 0.7rem;
         border-radius: 30px;
         font-weight: 600;
     }
@@ -120,7 +131,12 @@
         background: #ffffff;
         border-radius: 16px;
         border: 2px dashed #0b6848;
-        padding: 2.5rem 2rem;
+        padding: 2.25rem 2rem;
+    }
+    @media print {
+        .no-print, nav, .sidebar, header, footer { display: none !important; }
+        .registry-hero { background: #ffffff !important; color: #000 !important; border: 2px solid #000; box-shadow: none !important; }
+        .registry-hero * { color: #000 !important; }
     }
 </style>
 {% endblock %}
@@ -128,48 +144,81 @@
 {% block content %}
 <div class="container-fluid px-lg-4 my-3">
 
-    <!-- 1. Hero Banner: National Quality & Student Advisory -->
+    <!-- 1. Hero Banner: Official Council & MOHE Logos + Unified Search + Live KPIs -->
     <div class="registry-hero mb-4">
-        <div class="row align-items-center">
-            <div class="col-lg-7 mb-4 mb-lg-0">
-                <div class="d-inline-flex align-items-center bg-white bg-opacity-10 text-warning px-3 py-1 rounded-pill mb-3 small fw-bold border border-white border-opacity-20">
-                    <i class="fa-solid fa-shield-halved me-1"></i> السجل الوطني الرسمي المعتمد • وزارة التعليم العالي والبحث العلمي
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <div class="d-flex align-items-center gap-3 mb-3 flex-wrap">
+                    {% if council_logo_url %}
+                    <div class="bg-white rounded-3 p-2 shadow-sm d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
+                        <img src="{{ council_logo_url }}" alt="شعار مجلس الاعتماد الأكاديمي" style="max-width: 54px; max-height: 54px; object-fit: contain;">
+                    </div>
+                    {% endif %}
+                    {% if mohe_logo_url %}
+                    <div class="bg-white rounded-3 p-2 shadow-sm d-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
+                        <img src="{{ mohe_logo_url }}" alt="شعار وزارة التعليم العالي" style="max-width: 54px; max-height: 54px; object-fit: contain;">
+                    </div>
+                    {% endif %}
+                    <div class="d-inline-flex align-items-center bg-white bg-opacity-10 text-warning px-3 py-2 rounded-pill small fw-bold border border-white border-opacity-20">
+                        <i class="fa-solid fa-shield-halved me-2"></i> السجل الوطني الرسمي الموحد • وزارة التعليم العالي ومجلس الاعتماد الأكاديمي
+                    </div>
                 </div>
-                <h2 class="fw-bold mb-2 text-white">دليل الجامعات والبرامج المعتمدة واستعلام الطلاب</h2>
-                <p class="text-white-50 mb-4 fs-6 leading-relaxed">
-                    المرجع الوطني الموثوق لمجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي في الجمهورية اليمنية. 
-                    يتيح للطلاب والجمهور وأرباب العمل التحقق المباشر من التراخيص القانونية وسريان وثائق الاعتماد للجامعات والكليات والبرامج الأكاديمية لحمايتهم من الكيانات غير المعتمدة.
+                <h2 class="fw-bold mb-2 text-white">السجل الوطني للاعتماد الأكاديمي والتراخيص والتحقق الموحد</h2>
+                <p class="text-white-50 mb-3 fs-6 lh-lg">
+                    المرجع الوطني الموثوق في الجمهورية اليمنية للطلبة وأولياء الأمور وأرباب العمل والسفارات
+                    للتحقق المباشر من شهادات الاعتماد الأكاديمي والتراخيص الوزارية النهائية ومدة سريانها.
                 </p>
+                <div class="mb-3 no-print">
+                    <a href="{% url 'decisions:historical_equivalency_verifier' %}" class="btn btn-sm btn-warning fw-bold rounded-pill px-3 shadow-sm">
+                        <i class="fa-solid fa-graduation-cap me-1"></i> أداة التحقق التاريخي لمعادلة ومصادقة الشهادات (حسب سنة التخرج)
+                    </a>
+                </div>
 
                 <!-- Unified Live Search Bar -->
-                <form method="GET" action="{% url 'public_registry' %}" class="d-flex bg-white p-2 rounded-pill shadow-lg">
+                <form method="GET" action="{% url 'public_registry' %}" class="d-flex bg-white p-2 rounded-pill shadow-lg mb-3 no-print">
                     <input type="hidden" name="tab" value="{{ active_tab }}">
                     <div class="input-group">
                         <span class="input-group-text bg-transparent border-0 text-muted ps-3">
                             <i class="fa-solid fa-magnifying-glass fs-5 text-primary"></i>
                         </span>
-                        <input type="text" name="q" value="{{ search_q }}" class="form-control border-0 shadow-none ps-2" 
-                               placeholder="ابحث باسم الجامعة، الكلية، التخصص الأكاديمي، أو رقم القيد الوطني..." style="font-size: 1rem;">
+                        <input type="text" name="q" value="{{ search_q }}" class="form-control border-0 shadow-none ps-2"
+                               placeholder="ابحث باسم الجامعة، الكلية، التخصص، رقم القيد أو رقم الترخيص..." style="font-size: 0.98rem;">
                         <button type="submit" class="btn btn-warning fw-bold px-4 rounded-pill">
                             بحث فوري
                         </button>
                     </div>
                 </form>
+
+                <!-- Public Transparency Action Toolbar -->
+                <div class="d-flex flex-wrap gap-2 no-print">
+                    <a href="{% url 'decisions:public_press_releases' %}" class="btn btn-sm btn-light fw-bold">
+                        <i class="fa-solid fa-bullhorn text-primary me-1"></i> المركز الإعلامي والبيانات الصحفية
+                    </a>
+                    <a href="{% url 'institutions:list' %}" class="btn btn-sm btn-outline-light fw-bold">
+                        <i class="fa-solid fa-building-columns me-1"></i> دليل الجامعات التفاعلي
+                    </a>
+                    <a href="{% url 'public_registry_export_csv' %}{% if governorate %}?governorate={{ governorate|urlencode }}{% endif %}" class="btn btn-sm btn-warning text-dark fw-bold">
+                        <i class="fa-solid fa-file-csv me-1"></i> تصدير السجل الوطني (CSV / Excel)
+                    </a>
+                    <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-light fw-bold">
+                        <i class="fa-solid fa-print me-1"></i> طباعة السجل الرسمي
+                    </button>
+                </div>
             </div>
 
             <!-- National Live Statistics Cards -->
             <div class="col-lg-5">
-                <div class="row g-3">
+                <div class="row g-2">
                     <div class="col-6">
                         <div class="stat-box">
                             <div class="stat-number">{{ total_institutions }}</div>
-                            <div class="stat-label"><i class="fa-solid fa-building-columns me-1"></i> مؤسسة تعليمية مرخصة</div>
+                            <div class="stat-label"><i class="fa-solid fa-building-columns me-1"></i> مؤسسة تعليمية</div>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="stat-box">
                             <div class="stat-number">{{ accredited_inst_count }}</div>
-                            <div class="stat-label"><i class="fa-solid fa-award me-1"></i> اعتماد مؤسسي ساري</div>
+                            <div class="stat-label"><i class="fa-solid fa-award me-1"></i> اعتماد مؤسسي سارٍ</div>
                         </div>
                     </div>
                     <div class="col-6">
@@ -181,7 +230,16 @@
                     <div class="col-6">
                         <div class="stat-box">
                             <div class="stat-number">{{ active_certs_count }}</div>
-                            <div class="stat-label"><i class="fa-solid fa-certificate me-1"></i> وثيقة اعتماد صادرة</div>
+                            <div class="stat-label"><i class="fa-solid fa-certificate me-1"></i> شهادة اعتماد منشورة</div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="stat-box d-flex justify-content-between align-items-center px-3 py-2">
+                            <div class="stat-label text-start">
+                                <i class="fa-solid fa-stamp text-warning me-1"></i>
+                                التراخيص الوزارية النهائية المعتمدة للقبول
+                            </div>
+                            <div class="stat-number mb-0 fs-4">{{ active_final_licenses_count }}</div>
                         </div>
                     </div>
                 </div>
@@ -189,24 +247,64 @@
         </div>
     </div>
 
-    <!-- 2. Interactive Navigation Tabs -->
-    <ul class="nav nav-pills nav-pills-registry mb-4" id="registryTabs" role="tablist">
+    <!-- Latest 3 Official Press Releases Strip -->
+    {% if latest_ticker_releases %}
+    <div class="card border-0 shadow-sm rounded-4 mb-4 no-print" style="background: #f8fafc; border-right: 5px solid #0b6848 !important;">
+        <div class="card-body py-3 px-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-bold text-dark small">
+                    <span class="badge bg-primary me-1"><i class="fa-solid fa-bullhorn me-1"></i> أحدث الإعلانات المعتمدة</span>
+                    آخر البيانات الصحفية الصادرة عن مجلس الاعتماد الأكاديمي
+                </div>
+                <a href="{% url 'decisions:public_press_releases' %}" class="small fw-bold text-primary text-decoration-none">
+                    كافة البيانات الصحفية والتنبيهات <i class="fa-solid fa-arrow-left ms-1"></i>
+                </a>
+            </div>
+            <div class="row g-2">
+                {% for item in latest_ticker_releases %}
+                {% with pr=item.pr val=item.validity %}
+                <div class="col-md-4">
+                    <a href="{% url 'decisions:public_press_release_print' pr.pk %}" class="d-block text-decoration-none bg-white border rounded-3 p-2 h-100 shadow-sm">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="badge {{ val.badge_class }}" style="font-size: 10px;">{{ val.short_label }}</span>
+                            <small class="text-muted" style="font-size: 11px;">{{ pr.published_at|date:"Y-m-d" }}</small>
+                        </div>
+                        <div class="fw-bold text-dark small text-truncate">{{ pr.headline }}</div>
+                        <div class="text-muted font-monospace" style="font-size: 11px;">{{ pr.certificate.national_registry_code }}</div>
+                    </a>
+                </div>
+                {% endwith %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 2. Interactive 4 Navigation Tabs -->
+    <ul class="nav nav-pills nav-pills-registry mb-4 no-print" id="registryTabs" role="tablist">
         <li class="nav-item">
-            <a class="nav-link {% if active_tab == 'institutions' %}active{% endif %}" 
-               href="?tab=institutions{% if search_q %}&q={{ search_q }}{% endif %}">
-                <i class="fa-solid fa-university me-2"></i> دليل مؤسسات التعليم العالي المرخصة
+            <a class="nav-link {% if active_tab == 'institutions' %}active{% endif %}"
+               href="?tab=institutions{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+                <i class="fa-solid fa-university me-2"></i> دليل مؤسسات التعليم العالي
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link {% if active_tab == 'programs' %}active{% endif %}" 
-               href="?tab=programs{% if search_q %}&q={{ search_q }}{% endif %}">
+            <a class="nav-link {% if active_tab == 'programs' %}active{% endif %}"
+               href="?tab=programs{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
                 <i class="fa-solid fa-graduation-cap me-2"></i> دليل البرامج الأكاديمية المعتمدة
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link {% if active_tab == 'verify' %}active{% endif %}" 
-               href="?tab=verify{% if search_q %}&q={{ search_q }}{% endif %}">
-                <i class="fa-solid fa-qrcode me-2 text-warning"></i> أداة التحقق الفوري من صحة الشهادات
+            <a class="nav-link {% if active_tab == 'verify' %}active{% endif %}"
+               href="?tab=verify{% if search_q %}&q={{ search_q|urlencode }}{% endif %}" id="unified-verify">
+                <i class="fa-solid fa-qrcode me-2 text-warning"></i> محرك التحقق الموحد (شهادات وتراخيص)
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if active_tab == 'licenses' %}active{% endif %}"
+               href="?tab=licenses{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">
+                <i class="fa-solid fa-stamp me-2"></i> التراخيص الوزارية النهائية والتحذيرات
+                <span class="badge {% if active_tab == 'licenses' %}bg-white text-success{% else %}bg-success bg-opacity-10 text-success{% endif %} ms-1">{{ active_final_licenses_count }}</span>
             </a>
         </li>
     </ul>
@@ -216,8 +314,7 @@
     <!-- ======================================================================= -->
     {% if active_tab == 'institutions' %}
     <div class="card card-custom p-4 mb-4">
-        <!-- Filters Bar -->
-        <form method="GET" action="{% url 'public_registry' %}" class="row g-3 align-items-end mb-4">
+        <form method="GET" action="{% url 'public_registry' %}" class="row g-3 align-items-end mb-4 no-print">
             <input type="hidden" name="tab" value="institutions">
             <div class="col-md-3">
                 <label class="form-label small fw-bold text-muted">البحث بالنص أو الرمز:</label>
@@ -245,7 +342,7 @@
                 <label class="form-label small fw-bold text-muted">حالة الاعتماد المؤسسي:</label>
                 <select name="status" class="form-select">
                     <option value="">الكل</option>
-                    <option value="accredited" {% if status_filter == 'accredited' %}selected{% endif %}>حاصلة على اعتماد ساري فقط</option>
+                    <option value="accredited" {% if status_filter == 'accredited' %}selected{% endif %}>حاصلة على اعتماد سارٍ فقط</option>
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-2">
@@ -258,10 +355,9 @@
             </div>
         </form>
 
-        <!-- Institutions Grid -->
         <div class="row g-4">
             {% for item in inst_page %}
-            {% with inst=item.obj cert=item.certificate %}
+            {% with inst=item.obj cert=item.certificate val=item.validity %}
             <div class="col-md-6 col-lg-4">
                 <div class="card inst-card h-100 p-3 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-start mb-2">
@@ -271,28 +367,46 @@
                         </span>
                     </div>
 
-                    <h5 class="fw-bold text-dark mb-2">
-                        <a href="{% url 'public_institution_detail' inst.pk %}" class="text-decoration-none text-dark hover-primary">
-                            {{ inst.name }}
-                        </a>
-                    </h5>
+                    <!-- University Logo + Name -->
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        {% if inst.logo_url %}
+                        <img src="{{ inst.logo_url }}" alt="شعار {{ inst.name }}" class="rounded-3 border bg-white p-1 flex-shrink-0" style="width: 54px; height: 54px; object-fit: contain;">
+                        {% else %}
+                        <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center text-primary flex-shrink-0" style="width: 54px; height: 54px;">
+                            <i class="fa-solid fa-building-columns fa-lg"></i>
+                        </div>
+                        {% endif %}
+                        <h5 class="fw-bold text-dark mb-0">
+                            <a href="{% url 'public_institution_detail' inst.pk %}" class="text-decoration-none text-dark hover-primary">
+                                {{ inst.name }}
+                            </a>
+                        </h5>
+                    </div>
 
-                    <!-- Official Accreditation Status Badge -->
+                    <!-- Live Accreditation Status & Remaining Validity Bar -->
                     <div class="mb-3">
-                        {% if cert and cert.status == 'ACTIVE' and not cert.is_revoked %}
-                        <div class="verified-badge">
-                            <i class="fa-solid fa-circle-check"></i>
-                            معتمدة مؤسسياً (ساري المفعول)
-                        </div>
-                        <div class="text-muted small mt-1">
-                            وثيقة رقم: <strong class="font-monospace text-primary">{{ cert.national_registry_code }}</strong>
-                            (حتى {{ cert.decision.expiry_date }})
-                        </div>
-                        {% elif cert and cert.status == 'SUSPENDED' %}
-                        <div class="conditional-badge">
-                            <i class="fa-solid fa-triangle-exclamation"></i>
-                            اعتماد مؤسسي معلق مؤقتاً
-                        </div>
+                        {% if cert and val %}
+                            {% if val.verdict_level == 'GREEN' %}
+                            <div class="verified-badge"><i class="fa-solid fa-circle-check"></i> {{ val.short_label }}</div>
+                            {% elif val.verdict_level == 'AMBER' %}
+                            <div class="conditional-badge"><i class="fa-solid fa-clock"></i> {{ val.short_label }}</div>
+                            {% else %}
+                            <div class="danger-badge"><i class="fa-solid fa-triangle-exclamation"></i> {{ val.short_label }}</div>
+                            {% endif %}
+                            {% if cert.accreditation_tier %}
+                            <span class="badge rounded-pill ms-1 shadow-sm" style="{{ cert.tier_meta.badge_style }}">
+                                <i class="fa-solid {{ cert.tier_meta.icon }} me-1"></i>{{ cert.tier_meta.label }}
+                            </span>
+                            {% endif %}
+                            <div class="mt-2 bg-light rounded-3 p-2 border small">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="font-monospace fw-bold text-primary">{{ cert.national_registry_code }}</span>
+                                    <span class="fw-semibold {% if val.is_warning %}text-danger{% else %}text-success{% endif %}" style="font-size: 11px;">{{ val.remaining_label }}</span>
+                                </div>
+                                <div class="progress" style="height: 5px;">
+                                    <div class="progress-bar bg-{{ val.progress_color }}" style="width: {{ val.progress_percent }}%;"></div>
+                                </div>
+                            </div>
                         {% else %}
                         <div class="candidate-badge">
                             <i class="fa-solid fa-info-circle me-1"></i>
@@ -303,16 +417,22 @@
 
                     <div class="small text-muted mb-3 flex-grow-1">
                         <div><i class="fa-solid fa-location-dot text-danger me-1"></i> المحافظة: <strong>{{ inst.governorate }}</strong> {% if inst.city %}- {{ inst.city }}{% endif %}</div>
-                        <div><i class="fa-solid fa-scale-balanced text-secondary me-1"></i> قرار الترخيص/الإنشاء: <strong>{{ inst.decree_number|default:'مرخصة وزارياً' }}</strong></div>
-                        <div><i class="fa-solid fa-user-tie me-1"></i> رئيس الجامعة: <strong>{{ inst.president_name|default:'غير محدد' }}</strong></div>
+                        <div><i class="fa-solid fa-scale-balanced text-secondary me-1"></i> قرار الإنشاء: <strong>{{ inst.decree_number|default:'مرخصة وزارياً' }}</strong></div>
+                        <div class="mt-2 d-flex flex-wrap gap-1">
+                            <span class="badge bg-light text-dark border">{{ item.colleges_count }} كليات</span>
+                            <span class="badge bg-light text-dark border">{{ item.programs_count }} برنامج</span>
+                            {% if item.accredited_programs_count %}
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">{{ item.accredited_programs_count }} معتمد برامجياً</span>
+                            {% endif %}
+                            {% if item.active_licenses_count %}
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">{{ item.active_licenses_count }} تراخيص نهائية</span>
+                            {% endif %}
+                        </div>
                     </div>
 
                     <div class="border-top pt-2 mt-auto d-flex justify-content-between align-items-center">
-                        <small class="text-muted fw-bold">
-                            <i class="fa-solid fa-book-open me-1 text-primary"></i> {{ item.colleges_count }} كليات • {{ item.programs_count }} برنامج
-                        </small>
-                        <a href="{% url 'public_institution_detail' inst.pk %}" class="btn btn-sm btn-outline-primary fw-bold">
-                            استعراض الكليات والبرامج <i class="fa-solid fa-arrow-left ms-1"></i>
+                        <a href="{% url 'public_institution_detail' inst.pk %}" class="btn btn-sm btn-outline-primary fw-bold w-100">
+                            الملف العام والكليات والبرامج المعتمدة <i class="fa-solid fa-arrow-left ms-1"></i>
                         </a>
                     </div>
                 </div>
@@ -326,16 +446,15 @@
             {% endfor %}
         </div>
 
-        <!-- Pagination -->
         {% if inst_page.has_other_pages %}
-        <nav class="mt-4">
+        <nav class="mt-4 no-print">
             <ul class="pagination justify-content-center">
                 {% if inst_page.has_previous %}
-                <li class="page-item"><a class="page-link" href="?tab=institutions&page_inst={{ inst_page.previous_page_number }}{% if search_q %}&q={{ search_q }}{% endif %}">السابق</a></li>
+                <li class="page-item"><a class="page-link" href="?tab=institutions&page_inst={{ inst_page.previous_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if governorate %}&governorate={{ governorate|urlencode }}{% endif %}{% if inst_type %}&inst_type={{ inst_type }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">السابق</a></li>
                 {% endif %}
                 <li class="page-item active"><span class="page-link">صفحة {{ inst_page.number }} من {{ inst_page.paginator.num_pages }}</span></li>
                 {% if inst_page.has_next %}
-                <li class="page-item"><a class="page-link" href="?tab=institutions&page_inst={{ inst_page.next_page_number }}{% if search_q %}&q={{ search_q }}{% endif %}">التالي</a></li>
+                <li class="page-item"><a class="page-link" href="?tab=institutions&page_inst={{ inst_page.next_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if governorate %}&governorate={{ governorate|urlencode }}{% endif %}{% if inst_type %}&inst_type={{ inst_type }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">التالي</a></li>
                 {% endif %}
             </ul>
         </nav>
@@ -343,14 +462,12 @@
     </div>
     {% endif %}
 
-
     <!-- ======================================================================= -->
     <!-- TAB 2: ACCREDITED PROGRAMS DIRECTORY                                    -->
     <!-- ======================================================================= -->
     {% if active_tab == 'programs' %}
     <div class="card card-custom p-4 mb-4">
-        <!-- Programs Filters -->
-        <form method="GET" action="{% url 'public_registry' %}" class="row g-3 align-items-end mb-4">
+        <form method="GET" action="{% url 'public_registry' %}" class="row g-3 align-items-end mb-4 no-print">
             <input type="hidden" name="tab" value="programs">
             <div class="col-md-3">
                 <label class="form-label small fw-bold text-muted">البحث باسم التخصص أو البرنامج:</label>
@@ -378,7 +495,7 @@
                 <label class="form-label small fw-bold text-muted">حالة الاعتماد البرامجي:</label>
                 <select name="status" class="form-select">
                     <option value="">الكل</option>
-                    <option value="accredited" {% if status_filter == 'accredited' %}selected{% endif %}>البرامج المعتمدة رسمياً فقط</option>
+                    <option value="accredited" {% if status_filter == 'accredited' %}selected{% endif %}>البرامج المعتمدة سارياً فقط</option>
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-2">
@@ -391,7 +508,6 @@
             </div>
         </form>
 
-        <!-- Programs Table -->
         <div class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead class="table-light">
@@ -400,13 +516,13 @@
                         <th>المؤسسة والكلية</th>
                         <th>المحافظة</th>
                         <th>قرار فتح البرنامج (الوزارة)</th>
-                        <th>الاعتماد الأكاديمي (مجلس الاعتماد)</th>
-                        <th class="text-center">الإجراء والتحقق</th>
+                        <th>حالة الاعتماد ومدة السريان</th>
+                        <th class="text-center no-print">التفاصيل والتحقق</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in prog_page %}
-                    {% with prog=item.obj cert=item.certificate inst=item.institution col=item.college %}
+                    {% with prog=item.obj cert=item.certificate val=item.validity inst=item.institution col=item.college %}
                     <tr>
                         <td>
                             <div class="fw-bold text-dark fs-6">{{ prog.name }}</div>
@@ -414,8 +530,18 @@
                             <span class="text-muted small font-monospace">{{ prog.code }}</span>
                         </td>
                         <td>
-                            <div class="fw-bold text-dark">{{ inst.name }}</div>
-                            <div class="text-muted small">{{ col.name }}</div>
+                            <div class="d-flex align-items-center gap-2">
+                                {% if inst.logo_url %}
+                                <img src="{{ inst.logo_url }}" alt="" class="rounded border bg-white p-1" style="width: 34px; height: 34px; object-fit: contain;">
+                                {% endif %}
+                                {% if col and col.logo_url %}
+                                <img src="{{ col.logo_url }}" alt="" class="rounded border bg-white p-1" style="width: 30px; height: 30px; object-fit: contain;">
+                                {% endif %}
+                                <div>
+                                    <a href="{% url 'public_institution_detail' inst.pk %}" class="fw-bold text-dark text-decoration-none">{{ inst.name }}</a>
+                                    <div class="text-muted small">{{ col.name }}</div>
+                                </div>
+                            </div>
                         </td>
                         <td>
                             <span class="badge bg-light text-dark"><i class="fa-solid fa-location-dot text-danger me-1"></i> {{ inst.governorate }}</span>
@@ -423,33 +549,36 @@
                         <td class="small text-muted">
                             {{ prog.ministry_approval_decree|default:'مرخص من الوزارة' }}
                         </td>
-                        <td>
-                            {% if cert and cert.status == 'ACTIVE' and not cert.is_revoked %}
-                            <div class="verified-badge">
-                                <i class="fa-solid fa-certificate"></i> معتمد برامجياً
-                            </div>
-                            <div class="small text-muted mt-1 font-monospace">
-                                القيد: <strong>{{ cert.national_registry_code }}</strong><br>
-                                ساري حتى: {{ cert.decision.expiry_date }}
-                            </div>
-                            {% elif cert and cert.status == 'SUSPENDED' %}
-                            <div class="conditional-badge">
-                                <i class="fa-solid fa-triangle-exclamation"></i> معلق بقرار رسمي
-                            </div>
+                        <td style="min-width: 220px;">
+                            {% if cert and val %}
+                                <span class="badge {{ val.badge_class }} mb-1">{{ val.short_label }}</span>
+                                {% if cert.accreditation_tier %}
+                                <span class="badge mb-1 ms-1 shadow-sm" style="{{ cert.tier_meta.badge_style }}">
+                                    <i class="fa-solid {{ cert.tier_meta.icon }} me-1"></i>{{ cert.tier_meta.label }}
+                                </span>
+                                {% endif %}
+                                <div class="small text-muted font-monospace">القيد: <strong>{{ cert.national_registry_code }}</strong></div>
+                                <div class="d-flex justify-content-between small mt-1">
+                                    <span class="text-muted">حتى {{ cert.decision.expiry_date|default:"—" }}</span>
+                                    <span class="fw-semibold {% if val.is_warning %}text-danger{% else %}text-success{% endif %}">{{ val.remaining_label }}</span>
+                                </div>
+                                <div class="progress mt-1" style="height: 5px;">
+                                    <div class="progress-bar bg-{{ val.progress_color }}" style="width: {{ val.progress_percent }}%;"></div>
+                                </div>
                             {% else %}
                             <span class="badge bg-light text-secondary border">
                                 <i class="fa-solid fa-clock me-1"></i> قيد إجراءات الاعتماد
                             </span>
                             {% endif %}
                         </td>
-                        <td class="text-center">
-                            <div class="d-flex justify-content-center gap-1">
+                        <td class="text-center no-print">
+                            <div class="d-flex justify-content-center gap-1 flex-wrap">
                                 <a href="{% url 'public_program_detail' prog.pk %}" class="btn btn-sm btn-outline-primary" title="تفاصيل البرنامج">
-                                    <i class="fa-solid fa-eye"></i> التفاصيل
+                                    <i class="fa-solid fa-eye"></i>
                                 </a>
                                 {% if cert %}
                                 <a href="{% url 'decisions:verify_certificate_pdf_public' cert.certificate_uuid %}" target="_blank" class="btn btn-sm btn-success" title="تحميل الشهادة الرسمية PDF">
-                                    <i class="fa-solid fa-file-pdf"></i> PDF
+                                    <i class="fa-solid fa-file-pdf"></i>
                                 </a>
                                 <a href="{% url 'decisions:verify_certificate_public' cert.certificate_uuid %}" target="_blank" class="btn btn-sm btn-outline-success" title="التحقق الرسمي من الشهادة">
                                     <i class="fa-solid fa-qrcode"></i> فحص
@@ -471,16 +600,15 @@
             </table>
         </div>
 
-        <!-- Programs Pagination -->
         {% if prog_page.has_other_pages %}
-        <nav class="mt-4">
+        <nav class="mt-4 no-print">
             <ul class="pagination justify-content-center">
                 {% if prog_page.has_previous %}
-                <li class="page-item"><a class="page-link" href="?tab=programs&page_prog={{ prog_page.previous_page_number }}{% if search_q %}&q={{ search_q }}{% endif %}">السابق</a></li>
+                <li class="page-item"><a class="page-link" href="?tab=programs&page_prog={{ prog_page.previous_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if governorate %}&governorate={{ governorate|urlencode }}{% endif %}{% if degree_level %}&degree_level={{ degree_level }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">السابق</a></li>
                 {% endif %}
                 <li class="page-item active"><span class="page-link">صفحة {{ prog_page.number }} من {{ prog_page.paginator.num_pages }}</span></li>
                 {% if prog_page.has_next %}
-                <li class="page-item"><a class="page-link" href="?tab=programs&page_prog={{ prog_page.next_page_number }}{% if search_q %}&q={{ search_q }}{% endif %}">التالي</a></li>
+                <li class="page-item"><a class="page-link" href="?tab=programs&page_prog={{ prog_page.next_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}{% if governorate %}&governorate={{ governorate|urlencode }}{% endif %}{% if degree_level %}&degree_level={{ degree_level }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">التالي</a></li>
                 {% endif %}
             </ul>
         </nav>
@@ -488,9 +616,8 @@
     </div>
     {% endif %}
 
-
     <!-- ======================================================================= -->
-    <!-- TAB 3: INSTANT CERTIFICATE VERIFICATION TOOL                            -->
+    <!-- TAB 3: UNIFIED INSTANT VERIFICATION ENGINE (CERTIFICATES + LICENSES)    -->
     <!-- ======================================================================= -->
     {% if active_tab == 'verify' %}
     <div class="row justify-content-center">
@@ -498,122 +625,369 @@
             <div class="cert-verify-box shadow-sm mb-4">
                 <div class="text-center mb-4">
                     <div class="text-primary fs-1 mb-2"><i class="fa-solid fa-shield-halved"></i></div>
-                    <h3 class="fw-bold text-dark">خدمة التحقق الرقمي الفوري من شهادات الاعتماد</h3>
-                    <p class="text-muted">
-                        أدخل الرقم الوطني للقيد (المطبوع أعلى الشهادة) أو المعرف الرقمي الفريد (UUID) أو امسح رمز الاستجابة السريع QR للتأكد من أصالة الوثيقة الصادرة عن المجلس.
+                    <h3 class="fw-bold text-dark">محرك التحقق الرقمي الموحد (شهادات الاعتماد + تراخيص التعليم العالي)</h3>
+                    <p class="text-muted mb-0">
+                        أدخل <strong>رقم قيد شهادة الاعتماد الوطني</strong> أو <strong>رقم قرار الترخيص الوزاري (الأولي أو النهائي)</strong>
+                        أو <strong>رمز بوابة التنسيق</strong> أو <strong>المعرف الرقمي الفريد (UUID)</strong> للتحقق الفوري من الصلاحية والوضع القانوني للقبول والتوظيف.
                     </p>
                 </div>
 
                 <form method="GET" action="{% url 'public_registry' %}" class="row justify-content-center g-2 mb-3">
                     <input type="hidden" name="tab" value="verify">
-                    <div class="col-md-7">
+                    <div class="col-md-8">
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-light text-primary"><i class="fa-solid fa-barcode"></i></span>
-                            <input type="text" name="verify_code" value="{{ verify_query }}" class="form-control font-monospace" 
-                                   placeholder="مثال: YEM-CAQA-2026-0029 أو المعرف الرقمي..." required>
+                            <input type="text" name="verify_code" value="{{ verify_query }}" class="form-control font-monospace"
+                                   placeholder="مثال: YEM-CAQA-2026-0029 أو MOHE-LIC-2026-001 أو UUID..." required>
                         </div>
                     </div>
                     <div class="col-md-3">
                         <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold">
-                            <i class="fa-solid fa-check-double me-1"></i> تحقق فوري
+                            <i class="fa-solid fa-check-double me-1"></i> تحقق موحد فوري
                         </button>
                     </div>
                 </form>
 
-                <div class="text-center text-muted small">
-                    <i class="fa-solid fa-circle-info me-1 text-info"></i>
-                    يمكنك أيضاً توجيه كاميرا هاتفك إلى رمز QR المطبوع على وثيقة الاعتماد للتحقق التلقائي المباشر دون الحاجة لكتابة الأرقام.
+                <div class="row g-2 text-center small mt-2">
+                    <div class="col-md-4"><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 w-100 py-2">أخضر: اعتماد سارٍ أو ترخيص نهائي (مسموح بالقبول)</span></div>
+                    <div class="col-md-4"><span class="badge bg-warning bg-opacity-25 text-dark border border-warning w-100 py-2">أصفر: اعتماد مشروط أو ترخيص أولي (القبول محظور!)</span></div>
+                    <div class="col-md-4"><span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 w-100 py-2">أحمر: معلّق / مسحوب / منتهٍ / غير مسجل</span></div>
                 </div>
             </div>
 
-            <!-- Verification Results Display -->
             {% if verify_searched %}
-            {% if verify_cert %}
-            <div class="card card-custom p-4 border-2 {% if verify_cert.status == 'ACTIVE' and not verify_cert.is_revoked %}border-success{% elif verify_cert.status == 'SUSPENDED' %}border-warning{% else %}border-danger{% endif %} shadow">
-                <div class="text-center mb-3">
-                    {% if verify_cert.status == 'ACTIVE' and not verify_cert.is_revoked %}
-                    <div class="text-success display-4 mb-2"><i class="fa-solid fa-circle-check"></i></div>
-                    <h4 class="fw-bold text-success">وثيقة اعتماد رسمية سارية ونافذة المفعول</h4>
-                    <p class="text-muted">هذه الشهادة مسجلة رسمياً بالسجل الوطني لمجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي في الجمهورية اليمنية.</p>
-                    {% elif verify_cert.status == 'SUSPENDED' %}
-                    <div class="text-warning display-4 mb-2"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                    <h4 class="fw-bold text-warning">وثيقة اعتماد معلقة مؤقتاً</h4>
-                    <p class="text-danger fw-bold">تنبيه: تم تعليق سريان هذه الوثيقة مؤقتاً بقرار رسمي من المجلس.</p>
-                    {% else %}
-                    <div class="text-danger display-4 mb-2"><i class="fa-solid fa-circle-xmark"></i></div>
-                    <h4 class="fw-bold text-danger">وثيقة اعتماد ملغاة أو منتهية</h4>
-                    <p class="text-danger">هذه الوثيقة غير سارية المفعول حالياً في السجل الوطني.</p>
+                {% if verify_cert and verify_cert_validity %}
+                <!-- VERIFICATION RESULT A: ACCREDITATION CERTIFICATE -->
+                <div class="card card-custom p-4 border-2 {% if verify_cert_validity.verdict_level == 'GREEN' %}border-success{% elif verify_cert_validity.verdict_level == 'AMBER' %}border-warning{% else %}border-danger{% endif %} shadow">
+                    <div class="text-center mb-3">
+                        {% if verify_cert_validity.verdict_level == 'GREEN' %}
+                        <div class="text-success display-4 mb-2"><i class="fa-solid fa-circle-check"></i></div>
+                        <h4 class="fw-bold text-success">شهادة اعتماد أكاديمي رسمية سارية ونافذة المفعول</h4>
+                        {% elif verify_cert_validity.verdict_level == 'AMBER' %}
+                        <div class="text-warning display-4 mb-2"><i class="fa-solid fa-clock"></i></div>
+                        <h4 class="fw-bold text-warning">شهادة اعتماد أكاديمي مشروط / مؤقت (سارية ضمن المهلة)</h4>
+                        {% else %}
+                        <div class="text-danger display-4 mb-2"><i class="fa-solid fa-circle-xmark"></i></div>
+                        <h4 class="fw-bold text-danger">{{ verify_cert_validity.status_label }}</h4>
+                        {% endif %}
+                        {% if verify_cert_validity.warning_message %}
+                        <div class="alert alert-danger small mt-2 mb-0">{{ verify_cert_validity.warning_message }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-center gap-3 mb-3 flex-wrap">
+                        {% if verify_cert.decision.application.institution.logo_url %}
+                        <img src="{{ verify_cert.decision.application.institution.logo_url }}" alt="" class="rounded border bg-white p-1" style="height: 58px; object-fit: contain;">
+                        {% endif %}
+                        {% if verify_cert_college and verify_cert_college.logo_url %}
+                        <img src="{{ verify_cert_college.logo_url }}" alt="" class="rounded border bg-white p-1" style="height: 54px; object-fit: contain;">
+                        {% endif %}
+                        {% if verify_cert_validity.is_valid %}
+                        {% include 'includes/council_seal_svg.html' with size='76' tier_meta=verify_cert.tier_meta %}
+                        {% endif %}
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered align-middle">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light" style="width: 240px;">نوع الوثيقة ودرجة الاعتماد:</th>
+                                    <td>
+                                        <span class="badge bg-primary">شهادة اعتماد أكاديمي (مجلس الاعتماد الأكاديمي)</span>
+                                        {% if verify_cert.accreditation_tier %}
+                                        <span class="badge fs-6 ms-1 shadow-sm" style="{{ verify_cert.tier_meta.badge_style }}">
+                                            <i class="fa-solid {{ verify_cert.tier_meta.icon }} me-1"></i>{{ verify_cert.tier_meta.label }}
+                                        </span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">رقم القيد الوطني بالسجل:</th>
+                                    <td class="fw-bold font-monospace text-primary fs-5">{{ verify_cert.national_registry_code }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">المؤسسة التعليمية:</th>
+                                    <td class="fw-bold fs-6">{{ verify_cert.decision.application.institution.name }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">نطاق الاعتماد:</th>
+                                    <td>
+                                        {% if verify_cert.decision.application.program %}
+                                        <span class="badge bg-primary fs-6">اعتماد برامجي: {{ verify_cert.decision.application.program.name }}</span>
+                                        {% else %}
+                                        <span class="badge bg-success fs-6">اعتماد مؤسسي شامل</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">رقم القرار ومدة السريان:</th>
+                                    <td>
+                                        <strong>{{ verify_cert.decision.decree_number }}</strong> —
+                                        من {{ verify_cert.decision.start_date|default:verify_cert.issue_date }} إلى {{ verify_cert.decision.expiry_date|default:"—" }}
+                                        <span class="badge {{ verify_cert_validity.badge_class }} ms-2">{{ verify_cert_validity.remaining_label }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">المعرف الرقمي (UUID):</th>
+                                    <td class="font-monospace small text-muted">{{ verify_cert.certificate_uuid }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="text-center mt-3 d-flex justify-content-center gap-2 flex-wrap">
+                        <a href="{% url 'decisions:verify_certificate_pdf_public' verify_cert.certificate_uuid %}" target="_blank" class="btn btn-success fw-bold">
+                            <i class="fa-solid fa-file-pdf me-1"></i> تحميل الشهادة الرسمية (PDF)
+                        </a>
+                        <a href="{% url 'decisions:verify_certificate_public' verify_cert.certificate_uuid %}" target="_blank" class="btn btn-outline-primary fw-bold">
+                            <i class="fa-solid fa-file-invoice me-1"></i> صفحة التحقق المعتمدة
+                        </a>
+                    </div>
+                </div>
+
+                {% elif verify_license and verify_license_validity %}
+                <!-- VERIFICATION RESULT B: HIGHER EDUCATION LICENSE (FINAL OR INITIAL!) -->
+                <div class="card card-custom p-4 border-2 {% if verify_license_validity.verdict_level == 'GREEN' %}border-success{% elif verify_license_validity.verdict_level == 'AMBER' %}border-warning{% else %}border-danger{% endif %} shadow">
+                    <div class="text-center mb-3">
+                        {% if verify_license_validity.verdict_level == 'GREEN' %}
+                        <div class="text-success display-4 mb-2"><i class="fa-solid fa-circle-check"></i></div>
+                        <h4 class="fw-bold text-success">{{ verify_license_validity.status_label }}</h4>
+                        <p class="text-muted mb-0">هذا الترخيص الوزاري النهائي سارٍ ومعتمد لقبول وتسجيل الطلبة وبدء الدراسة.</p>
+                        {% elif verify_license_validity.verdict_level == 'AMBER' %}
+                        <div class="text-warning display-4 mb-2"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <h4 class="fw-bold text-dark">{{ verify_license_validity.status_label }}</h4>
+                        {% else %}
+                        <div class="text-danger display-4 mb-2"><i class="fa-solid fa-ban"></i></div>
+                        <h4 class="fw-bold text-danger">{{ verify_license_validity.status_label }}</h4>
+                        {% endif %}
+                    </div>
+
+                    {% if verify_license_validity.warning_message %}
+                    <div class="alert {% if verify_license_validity.verdict_level == 'AMBER' %}alert-warning border-warning text-dark{% else %}alert-danger border-danger{% endif %} border-2 rounded-3 mb-3 fw-semibold">
+                        <i class="fa-solid fa-scale-balanced me-1"></i> {{ verify_license_validity.warning_message }}
+                    </div>
                     {% endif %}
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered align-middle">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light" style="width: 240px;">نوع الوثيقة:</th>
+                                    <td>
+                                        <span class="badge {{ verify_license_validity.badge_class }} fs-6">{{ verify_license.get_license_type_display }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">رقم قرار الترخيص الوزاري:</th>
+                                    <td class="fw-bold font-monospace text-primary fs-5">{{ verify_license.license_number }}</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">المؤسسة والكيان المرخص:</th>
+                                    <td class="fw-bold">{{ verify_license.institution.name }} — {{ verify_license.entity_name }} ({{ verify_license.get_entity_type_display }})</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">الحكم القانوني لقبول الطلبة:</th>
+                                    <td>
+                                        {% if verify_license_validity.admission_permitted %}
+                                        <span class="badge bg-success fs-6"><i class="fa-solid fa-user-check me-1"></i> القبول والتسجيل مسموح قانوناً</span>
+                                        {% else %}
+                                        <span class="badge bg-danger fs-6"><i class="fa-solid fa-user-xmark me-1"></i> يُحظر قبول أو تسجيل الطلبة حالياً</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">الطاقة الاستيعابية ورمز التنسيق:</th>
+                                    <td>
+                                        الطاقة: <strong>{% if verify_license.approved_seat_capacity %}{{ verify_license.approved_seat_capacity }} مقعداً{% else %}—{% endif %}</strong>
+                                        | رمز بوابة التنسيق: <strong class="font-monospace text-primary">{{ verify_license.admissions_portal_code|default:"—" }}</strong>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light">تاريخ الصدور / الانتهاء:</th>
+                                    <td>{{ verify_license.issue_date|date:"Y-m-d" }} {% if verify_license.expiry_date %}— حتى {{ verify_license.expiry_date|date:"Y-m-d" }}{% endif %} ({{ verify_license_validity.remaining_label }})</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="text-center mt-3">
+                        <a href="{% url 'institutions:license_public_verify' verify_license.verification_uuid %}" target="_blank" class="btn btn-primary fw-bold">
+                            <i class="fa-solid fa-qrcode me-1"></i> فتح صفحة التحقق المستقلة للترخيص
+                        </a>
+                    </div>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-bordered align-middle">
-                        <tbody>
-                            <tr>
-                                <th class="bg-light" style="width: 250px;">رقم القيد الوطني بالسجل:</th>
-                                <td class="fw-bold font-monospace text-primary fs-5">{{ verify_cert.national_registry_code }}</td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">المؤسسة التعليمية المعتمدة:</th>
-                                <td class="fw-bold fs-6">{{ verify_cert.decision.application.institution.name }}</td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">نوع ومسار الاعتماد:</th>
-                                <td>
-                                    {% if verify_cert.decision.application.program %}
-                                    <span class="badge bg-primary fs-6">اعتماد برامجي تخصصي: {{ verify_cert.decision.application.program.name }}</span>
-                                    {% else %}
-                                    <span class="badge bg-success fs-6">اعتماد مؤسسي كامل للمؤسسة التعليمية</span>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">رقم القرار الوزاري / قرار المجلس:</th>
-                                <td class="fw-bold">{{ verify_cert.decision.decree_number }}</td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">تاريخ الإصدار وبداية السريان:</th>
-                                <td>{{ verify_cert.decision.start_date }} (تاريخ الإصدار: {{ verify_cert.issue_date }})</td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">تاريخ انتهاء السريان:</th>
-                                <td class="fw-bold {% if verify_cert.status == 'ACTIVE' %}text-success{% else %}text-danger{% endif %}">
-                                    {{ verify_cert.decision.expiry_date }} (مدة السريان: {{ verify_cert.decision.validity_years }} سنوات)
-                                </td>
-                            </tr>
-                            <tr>
-                                <th class="bg-light">المعرف الرقمي الفريد (UUID):</th>
-                                <td class="font-monospace small text-muted">{{ verify_cert.certificate_uuid }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                {% else %}
+                <!-- NOT FOUND -->
+                <div class="alert alert-danger p-4 rounded-4 shadow-sm text-center">
+                    <div class="display-4 text-danger mb-2"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <h4 class="fw-bold text-danger">لم يتم العثور على أي شهادة اعتماد أو ترخيص مطابق!</h4>
+                    <p class="mb-3">
+                        الرمز المدخل <strong class="font-monospace">"{{ verify_query }}"</strong> غير مسجل كوثيقة منشورة في السجل الوطني للاعتماد الأكاديمي أو خزنة تراخيص وزارة التعليم العالي.
+                    </p>
+                    <div class="small text-muted bg-white p-3 rounded border text-start">
+                        <strong>تنبيه توعوي للطلبة وأولياء الأمور:</strong>
+                        يرجى توخي الحذر الشديد قبل التسجيل أو سداد رسوم دراسية لأي مؤسسة أو برنامج يدعي الاعتماد أو الترخيص بدون وجود رقم قيد رسمي موثق في هذا السجل.
+                    </div>
                 </div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 
-                <div class="text-center mt-3 d-flex justify-content-center gap-2">
-                    <a href="{% url 'decisions:verify_certificate_pdf_public' verify_cert.certificate_uuid %}" target="_blank" class="btn btn-success fw-bold">
-                        <i class="fa-solid fa-file-pdf me-1"></i> تحميل الشهادة الرسمية (PDF)
-                    </a>
-                    <a href="{% url 'decisions:verify_certificate_public' verify_cert.certificate_uuid %}" target="_blank" class="btn btn-outline-secondary fw-bold">
-                        <i class="fa-solid fa-file-invoice me-1"></i> عرض وثيقة التحقق المعتمدة
-                    </a>
+    <!-- ======================================================================= -->
+    <!-- TAB 4: MINISTERIAL FINAL LICENSES & REGULATORY WARNINGS                 -->
+    <!-- ======================================================================= -->
+    {% if active_tab == 'licenses' %}
+    <div class="card card-custom p-4 mb-4">
+        <div class="alert alert-warning border-warning border-2 rounded-3 mb-4 d-flex align-items-start gap-3">
+            <i class="fa-solid fa-scale-balanced fa-2x text-warning mt-1"></i>
+            <div class="small text-dark">
+                <strong>قاعدة قانونية للطلبة وأولياء الأمور (قانون رقم 13 لسنة 2005):</strong>
+                الجدول التالي يعرض حصراً <strong>التراخيص الوزارية النهائية السارية</strong> المصرح لها بقبول الطلبة.
+                أما التراخيص الأولية (المبدئية) البالغ عددها حالياً <span class="badge bg-warning text-dark">{{ active_initial_licenses_count }}</span> فهي للتجهيز فقط ويُحظر قبول الطلبة بموجبها.
+            </div>
+        </div>
+
+        <h5 class="fw-bold text-success mb-3">
+            <i class="fa-solid fa-stamp me-1"></i> سجل التراخيص الوزارية النهائية السارية للقبول
+        </h5>
+
+        <div class="table-responsive mb-4">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>رقم الترخيص النهائي</th>
+                        <th>الكيان المرخص ونوعه</th>
+                        <th>المؤسسة التعليمية</th>
+                        <th>الطاقة الاستيعابية</th>
+                        <th>رمز بوابة التنسيق</th>
+                        <th>تاريخ الصدور</th>
+                        <th class="text-center no-print">التحقق</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in lic_page %}
+                    {% with lic=item.license %}
+                    <tr>
+                        <td class="font-monospace fw-bold text-primary">{{ lic.license_number }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ lic.entity_name }}</div>
+                            <span class="badge bg-light text-dark border">{{ lic.get_entity_type_display }}</span>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                {% if lic.institution.logo_url %}
+                                <img src="{{ lic.institution.logo_url }}" alt="" class="rounded border bg-white p-1" style="width: 32px; height: 32px; object-fit: contain;">
+                                {% endif %}
+                                <div>
+                                    <a href="{% url 'public_institution_detail' lic.institution.pk %}" class="fw-bold text-dark text-decoration-none">{{ lic.institution.name }}</a>
+                                    <div class="small text-muted">{{ lic.institution.governorate }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="fw-bold text-success">{% if lic.approved_seat_capacity %}{{ lic.approved_seat_capacity }} مقعد{% else %}—{% endif %}</td>
+                        <td class="font-monospace fw-bold">{{ lic.admissions_portal_code|default:"—" }}</td>
+                        <td class="small">{{ lic.issue_date|date:"Y-m-d" }}</td>
+                        <td class="text-center no-print">
+                            <a href="{% url 'institutions:license_public_verify' lic.verification_uuid %}" target="_blank" class="btn btn-sm btn-outline-success fw-bold">
+                                <i class="fa-solid fa-qrcode me-1"></i> فحص
+                            </a>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted">لا توجد تراخيص نهائية مطابقة للبحث حالياً.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if lic_page.has_other_pages %}
+        <nav class="mb-4 no-print">
+            <ul class="pagination justify-content-center">
+                {% if lic_page.has_previous %}
+                <li class="page-item"><a class="page-link" href="?tab=licenses&page_lic={{ lic_page.previous_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">السابق</a></li>
+                {% endif %}
+                <li class="page-item active"><span class="page-link">صفحة {{ lic_page.number }} من {{ lic_page.paginator.num_pages }}</span></li>
+                {% if lic_page.has_next %}
+                <li class="page-item"><a class="page-link" href="?tab=licenses&page_lic={{ lic_page.next_page_number }}{% if search_q %}&q={{ search_q|urlencode }}{% endif %}">التالي</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+
+        {% if warning_licenses_items %}
+        <div class="border-top pt-4 mt-3">
+            <h5 class="fw-bold text-danger mb-3">
+                <i class="fa-solid fa-ban me-1"></i> تحذيرات: تراخيص موقوفة القبول أو مسحوبة أو منتهية
+            </h5>
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm align-middle">
+                    <thead class="table-danger">
+                        <tr>
+                            <th>رقم الترخيص</th>
+                            <th>الكيان والمؤسسة</th>
+                            <th>الحالة التحذيرية</th>
+                            <th>التفاصيل</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in warning_licenses_items %}
+                        {% with lic=item.license val=item.validity %}
+                        <tr>
+                            <td class="font-monospace fw-bold text-danger">{{ lic.license_number }}</td>
+                            <td><strong>{{ lic.entity_name }}</strong> — {{ lic.institution.name }}</td>
+                            <td><span class="badge {{ val.badge_class }}">{{ val.status_label }}</span></td>
+                            <td class="small text-danger">{{ val.warning_message }}</td>
+                        </tr>
+                        {% endwith %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Latest Official Accreditation Press Releases & Announcements -->
+    {% if published_press_releases %}
+    <div class="card card-custom p-4 mt-4 no-print">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="fw-bold mb-0 text-primary">
+                <i class="fa-solid fa-bullhorn me-2 text-warning"></i>
+                البيانات الصحفية وإعلانات الاعتماد الأكاديمي الرسمية
+            </h5>
+            <a href="{% url 'decisions:public_press_releases' %}" class="btn btn-sm btn-outline-primary fw-bold">
+                عرض كافة الأخبار والبيانات <i class="fa-solid fa-arrow-left ms-1"></i>
+            </a>
+        </div>
+        <div class="row g-3">
+            {% for pr in published_press_releases %}
+            <div class="col-md-4">
+                <div class="border rounded-3 p-3 h-100 bg-light d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge bg-primary font-monospace">{{ pr.release_number }}</span>
+                            <small class="text-muted">{{ pr.published_at|date:"Y-m-d" }}</small>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1">{{ pr.headline }}</h6>
+                        <p class="small text-muted mb-2">{{ pr.summary|truncatechars:140 }}</p>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
+                        <span class="text-success fw-bold font-monospace">{{ pr.certificate.national_registry_code }}</span>
+                        <div class="d-flex gap-1">
+                            <a href="{% url 'decisions:public_press_release_print' pr.pk %}" class="btn btn-sm btn-outline-primary py-0">البيان</a>
+                            <a href="{% url 'decisions:verify_certificate_public' pr.certificate.certificate_uuid %}" class="btn btn-sm btn-outline-success py-0">QR</a>
+                        </div>
+                    </div>
                 </div>
             </div>
-            {% else %}
-            <!-- Verification Negative Result (Alert against Fraudulent Claims) -->
-            <div class="alert alert-danger p-4 rounded-3 shadow-sm text-center">
-                <div class="display-4 text-danger mb-2"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                <h4 class="fw-bold text-danger">لم يتم العثور على أي وثيقة اعتماد مطابقة!</h4>
-                <p class="mb-3">
-                    الرمز المدخل <strong>"{{ verify_query }}"</strong> غير مسجل في السجل الوطني لمجلس الاعتماد الأكاديمي وضمان جودة التعليم العالي بالجمهورية اليمنية.
-                </p>
-                <div class="small text-muted bg-white p-3 rounded border text-start">
-                    <strong>تنبيه توعوي للطلاب وأولياء الأمور:</strong>
-                    يرجى توخي الحذر الشديد قبل التسجيل أو سداد رسوم دراسية لأي مؤسسة أو برنامج يدعي الاعتماد الوطني بدون وجود رقم قيد رسمي ساري ومثبت في هذا السجل.
-                </div>
-            </div>
-            {% endif %}
-            {% endif %}
-
+            {% endfor %}
         </div>
     </div>
     {% endif %}
